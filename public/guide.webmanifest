@@ -6,7 +6,7 @@
   "start_url": "guide/",
   "scope": "guide/",
   "display": "standalone",
-  "theme_color": "#153974",
+  "theme_color": "#0a66ff",
   "background_color": "#FFFFFF",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
