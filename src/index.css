@@ -46,6 +46,9 @@
   --animate-banner-in: banner-in 0.42s var(--ease-out) backwards;
   --animate-nudge: nudge 0.42s var(--ease-out);
   --animate-ring: ring 0.7s var(--ease-out);
+  /* 창 뒤 덮개: 어둡기만 서서히 바꾼다 */
+  --animate-scrim-in: scrim-in 0.32s var(--ease-out) backwards;
+  --animate-scrim-out: scrim-out 0.18s var(--ease-in) both;
   --animate-modal-in: modal-in 0.28s var(--ease-emph) backwards;
   --animate-modal-out: modal-out 0.15s var(--ease-in) both;
   --animate-drawer-in: drawer-in 0.36s var(--ease-emph) backwards;
@@ -67,6 +70,8 @@
   @keyframes banner-in { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
   @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
   @keyframes ring { from { box-shadow: 0 0 0 0 rgb(0 170 202 / 0.55); } to { box-shadow: 0 0 0 10px rgb(0 170 202 / 0); } }
+  @keyframes scrim-in { from { background-color: transparent; } }
+  @keyframes scrim-out { to { background-color: transparent; } }
   @keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
   @keyframes modal-out { to { opacity: 0; transform: translateY(6px) scale(0.985); } }
   @keyframes drawer-in { from { transform: translateX(100%); } }

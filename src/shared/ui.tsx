@@ -136,7 +136,7 @@ export function Modal(props: { open: boolean; onClose: () => void; title: ReactN
   if (!mounted) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
-      <div className={cx('absolute inset-0 bg-ink/30 backdrop-blur-[2px]', leaving ? 'animate-[fade-in_.15s_ease_reverse_both]' : 'animate-fade-in')} onClick={onClose} />
+      <div className={cx('absolute inset-0 bg-ink/30', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
@@ -166,7 +166,7 @@ export function Drawer(props: { open: boolean; onClose: () => void; title: strin
   if (!mounted) return null
   return (
     <div className="fixed inset-0 z-50">
-      <div className={cx('absolute inset-0 bg-ink/25', leaving ? 'animate-[fade-in_.18s_ease_reverse_both]' : 'animate-fade-in')} onClick={props.onClose} />
+      <div className={cx('absolute inset-0 bg-ink/25', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={props.onClose} />
       <aside role="dialog" aria-modal="true" aria-label={props.title} className={cx('absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col', leaving ? 'animate-drawer-out' : 'animate-drawer-in')}>
         <header className="flex items-center gap-2 px-5 h-16 border-b border-line">
           <h2 className="text-lg font-bold flex-1">{props.title}</h2>
