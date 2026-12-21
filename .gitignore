@@ -3,3 +3,4 @@ dist/
 docs/DB.xlsx
 stitch/
 *.local
+docs/books.json
