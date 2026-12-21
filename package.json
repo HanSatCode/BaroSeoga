@@ -11,13 +11,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HanSatCode/baroseoga.git"
+    "url": "git+https://github.com/HanSatCode/BaroSeoga.git"
   },
   "type": "module",
   "bugs": {
-    "url": "https://github.com/HanSatCode/baroseoga/issues"
+    "url": "https://github.com/HanSatCode/BaroSeoga/issues"
   },
-  "homepage": "https://github.com/HanSatCode/baroseoga#readme",
+  "homepage": "https://github.com/HanSatCode/BaroSeoga#readme",
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
