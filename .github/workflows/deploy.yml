@@ -28,7 +28,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit -p .
-      - run: npm run build -- --base=/${{ github.event.repository.name }}/
+      # 앱 설정 창에 보이는 버전: 커밋 해시 앞 7자리와 빌드 시각
+      - run: |
+          export VITE_APP_VERSION="${GITHUB_SHA::7}" VITE_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          npm run build -- --base=/${{ github.event.repository.name }}/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
