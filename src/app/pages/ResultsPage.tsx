@@ -157,7 +157,7 @@ export function ResultsPage() {
                     <tr key={m.barcode} style={nth(Math.min(i, 15))}>
                       <td className="px-4 py-2.5 text-xs text-ink-2 whitespace-nowrap">{where(cell)}</td>
                       <td className="px-4 py-2.5">
-                        <span className={cx('px-2 py-1 rounded-md text-xs font-bold', m.kind === 'otherCell' ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{m.kind === 'otherCell' ? '다른 칸' : '순서'}</span>
+                        <span className={cx('px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap', m.kind === 'otherCell' ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{m.kind === 'otherCell' ? '다른 칸' : '순서'}</span>
                       </td>
                       <td className="px-4 py-2.5 font-semibold">{books.get(m.barcode)?.title}</td>
                       <td className="px-4 py-2.5 text-primary font-semibold">{moveText(m, books, r.data.shelves)}</td>
