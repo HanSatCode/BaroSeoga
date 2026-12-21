@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, RESUME_PAGE, type Page } from './store'
-import { Icon, Segmented, Toasts, Spinner, cx, toast } from '../shared/ui'
+import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
+import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
@@ -13,7 +14,6 @@ export function App() {
   const room = useApp(currentRoom)
   const volume = useApp((s) => s.settings.volume)
   const autoCfg = useApp((s) => s.settings.autoBackup)
-  const dirty = useApp((s) => s.dirty)
   const busy = useApp((s) => s.busy)
   const { needRefresh, update } = usePwa()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -85,33 +85,41 @@ export function App() {
             {room && <span className="hidden md:inline text-sm text-muted font-medium animate-fade-in">· {room.name}</span>}
           </button>
 
-          <Segmented
-            size="md"
-            value={page}
-            onChange={go}
-            options={[
-              { value: 'start', label: <NavLabel icon="tune" text="시작하기" /> },
-              { value: 'scan', label: <NavLabel icon="barcode_scanner" text="스캔하기" /> },
-              { value: 'results', label: <NavLabel icon="bar_chart" text="결과 보기" /> },
-            ]}
-          />
+          {/* 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다 */}
+          <nav className="flex items-center gap-1.5">
+            {(
+              [
+                ['start', 'tune', '시작하기'],
+                ['scan', 'barcode_scanner', '스캔하기'],
+                ['results', 'bar_chart', '결과보기'],
+              ] as const
+            ).map(([value, icon, text]) => (
+              <button
+                key={value}
+                aria-current={page === value ? 'page' : undefined}
+                onClick={() => go(value)}
+                className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 hover:bg-tile hover:text-ink')}
+              >
+                <NavLabel icon={icon} text={text} />
+              </button>
+            ))}
+          </nav>
 
           <div className="justify-self-end flex items-center gap-1.5">
-            <span className="hidden lg:flex items-center gap-1.5 text-xs text-ink-2 mr-1.5" role="status">
-              <span className={cx('w-2 h-2 rounded-full transition-colors duration-500', dirty ? 'bg-sky' : 'bg-ok')} />
-              {dirty ? '자동 저장됨 · 백업 전' : '자동 저장됨'}
-            </span>
+            <button className="btn-ghost h-9 px-3.5 text-xs" onClick={() => void backupNow()}>
+              <Icon name="backup" className="!text-[16px]" />
+              지금 백업
+            </button>
             <button
               className="btn-text w-9 h-9 !rounded-full"
               aria-label={volume > 0 ? '알림음 끄기' : '알림음 켜기'}
               title={volume > 0 ? '알림음 끄기' : '알림음 켜기'}
-              onClick={() => saveSettings({ volume: volume > 0 ? 0 : 0.7 })}
+              onClick={() => {
+                if (volume <= 0) (unlockAudio(), beep('soundOn', 0.7)) // 켰다는 걸 소리로 알린다. 판정음과 다른 소리
+                void saveSettings({ volume: volume > 0 ? 0 : 0.7 })
+              }}
             >
               <Icon key={volume > 0 ? 'on' : 'off'} name={volume > 0 ? 'volume_up' : 'volume_off'} className="animate-pop-in" />
-            </button>
-            <button className="btn-ghost h-9 px-3.5 text-xs" onClick={() => void backupNow()}>
-              <Icon name="backup" className="!text-[16px]" />
-              지금 백업
             </button>
             <button className="btn-text w-9 h-9 !rounded-full" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}>
               <Icon name="settings" className="transition-transform duration-500 ease-[var(--ease-out)] hover:rotate-90" />

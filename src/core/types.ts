@@ -80,15 +80,9 @@ export interface Inspection {
   archivedAt?: number
 }
 
-export interface SortRules {
-  authorNumber: 'integer' | 'decimal' // FR-302
-  prefixes: string[] // 별치기호 순서, FR-305
-}
-
-export interface Settings extends SortRules {
+export interface Settings {
   defaultShelfSize: { rows: number; cols: number }
   skipBottomRow: boolean
-  faceOrder: 'AB-next' | 'A-all-then-B'
   crowdedThreshold: number
   volume: number // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 }
@@ -98,9 +92,6 @@ export interface Settings extends SortRules {
 export const DEFAULT_SETTINGS: Settings = {
   defaultShelfSize: { rows: 6, cols: 6 },
   skipBottomRow: false,
-  faceOrder: 'AB-next',
-  authorNumber: 'integer',
-  prefixes: [],
   crowdedThreshold: 5,
   volume: 0.7,
   autoBackup: { enabled: false, interval: 'cell' },

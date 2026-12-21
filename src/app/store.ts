@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { db, kvGet, kvSet, uid } from '../db/schema'
 import { writeBackup } from '../db/backup'
-import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type RoomType, type Settings, type Shelf } from '../core/types'
-import { makeCompare } from '../core/callnumber/compare'
+import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type Settings, type Shelf } from '../core/types'
+import { compare } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, describeCell, makeSeq, nextCell, parseCellId } from '../core/layout/traverse'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
@@ -72,7 +72,6 @@ const get = useApp.getState
 const set = useApp.setState
 
 // ───── 파생 값 ─────
-export const compareOf = (s: Settings) => makeCompare(s)
 
 export function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
   const seq = makeSeq(s.shelves, s.settings)
@@ -84,7 +83,7 @@ export function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
 
 function rejudge() {
   const s = get()
-  set({ judgement: judgeRoom(orderedCells(s), s.books, compareOf(s.settings)) })
+  set({ judgement: judgeRoom(orderedCells(s), s.books, compare) })
 }
 
 const currentCell = (): Cell | undefined => {
@@ -157,8 +156,8 @@ export async function saveSettings(patch: Partial<Settings>) {
 }
 
 // ───── 자료실 ─────
-export async function createRoom(name: string, type: RoomType) {
-  const room: Room = { id: uid(), name: name.trim(), type, createdAt: Date.now() }
+export async function createRoom(name: string) {
+  const room: Room = { id: uid(), name: name.trim(), type: 'domestic', createdAt: Date.now() } // type은 고르지 않는다. 예전 데이터·위치 DB 형식 때문에 값만 남긴다
   await db.rooms.add(room)
   await db.inspections.add({ id: uid(), roomId: room.id, startedAt: Date.now() })
   set({ rooms: [...get().rooms, room] })
@@ -386,7 +385,7 @@ export function announce(barcode: string) {
   if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, 'ok')
   if (v.kind === 'free') return showResult({ ...base, kind: 'free', label: '정렬 제외 칸', message: '이 칸은 순서를 보지 않고 기록만 해요' }, 'ok')
   const cell = currentCell()!
-  const move = cellMoves(cell, s.judgement, s.books, compareOf(s.settings)).find((m) => m.barcode === barcode)
+  const move = cellMoves(cell, s.judgement, s.books, compare).find((m) => m.barcode === barcode)
   const message = move ? moveText(move, s.books, s.shelves) : ''
   if (v.kind === 'misordered') return showResult({ ...base, kind: 'misordered', label: '순서 틀림', message }, 'misordered')
   showResult({ ...base, kind: 'otherCell', label: '다른 칸 책', message }, 'otherCell')
@@ -462,7 +461,7 @@ export async function moveBook(barcode: string, toCellId: string, index?: number
   let at = index ?? list.length
   if (index === undefined) {
     const book = s.books.get(barcode)
-    const cmp = compareOf(s.settings)
+    const cmp = compare
     const k = book && list.findIndex((b) => { const o = s.books.get(b); return !!o && cmp(o.key, book.key) > 0 })
     if (k !== undefined && k >= 0) at = k
   }

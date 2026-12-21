@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, currentRoom, backupNow, newInspection, deleteManualBook } from '../store'
-import { Icon, Modal, PAGE_GRID, Segmented, Spinner, cx, nth, toast, useCountUp } from '../../shared/ui'
+import { useApp, currentRoom, deleteManualBook } from '../store'
+import { Icon, PAGE_GRID, Segmented, Spinner, cx, nth, toast, useCountUp } from '../../shared/ui'
 import { db } from '../../db/schema'
 import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
@@ -34,8 +34,7 @@ export function ResultsPage() {
   const cells = useApp((s) => s.cells)
   const [data, setData] = useState<RoomData[] | null>(null)
   const [tab, setTab] = useState<Tab>('moves')
-  const [confirm, setConfirm] = useState<0 | 1 | 2>(0)
-  const [typed, setTyped] = useState('')
+  const [picks, setPicks] = useState<Set<string>>(new Set()) // 왼쪽에서 체크한 서가. 비어 있으면 자료실 전체
   const restoreRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -65,7 +64,23 @@ export function ResultsPage() {
     )
 
   const where = (id: string) => describeCell(parseCellId(id), r.data.shelves)
-  const allMoves = r.ordered.flatMap((c) => (r.moves.get(c.id) ?? []).map((m, i) => ({ m, i, cell: c.id })))
+  // 체크한 서가가 이 자료실에 없으면(자료실을 바꿨을 때) 빼고 본다. 서가 위치가 있는 옮길 책·목록에 없음만 거른다
+  const picked = r.shelves.filter((s) => picks.has(s.shelf.id))
+  const all = !picked.length
+  const pickedIds = new Set(picked.map((s) => s.shelf.id))
+  const sum = (k: 'books' | 'misordered' | 'otherCell') => picked.reduce((n, s) => n + s[k], 0)
+  const stat = all ? r.total : { books: sum('books'), misordered: sum('misordered'), otherCell: sum('otherCell'), rate: sum('books') ? (sum('misordered') + sum('otherCell')) / sum('books') : 0 }
+  const onShelf = (id: string) => all || pickedIds.has(parseCellId(id).shelfId)
+  const toggle = (id: string) =>
+    setPicks((p) => {
+      const n = new Set(p)
+      if (!id) return new Set() // '모든 서가'는 체크를 모두 푼다
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const allMoves = r.ordered.filter((c) => onShelf(c.id)).flatMap((c) => (r.moves.get(c.id) ?? []).map((m, i) => ({ m, i, cell: c.id })))
+  const unknown = r.unknown.filter((u) => onShelf(u.cell.id))
 
   async function exportXlsx() {
     const buf = await reportXlsx(r!, books)
@@ -90,22 +105,36 @@ export function ResultsPage() {
 
   return (
     <div className={PAGE_GRID}>
-      {/* 왼쪽: 서가별 오배가율 */}
+      {/* 왼쪽: 서가 고르기. 고른 서가의 수치·목록이 가운데에 나온다 */}
       <section className="card p-4 flex flex-col gap-3 no-print lg:min-h-0 lg:overflow-y-auto">
-        <Heading icon="bar_chart" title="서가별 오배가율" />
-        <ul className="flex flex-col gap-2.5">
-          {r.shelves.map((s, i) => (
-            <li key={s.shelf.id} className="grid grid-cols-[64px_1fr_92px] items-center gap-3 text-sm">
-              <span className="font-semibold">{s.shelf.no}번 서가</span>
-              <span className="h-3 rounded-full bg-tile overflow-hidden">
-                <span className="block h-full rounded-full bg-gradient-to-r from-primary to-sky origin-left animate-grow-x" style={{ width: `${Math.max(2, s.rate * 100)}%`, animationDelay: `${i * 60}ms` }} />
-              </span>
-              <span className="mono text-xs text-ink-2 text-right">
-                {(s.rate * 100).toFixed(1)}% · {s.books}권
-              </span>
-            </li>
-          ))}
-          {!r.shelves.length && <li className="text-sm text-muted">아직 서가가 없어요</li>}
+        <Heading icon="shelves" title="서가" />
+        <ul className="flex flex-col gap-1.5">
+          {[{ id: '', name: '모든 서가', s: r.total }, ...r.shelves.map((s) => ({ id: s.shelf.id, name: `${s.shelf.no}번 서가`, s }))].map(({ id, name, s }, i) => {
+            const on = id ? pickedIds.has(id) : all
+            return (
+              <li key={id || 'all'}>
+                <button
+                  role="checkbox"
+                  aria-checked={on}
+                  onClick={() => toggle(id)}
+                  className={cx('lift w-full grid grid-cols-[20px_76px_1fr_92px] items-center gap-2.5 rounded-xl px-3 py-2.5 border-2 text-sm text-left', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
+                >
+                  {/* 체크 상자: 켜지면 파랗게 차고 체크가 톡 튀어나온다 */}
+                  <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_rgb(5_53_132/0.6)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
+                    <Icon name="check" className={cx('!text-[16px] text-white [font-variation-settings:"wght"_700] transition-[scale,opacity] duration-300 ease-[var(--ease-spring)]', on ? 'scale-100 opacity-100' : 'scale-50 opacity-0')} />
+                  </span>
+                  <span className="font-semibold">{name}</span>
+                  <span className="h-2.5 rounded-full bg-line overflow-hidden" title="오배가율">
+                    <span className="block h-full rounded-full bg-gradient-to-r from-primary to-sky origin-left animate-grow-x" style={{ width: `${Math.max(2, s.rate * 100)}%`, animationDelay: `${i * 60}ms` }} />
+                  </span>
+                  <span className="mono text-xs text-ink-2 text-right">
+                    {(s.rate * 100).toFixed(1)}% · {s.books}권
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+          {!r.shelves.length && <li className="text-sm text-muted">아직 서가가 없어요.</li>}
         </ul>
         {reports.length > 1 && (
           <>
@@ -128,28 +157,29 @@ export function ResultsPage() {
       {/* 가운데: 숫자 요약 · 목록 */}
       <div className="flex flex-col gap-4 no-print lg:min-h-0">
         <section className="grid grid-cols-2 md:grid-cols-3 gap-3 stagger shrink-0">
-          <StatCard i={0} icon="menu_book" label="찍은 책" value={r.total.books} unit="권" />
-          <StatCard i={1} icon="percent" label="오배가율" value={r.total.rate * 100} unit="%" digits={1} tone="text-bad" />
-          <StatCard i={2} icon="swap_horiz" label="순서 틀림" value={r.total.misordered} unit="권" tone="text-mis" />
-          <StatCard i={3} icon="drive_file_move" label="다른 칸 책" value={r.total.otherCell} unit="권" tone="text-other" />
-          <StatCard i={4} icon="search_off" label="서가에서 확인 안 됨" value={r.missing.length} unit="권" />
-          <StatCard i={5} icon="help" label="목록에 없음" value={r.unknown.length} unit="권" />
+          <StatCard i={0} icon="menu_book" label="찍은 책" value={stat.books} unit="권" />
+          <StatCard i={1} icon="percent" label="오배가율" value={stat.rate * 100} unit="%" digits={1} tone="text-bad" />
+          <StatCard i={2} icon="swap_horiz" label="순서 틀림" value={stat.misordered} unit="권" tone="text-mis" />
+          <StatCard i={3} icon="drive_file_move" label="다른 칸 책" value={stat.otherCell} unit="권" tone="text-other" />
+          {/* 확인 안 된 책은 어느 서가에 있어야 하는지 모르니 늘 자료실 전체 */}
+          <StatCard i={4} icon="search_off" label={all ? '서가에서 확인 안 됨' : '확인 안 됨 (자료실 전체)'} value={r.missing.length} unit="권" />
+          <StatCard i={5} icon="help" label="목록에 없음" value={unknown.length} unit="권" />
         </section>
         <section className="card p-4 flex flex-col gap-3 lg:flex-1 lg:min-h-0">
           <div className="flex flex-col gap-2.5">
-            <Heading icon="list_alt" title="목록" />
+            <Heading icon="list_alt" title={all ? '목록' : picked.length === 1 ? `${picked[0].shelf.no}번 서가 목록` : `서가 ${picked.length}개 목록`} />
             <Segmented
               value={tab}
               onChange={setTab}
               options={[
                 { value: 'moves', label: `옮길 책 ${allMoves.length}` },
                 { value: 'missing', label: `확인 안 됨 ${r.missing.length}` },
-                { value: 'unknown', label: `목록에 없음 ${r.unknown.length}` },
+                { value: 'unknown', label: `목록에 없음 ${unknown.length}` },
                 { value: 'manual', label: `직접 추가 ${manual.length}` },
               ]}
             />
           </div>
-          <div key={tab} className="rounded-2xl border border-line overflow-auto animate-fade-in lg:flex-1 lg:min-h-0">
+          <div key={tab + [...pickedIds].join()} className="rounded-2xl border border-line overflow-auto animate-fade-in lg:flex-1 lg:min-h-0">
             <table className="w-full text-sm text-left">
               <tbody className="divide-y divide-line stagger">
                 {tab === 'moves' &&
@@ -172,7 +202,7 @@ export function ResultsPage() {
                     </tr>
                   ))}
                 {tab === 'unknown' &&
-                  r.unknown.map((u, i) => (
+                  unknown.map((u, i) => (
                     <tr key={u.barcode} style={nth(Math.min(i, 15))}>
                       <td className="px-4 py-2.5 mono text-xs">{u.barcode}</td>
                       <td className="px-4 py-2.5 text-ink-2">{where(u.cell.id)}</td>
@@ -201,7 +231,8 @@ export function ResultsPage() {
                   ))}
               </tbody>
             </table>
-            {{ moves: allMoves.length, missing: r.missing.length, unknown: r.unknown.length, manual: manual.length }[tab] === 0 && <p className="py-8 text-center text-ink-2">해당하는 책이 없어요</p>}
+            {{ moves: allMoves.length, missing: r.missing.length, unknown: unknown.length, manual: manual.length }[tab] === 0 && <p className="py-8 text-center text-ink-2">해당하는 책이 없어요</p>}
+            {!all && (tab === 'missing' || tab === 'manual') && <p className="px-4 py-2.5 text-xs text-muted bg-tile">서가 위치가 없는 목록이라 자료실 전체를 보여요.</p>}
             {tab === 'missing' && r.missing.length > 0 && <p className="px-4 py-2.5 text-xs text-muted bg-tile">분실로 단정하지 않아요. 대출 중이거나 다른 곳에 있을 수 있어요.</p>}
           </div>
         </section>
@@ -220,38 +251,10 @@ export function ResultsPage() {
           />
           <ExportRow icon="dataset" title="외부 연동 CSV" onClick={() => download(`locations-${today()}.csv`, externalCsv(data!, books, settings), 'text/csv;charset=utf-8')} />
         </div>
-        <div className="card p-4 flex flex-col gap-2.5">
-          <Heading icon="backup" title="백업과 새 점검" />
-          <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost h-10 text-sm" onClick={() => void backupNow()}>
-              <Icon name="backup" className="!text-[16px]" /> 지금 백업
-            </button>
-            <button className="btn-ghost h-10 text-sm" onClick={() => restoreRef.current?.click()}>
-              <Icon name="settings_backup_restore" className="!text-[16px]" /> 백업으로 복원
-            </button>
-          </div>
-          <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => e.target.files?.[0] && onRestore(e.target.files[0])} />
-          <button className="btn h-10 text-sm text-bad bg-bad-bg hover:bg-bad hover:text-white" onClick={() => setConfirm(1)}>
-            <Icon name="restart_alt" className="!text-[16px]" /> 새 점검 시작
-          </button>
-        </div>
       </section>
 
       <WorkOrder r={r} />
 
-      <Modal open={confirm === 1} onClose={() => setConfirm(0)} title="새 점검을 시작할까요?" icon="warning"
-        footer={<><button className="btn-text h-10 px-4 text-sm" onClick={() => setConfirm(0)}>그만두기</button><button className="btn-danger h-10 px-4 text-sm" onClick={() => { setTyped(''); setConfirm(2) }}>계속</button></>}>
-        <p className="text-sm text-ink-2">
-          <b className="text-ink">{room.name}</b>의 스캔 기록 {r.total.books.toLocaleString()}권과 경계 조정 기록을 백업한 뒤 비워요. 서가 구조와 설정은 남아요.
-        </p>
-      </Modal>
-      <Modal open={confirm === 2} onClose={() => setConfirm(0)} title="한 번 더 확인할게요" icon="warning"
-        footer={<><button className="btn-text h-10 px-4 text-sm" onClick={() => setConfirm(0)}>그만두기</button><button className="btn-danger h-10 px-4 text-sm" disabled={typed.trim() !== room.name} onClick={async () => { setConfirm(0); await newInspection() }}>백업하고 비우기</button></>}>
-        <p className="text-sm text-ink-2 mb-3">
-          실수를 막으려고 자료실 이름 <b className="text-ink">{room.name}</b>을(를) 그대로 입력해 주세요.
-        </p>
-        <input className="field" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={room.name} />
-      </Modal>
     </div>
   )
 }

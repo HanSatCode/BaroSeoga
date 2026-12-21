@@ -7,6 +7,7 @@ import { Camera } from './Camera'
 import { HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
 import { vibrate } from '../shared/feedback'
 import { useWakeLock } from '../shared/wakeLock'
+import { applyDark } from '../shared/theme'
 
 const md = (iso: string) => {
   const [, m, d] = iso.split('-').map(Number)
@@ -127,7 +128,7 @@ function RoomSelect() {
             <span className="flex-1">
               <span className="block text-lg font-bold">{r.name}</span>
               <span className="block text-sm text-ink-2">
-                {r.type === 'domestic' ? '국내도서' : '외국도서'} · 서가 {r.shelves.length}개
+                서가 {r.shelves.length}개
               </span>
             </span>
             <Icon name="chevron_right" className="text-muted" />
@@ -180,14 +181,7 @@ function Main() {
   const flipTheme = () => {
     const d = !dark
     localStorage.setItem('guide-theme', d ? 'dark' : 'light')
-    const apply = () => {
-      document.documentElement.classList.toggle('dark', d)
-      document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = d ? '#07142c' : '#0a66ff'
-      flushSync(() => setDark(d)) // 버튼 아이콘도 바뀐 뒤 화면을 찍어야 같이 페이드된다
-    }
-    // 화면 전체를 찍어 두고 겹쳐 바꾼다(index.css의 ::view-transition). 지원 안 하거나 움직임 줄이기면 바로 바꾼다
-    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply)
-    else apply()
+    applyDark(d, d ? '#07142c' : '#0a66ff', () => flushSync(() => setDark(d))) // 버튼 아이콘도 바뀐 뒤 화면을 찍어야 같이 페이드된다
   }
   const onNext = () => {
     vibrate(30)
@@ -349,7 +343,7 @@ function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: n
         <p className="text-ink-2 mt-2 leading-relaxed">스캔한 {count}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
         <div className="flex flex-col gap-2.5 mt-6">
           <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label="지우기" onHold={() => (onClear(), onClose())}>
-            <Icon name="delete" /> 꾹 눌러서 지우기
+            <Icon name="delete" /> 5초 동안 눌러서 지우기
           </HoldButton>
           <button className="btn-ghost w-full h-16 text-lg rounded-2xl" onClick={onClose}>
             그만두기

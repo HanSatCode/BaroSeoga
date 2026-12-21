@@ -1,7 +1,7 @@
 import type { SortKey } from '../types'
 import type { LocationDb } from '../export/locationDb'
 import { parseCallNumber } from '../callnumber/parse'
-import { makeCompare, type Compare } from '../callnumber/compare'
+import { compare, type Compare } from '../callnumber/compare'
 
 export type DbRoom = LocationDb['rooms'][number]
 export type DbCell = DbRoom['cells'][number]
@@ -23,7 +23,7 @@ export interface RoomIndex {
 export function indexRoom(db: LocationDb, roomId: string): RoomIndex | null {
   const room = db.rooms.find((r) => r.id === roomId)
   if (!room) return null
-  const cmp = makeCompare(db.rules)
+  const cmp = compare
   const placed: Placed[] = []
   for (const cell of room.cells) {
     for (const barcode of cell.books) {

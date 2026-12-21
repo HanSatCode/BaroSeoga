@@ -1,5 +1,5 @@
 import type { Adjustment, Book, Cell, Room, Settings, Shelf } from '../types'
-import { makeCompare } from '../callnumber/compare'
+import { compare } from '../callnumber/compare'
 import { makeSeq } from '../layout/traverse'
 import { judgeRoom, type Judgement } from '../judge/neighbors'
 import { cellMoves, type Move } from '../judge/cell'
@@ -41,7 +41,7 @@ export function buildReport(data: RoomData, books: Map<string, Book>, settings: 
   const withSeq = data.cells.map((c) => ({ ...c, seq: seq(c) }))
   const ordered = withSeq.filter((c): c is Cell & { seq: number } => c.seq !== null).sort((a, b) => a.seq - b.seq)
   const orphans = withSeq.filter((c) => c.seq === null && c.barcodes.length)
-  const cmp = makeCompare(settings)
+  const cmp = compare
   const judgement = judgeRoom(ordered, books, cmp)
   const moves = new Map(ordered.map((c) => [c.id, cellMoves(c, judgement, books, cmp)]))
   const kindOf = (b: string) => judgement.verdicts.get(b)?.kind

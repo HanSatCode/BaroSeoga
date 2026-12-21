@@ -1,4 +1,4 @@
-import type { AuthorKey, SortKey, SortRules } from '../types'
+import type { AuthorKey, SortKey } from '../types'
 import { headOrder } from './author'
 
 export type Compare = (a: SortKey, b: SortKey) => number
@@ -20,33 +20,25 @@ export function natural(a: string, b: string): number {
   return ra.length - rb.length
 }
 
+// 저자기호 숫자는 한글·영문 모두 소수로 본다. 리재철 표는 ㄱ=1, ㄴ=19, ㄷ=2처럼 자릿수가 달라 소수로 읽어야 가나다 순이 된다(FR-302)
 const decimal = (d: string) => (d ? Number('0.' + d) : -1)
-const integer = (d: string) => (d ? Number(d) : -1)
 
-function compareAuthor(a: AuthorKey, b: AuthorKey, rules: SortRules): number {
+function compareAuthor(a: AuthorKey, b: AuthorKey): number {
   if (a.script !== b.script) return a.script - b.script
   const ha = headOrder(a.head)
   const hb = headOrder(b.head)
   if (ha !== hb) return ha < hb ? -1 : 1
-  // 영문 기호는 언제나 소수(R743 < R75), 한글 기호는 설정에 따른다
-  const num = a.script === 1 || rules.authorNumber === 'decimal' ? decimal : integer
-  return num(a.digits) - num(b.digits) || natural(a.tail, b.tail)
+  return decimal(a.digits) - decimal(b.digits) || natural(a.tail, b.tail)
 }
 
-export function makeCompare(rules: SortRules): Compare {
-  const rank = (p: string) => {
-    if (!p) return 0
-    const i = rules.prefixes.indexOf(p)
-    return i < 0 ? 10_000 : i + 1
-  }
-  return (a, b) =>
-    rank(a.prefix) - rank(b.prefix) ||
+/** 청구기호 순서. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305) */
+export const compare: Compare = (a, b) =>
+    Number(!!a.prefix) - Number(!!b.prefix) ||
     natural(a.prefix, b.prefix) ||
     a.classNo - b.classNo ||
-    compareAuthor(a.author, b.author, rules) ||
+    compareAuthor(a.author, b.author) ||
     a.year - b.year ||
     natural(a.volume, b.volume) ||
     a.copy - b.copy ||
     natural(a.extra, b.extra) ||
     natural(a.raw, b.raw)
-}

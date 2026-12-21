@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
 import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom } from '../store'
-import { AutoHeight, ConfirmDialog, CountUp, Icon, Segmented, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
+import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
 import { cellId, describeCell, faceName, faceSequence, makeSeq, usableRows } from '../../core/layout/traverse'
-import type { Book, Room, RoomType, Settings, Shelf } from '../../core/types'
+import type { Book, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
@@ -64,7 +65,6 @@ export function StartPage() {
   }
   const [adding, setAdding] = useState(rooms.length === 0)
   const [name, setName] = useState('')
-  const [type, setType] = useState<RoomType>('domestic')
   const presetId = SIZES.find((s) => s.rows === def.rows && s.cols === def.cols)?.id ?? 'custom'
   const [sizeId, setSizeId] = useState<string>(presetId)
   const [custom, setCustom] = useState(def)
@@ -79,7 +79,7 @@ export function StartPage() {
 
   async function add() {
     if (!name.trim()) return
-    await createRoom(name, type)
+    await createRoom(name)
     setName('')
     setAdding(false)
   }
@@ -148,10 +148,7 @@ export function StartPage() {
                       <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[20px] transition-colors', on ? 'text-primary' : 'text-muted')} />
                       <span className="flex-1 min-w-0">
                         <span key={r.name} className="block font-semibold truncate animate-fade-in">{r.name}</span>
-                        <span className="block text-xs text-ink-2">
-                          {r.type === 'domestic' ? '국내도서' : '외국도서'}
-                          {on && ` · 서가 ${shelves.length}개 · ${scanned.toLocaleString()}권 찍음`}
-                        </span>
+                        {on && <span className="block text-xs text-ink-2">서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</span>}
                       </span>
                     </button>
                     <span className="absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5">
@@ -186,7 +183,6 @@ export function StartPage() {
               >
                 <input className="field bg-surface" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
                 <div className="flex items-center gap-2">
-                  <Segmented value={type} onChange={setType} options={[{ value: 'domestic', label: '국내도서' }, { value: 'foreign', label: '외국도서' }]} />
                   {rooms.length > 0 && (
                     <button type="button" className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setAdding(false)}>
                       취소
@@ -198,6 +194,42 @@ export function StartPage() {
                 </div>
               </form>
             )}
+          </div>
+        </section>
+
+        {/* 서가 설정: 크기 · 맨 아랫단 */}
+        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0', lock)}>
+          <Heading icon="grid_view" title="서가 설정" />
+          <div className="grid grid-cols-2 gap-2.5">
+            {[...SIZES, { id: 'custom', rows: custom.rows, cols: custom.cols }].map((s) => {
+              const on = sizeId === s.id
+              return (
+                <button key={s.id} onClick={() => setSizeId(s.id)} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
+                  <MiniGrid rows={Math.min(s.rows, 8)} cols={Math.min(s.cols, 8)} on={on} />
+                  <span className="text-sm font-bold">{s.id === 'custom' ? '직접 입력' : `${s.rows}단 × ${s.cols}칸`}</span>
+                </button>
+              )
+            })}
+          </div>
+          {/* 직접 입력 칸: 높이가 0↔제 높이로 접히고 펴지며 서서히 나타나고 사라진다. 접힐 때는 위 간격(gap-3)도 함께 없앤다 */}
+          <div inert={sizeId !== 'custom'} className={cx('grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[var(--ease-out)]', sizeId === 'custom' ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 -mt-3')}>
+            <div className="min-h-0 overflow-hidden -m-1">
+              <div className="grid grid-cols-2 gap-2.5 p-1">
+                <label className="flex flex-col gap-1">
+                  <span className="label">단 수</span>
+                  <input className="field" type="number" min={1} max={20} value={custom.rows} onChange={(e) => setCustom({ ...custom, rows: Math.max(1, Number(e.target.value)) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="label">칸 수</span>
+                  <input className="field" type="number" min={1} max={20} value={custom.cols} onChange={(e) => setCustom({ ...custom, cols: Math.max(1, Number(e.target.value)) })} />
+                </label>
+              </div>
+            </div>
+          </div>
+          <div className="tile px-4 py-1 divide-y divide-line">
+            <Row label="맨 아랫단 비우기" sub="책을 꽂지 않는 맨 아랫단은 건너뛰어요.">
+              <Switch label="맨 아랫단 비움" checked={settings.skipBottomRow} onChange={(v) => saveSettings({ skipBottomRow: v })} />
+            </Row>
           </div>
         </section>
 
@@ -226,8 +258,10 @@ export function StartPage() {
                   <Icon name="delete" className="!text-[16px]" />목록 지우기
                 </button>
               )}
+              {/* 목록을 불러오기 전에는 맞출 열이 없어 숨긴다 */}
+              {listed > 0 && (
               <button
-                className="btn-text w-8 h-8 !rounded-full group"
+                className="btn-text w-8 h-8 !rounded-full group animate-pop-in"
                 disabled={!!loading}
                 onClick={() => {
                   if (table && table.roomId === room?.id) return setImportOpen(true)
@@ -235,11 +269,12 @@ export function StartPage() {
                   // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
                   void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
                 }}
-                aria-label="도서 목록 설정 (열 맞추기·거르기)"
-                title="도서 목록 설정: 열 맞추기·거르기"
+                aria-label="도서 목록 다시 설정하기 (열 지정·책 거르기)"
+                title="열 지정과 거를 책을 다시 정해요."
               >
                 <Icon name="settings" className="!text-[18px] transition-transform duration-500 ease-[var(--ease-out)] group-hover:rotate-90" />
               </button>
+              )}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
@@ -263,7 +298,7 @@ export function StartPage() {
                 <Spinner className="w-6 h-6 shrink-0" />
                 <span key={loading} className="text-sm leading-5 animate-fade-in">
                   <span className="block font-semibold">{loading}</span>
-                  <span className="block text-xs opacity-80">큰 목록은 몇 초 걸려요</span>
+                  <span className="block text-xs opacity-80">목록이 크면 몇 초 걸려요.</span>
                 </span>
               </>
             ) : (
@@ -271,79 +306,30 @@ export function StartPage() {
                 <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[24px] shrink-0', dragging && 'animate-bounce')} />
                 <span className="text-sm leading-5">
                   <span className="block font-semibold">{dragging ? '놓으면 불러와요' : listed ? '새 목록으로 바꾸기' : '목록 불러오기'}</span>
-                  <span className="block text-xs opacity-80">엑셀·CSV 파일을 여기로 끌어다 놓거나 눌러서 골라요</span>
+                  <span className="block text-xs opacity-80">엑셀·CSV 파일을 끌어다 놓거나 눌러서 골라요.</span>
                 </span>
               </>
             )}
           </button>
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
-          <a href={`${import.meta.env.BASE_URL}guide/`} target="_blank" inert={!!loading} className={cx('btn-text h-9 px-3 text-sm self-start -mb-1', lock)}>
-            <Icon name="smartphone" className="!text-[16px]" />
-            반납 책 꽂기 모바일 가이드
-            <Icon name="open_in_new" className="!text-[14px]" />
-          </a>
         </section>
       </div>
 
-      {/* 스캔: 서가 크기 · 순서 · 미리보기 · 시작 */}
+      {/* 스캔: 미리보기(서가가 있으면 칸 상태) · 시작 */}
       <section inert={!!loading} className={cx('card p-4 flex flex-col gap-4 lg:min-h-0', lock)}>
-        <Heading icon="grid_view" title="서가 크기 고르고 스캔 시작" />
-        <div className="flex-1 min-h-0 grid grid-cols-1 gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-          <div className="flex flex-col gap-4 xl:overflow-y-auto xl:-m-2 xl:p-2">
-            <div className="grid grid-cols-2 gap-2.5">
-              {[...SIZES, { id: 'custom', rows: custom.rows, cols: custom.cols }].map((s) => {
-                const on = sizeId === s.id
-                return (
-                  <button key={s.id} onClick={() => setSizeId(s.id)} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
-                    <MiniGrid rows={Math.min(s.rows, 8)} cols={Math.min(s.cols, 8)} on={on} />
-                    <span className="text-sm font-bold">{s.id === 'custom' ? '직접 입력' : `${s.rows}×${s.cols}`}</span>
-                  </button>
-                )
-              })}
-            </div>
-            {sizeId === 'custom' && (
-              <div className="grid grid-cols-2 gap-2.5 animate-fade-up">
-                <label className="flex flex-col gap-1">
-                  <span className="label">단 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.rows} onChange={(e) => setCustom({ ...custom, rows: Math.max(1, Number(e.target.value)) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="label">칸 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.cols} onChange={(e) => setCustom({ ...custom, cols: Math.max(1, Number(e.target.value)) })} />
-                </label>
-              </div>
-            )}
-            <div className="tile px-4 py-1 divide-y divide-line">
-              <Row label="맨 아랫단은 비워둠" sub="다음 칸으로 갈 때 건너뛰어요">
-                <Switch label="맨 아랫단 비움" checked={settings.skipBottomRow} onChange={(v) => saveSettings({ skipBottomRow: v })} />
-              </Row>
-              <div className="py-3 flex flex-col gap-2">
-                <div className="text-sm font-semibold">면·서가 이어지는 순서</div>
-                <Segmented
-                  className="w-full"
-                  value={settings.faceOrder}
-                  onChange={(v) => saveSettings({ faceOrder: v })}
-                  options={[
-                    { value: 'AB-next', label: '앞→뒤→다음 서가' },
-                    { value: 'A-all-then-B', label: '모든 앞면 → 뒷면' },
-                  ]}
-                />
-              </div>
-            </div>
-          </div>
-          {shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} skipBottomRow={settings.skipBottomRow} faceOrder={settings.faceOrder} />}
-        </div>
+        <Heading icon="barcode_scanner" title="스캔" />
+        <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} skipBottomRow={settings.skipBottomRow} />}</div>
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
           <div className="flex-1 min-w-[180px] text-sm">
             {!room ? (
               <span className="text-muted">먼저 자료실을 만들거나 골라 주세요.</span>
             ) : current && shelves.length > 0 ? (
               <>
-                <div className="label">이어서 할 위치</div>
+                <div className="label">이어서 찍을 곳</div>
                 <div className="font-bold mt-0.5">{describeCell(current, shelves)}</div>
               </>
             ) : (
-              <span className="text-ink-2">1번 서가 앞면 1단 1칸부터 시작해요</span>
+              <span className="text-ink-2">1번 서가 앞면 1단 1칸부터 시작해요.</span>
             )}
           </div>
           <button className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => startScan(size)}>
@@ -356,13 +342,12 @@ export function StartPage() {
       <ConfirmDialog
         open={!!removing}
         title={`${removing?.name ?? ''} 자료실 삭제`}
-        message="이 자료실의 서가, 스캔 기록, 경계 조정 기록, 도서 목록이 모두 지워져요. 직접 추가한 책은 남아요. 되돌릴 수 없어요."
+        message="이 자료실의 서가 구성, 스캔 기록, 경계 조정 기록, 불러온 도서 목록이 모두 지워지고 되돌릴 수 없어요. 직접 추가한 책은 남아요."
         onConfirm={async () => {
           await deleteRoom(removing!.id)
           toast(`${removing!.name} 자료실을 지웠어요`, 'ok')
         }}
         onClose={() => setRemoving(null)}
-        holdMs={5_000}
       />
       <ImportDialog
         open={importOpen}
@@ -373,7 +358,7 @@ export function StartPage() {
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
-        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 찍은 기록과 직접 추가한 책은 남아요. 지운 뒤에는 목록 파일을 다시 불러와야 해요.`}
+        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 찍은 기록과 직접 추가한 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await importBooks([])
           toast('도서 목록을 지웠어요', 'ok')
@@ -437,17 +422,17 @@ function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean 
 }
 
 /** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 순서 계산(makeSeq)을 그대로 쓴다 */
-function ShelfPreview({ rows, cols, skipBottomRow, faceOrder }: { rows: number; cols: number; skipBottomRow: boolean; faceOrder: Settings['faceOrder'] }) {
-  const layout = { skipBottomRow, faceOrder }
+function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
+  const layout = { skipBottomRow }
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
   const seq = makeSeq(shelves, layout)
-  const faceNo = new Map(faceSequence(shelves, layout).map((f, i) => [f.shelf.id + f.face, i + 1]))
+  const faceNo = new Map(faceSequence(shelves).map((f, i) => [f.shelf.id + f.face, i + 1]))
   const small = cols > 8 || rows > 8
   return (
     <div className="tile p-5 flex flex-col gap-4 min-h-[260px]">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold">찍는 순서 미리보기</span>
-        <span className="text-xs text-ink-2">동그라미 순서로 면을, 면 안에서는 번호 순서로 칸을 찍어요</span>
+        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 찍는 순서예요.</span>
       </div>
       <div className="flex-1 min-h-0 grid grid-cols-2 gap-5 content-center">
         {shelves.map((s) => (
@@ -464,11 +449,14 @@ function ShelfPreview({ rows, cols, skipBottomRow, faceOrder }: { rows: number; 
                     {Array.from({ length: rows * cols }, (_, i) => {
                       const n = seq({ shelfId: s.id, face, row: Math.floor(i / cols) + 1, col: (i % cols) + 1 })
                       const first = seq({ shelfId: s.id, face, row: 1, col: 1 }) ?? 0
+                      const delay = { transitionDelay: `${(i % cols) * 30}ms` }
                       return (
                         <span
                           key={i}
-                          className={cx('aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none transition-colors duration-300', n === null ? 'bg-[repeating-linear-gradient(45deg,var(--color-line-2)_0_3px,transparent_3px_6px)]' : 'bg-soft text-primary')}
+                          style={delay}
+                          className={cx('relative overflow-hidden aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none transition-colors duration-300', n === null ? 'bg-transparent' : 'bg-soft text-primary')}
                         >
+                          <Hatch on={n === null} style={delay} />
                           {n !== null && !small ? n - first + 1 : ''}
                         </span>
                       )
@@ -480,12 +468,15 @@ function ShelfPreview({ rows, cols, skipBottomRow, faceOrder }: { rows: number; 
           </div>
         ))}
       </div>
-      {skipBottomRow && <span className="text-xs text-ink-2">빗금 친 맨 아랫단은 건너뛰어요</span>}
     </div>
   )
 }
 
 const HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-line-2)_0_3px,transparent_3px_6px)]'
+/** 건너뛰는 단의 빗금. 그라데이션은 색 전환이 안 돼서 늘 깔아 두고 투명도로 켜고 끈다(맨 아랫단 비움을 누를 때 왼쪽부터 번진다) */
+function Hatch({ on, style }: { on: boolean; style?: CSSProperties }) {
+  return <span aria-hidden="true" style={style} className={cx('absolute inset-0 transition-opacity duration-300', HATCH, on ? 'opacity-100' : 'opacity-0')} />
+}
 
 /** 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다 */
 function RoomMap() {
@@ -494,16 +485,25 @@ function RoomMap() {
   const current = useApp((s) => s.current)
   const verdicts = useApp((s) => s.judgement.verdicts)
   const settings = useApp((s) => s.settings)
-  const layout = { skipBottomRow: settings.skipBottomRow, faceOrder: settings.faceOrder }
+  const layout = { skipBottomRow: settings.skipBottomRow }
   const faces = (s: Shelf) => (s.faces === 2 ? (['A', 'B'] as const) : (['A'] as const))
   const total = shelves.reduce((n, s) => n + faces(s).length * usableRows(s, layout) * s.cols, 0)
   const done = [...cells.values()].filter((c) => c.status !== 'scanning').length
   const books = [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0)
   const moves = [...verdicts.values()].filter((v) => v.kind === 'misordered' || v.kind === 'otherCell').length
   const curId = current ? cellId(current) : ''
-  // 서가 한 개가 차지할 최소 폭. 칸 18px 기준이고, 남는 폭은 서가들이 나눠 가져 칸이 커진다
+  // 상자 크기를 재서, 서가가 적으면 크게·많으면 작게 다 보이도록 한 줄에 놓을 개수를 정한다(mapFit.ts)
   const maxCols = Math.max(1, ...shelves.map((s) => s.cols))
-  const minTrack = 2 * (maxCols * 20 + 14) + 8
+  const maxRows = Math.max(1, ...shelves.map((s) => s.rows))
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const perLine = fitColumns(size.w, size.h, shelves.length, maxRows, maxCols)
 
   return (
     <div className="tile p-5 flex flex-col gap-4 lg:min-h-0 h-full">
@@ -513,8 +513,9 @@ function RoomMap() {
         <MapStat label="찍은 책" value={`${books.toLocaleString()}권`} />
         <MapStat label="옮길 책" value={`${moves.toLocaleString()}권`} tone={moves ? 'text-mis' : undefined} />
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="grid gap-x-5 gap-y-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${minTrack}px, 1fr))` }}>
+      <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
+        {/* 칸이 MAX_CELL보다 커지지 않게 서가 폭에 상한을 두고 가운데로 모은다 */}
+        <div className="grid gap-3 justify-center" style={{ gridTemplateColumns: `repeat(${perLine}, minmax(0, ${trackWidth(MAX_CELL, maxCols)}px))` }}>
           {shelves.map((s) => (
             <div key={s.id} className="flex flex-col gap-1.5">
               <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
@@ -531,14 +532,20 @@ function RoomMap() {
                           const k = verdicts.get(b)?.kind
                           return k === 'misordered' || k === 'otherCell'
                         })
+                        const skip = row > usableRows(s, layout)
                         const look =
-                          row > usableRows(s, layout) ? HATCH
+                          skip ? 'bg-transparent'
                           : !c ? 'bg-line'
                           : c.status === 'empty' ? 'bg-surface ring-1 ring-inset ring-line-2'
                           : bad ? 'bg-mis'
                           : c.barcodes.length ? 'bg-primary/70'
                           : 'bg-line'
-                        return <span key={i} title={`${s.no}번 서가 ${faceName(face)} ${row}단 ${(i % s.cols) + 1}칸${c ? ` · ${c.barcodes.length}권` : ''}`} className={cx('aspect-[4/3] rounded-[3px] transition-colors duration-300', look, id === curId && 'outline-2 outline-sky outline-offset-1')} />
+                        const delay = { transitionDelay: `${(i % s.cols) * 20}ms` }
+                        return (
+                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${row}단 ${(i % s.cols) + 1}칸${c ? ` · ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
+                            <Hatch on={skip} style={delay} />
+                          </span>
+                        )
                       })}
                     </div>
                   </div>

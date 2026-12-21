@@ -1,6 +1,6 @@
 import type { CellRef, Face, Settings, Shelf } from '../types'
 
-type Layout = Pick<Settings, 'skipBottomRow' | 'faceOrder'>
+type Layout = Pick<Settings, 'skipBottomRow'>
 
 export const cellId = (r: CellRef) => `${r.shelfId}:${r.face}:${r.row}:${r.col}`
 
@@ -12,16 +12,10 @@ export function parseCellId(id: string): CellRef {
 /** 맨 아랫단 비움이 켜져 있으면 스캔하는 단은 하나 적다 (FR-405). */
 export const usableRows = (s: Shelf, l: Layout) => (l.skipBottomRow && s.rows > 1 ? s.rows - 1 : s.rows)
 
-/** 면이 이어지는 순서. AB-next: 1A 1B 2A 2B…, A-all-then-B: 1A 2A … 1B 2B … */
-export function faceSequence(shelves: Shelf[], l: Layout): { shelf: Shelf; face: Face }[] {
+/** 면이 이어지는 순서는 앞면 → 뒷면 → 다음 서가로 고정이다: 1A 1B 2A 2B… */
+export function faceSequence(shelves: Shelf[]): { shelf: Shelf; face: Face }[] {
   const sorted = [...shelves].sort((a, b) => a.no - b.no)
   const faces = (s: Shelf): Face[] => (s.faces === 2 ? ['A', 'B'] : ['A'])
-  if (l.faceOrder === 'A-all-then-B') {
-    return [
-      ...sorted.map((shelf) => ({ shelf, face: 'A' as Face })),
-      ...sorted.filter((s) => s.faces === 2).map((shelf) => ({ shelf, face: 'B' as Face })),
-    ]
-  }
   return sorted.flatMap((shelf) => faces(shelf).map((face) => ({ shelf, face })))
 }
 
@@ -29,7 +23,7 @@ export function faceSequence(shelves: Shelf[], l: Layout): { shelf: Shelf; face:
 export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | null {
   const offset = new Map<string, number>()
   let acc = 0
-  for (const { shelf, face } of faceSequence(shelves, l)) {
+  for (const { shelf, face } of faceSequence(shelves)) {
     offset.set(shelf.id + face, acc)
     acc += usableRows(shelf, l) * shelf.cols
   }
@@ -48,7 +42,7 @@ export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | nul
   if (!s) return null
   if (r.col < s.cols) return { ...r, col: r.col + 1 }
   if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1, col: 1 }
-  const seq = faceSequence(shelves, l)
+  const seq = faceSequence(shelves)
   const i = seq.findIndex((f) => f.shelf.id === r.shelfId && f.face === r.face)
   const n = seq[i + 1]
   return n ? { shelfId: n.shelf.id, face: n.face, row: 1, col: 1 } : null

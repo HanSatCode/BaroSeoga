@@ -3,13 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#053584" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121419" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#053584" />
     <script>
       // 폰으로 열면 서가 점검 앱 대신 반납 가이드로 바로 보낸다. 태블릿·PC는 그대로
-      if (/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)) location.replace('%BASE_URL%guide/')
-      // 다크 모드는 폰·PC 설정을 따른다. 그리기 전에 정해 깜빡이지 않게 (index.css의 :root.dark)
-      (() => { const m = matchMedia('(prefers-color-scheme: dark)'), set = () => document.documentElement.classList.toggle('dark', m.matches); set(); m.addEventListener('change', set) })()
+      if (/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)) location.replace('%BASE_URL%guide/');
+      // 다크 모드: 설정에서 고른 값(app-theme)이 있으면 그걸, 없으면 PC 설정을 따른다. 그리기 전에 정해 깜빡이지 않게 (index.css의 :root.dark)
+      (() => { const m = matchMedia('(prefers-color-scheme: dark)'), set = () => { const t = localStorage.getItem('app-theme'), d = t ? t === 'dark' : m.matches; document.documentElement.classList.toggle('dark', d); document.querySelector('meta[name=theme-color]').content = d ? '#121419' : '#053584' }; set(); m.addEventListener('change', set) })()
     </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

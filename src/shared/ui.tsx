@@ -47,7 +47,7 @@ export function usePresence(show: boolean, ms = 180) {
 }
 
 /** 꾹 눌러야 실행되는 버튼. 되돌릴 수 없는 삭제를 실수로 누르지 않게. 누르는 동안 연한 빨강 위로 진한 빨강이 차오르고, 찬 부분의 글씨는 흰색이 된다. */
-export function HoldButton({ onHold, ms = 1000, className, children, label }: { onHold: () => unknown; ms?: number; className?: string; children: ReactNode; label: string }) {
+export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }: { onHold: () => unknown; ms?: number; className?: string; children: ReactNode; label: string }) {
   const [held, setHeld] = useState(false)
   const timer = useRef<number>(undefined)
   const start = () => {
@@ -93,7 +93,12 @@ export function HoldButton({ onHold, ms = 1000, className, children, label }: { 
 }
 
 /** 삭제 경고 창. 내용을 읽고 "삭제"를 꾹 눌러야 지워진다. */
-export function ConfirmDialog(p: { open: boolean; title: string; message: ReactNode; onConfirm: () => unknown; onClose: () => void; holdMs?: number }) {
+/** 꾹 눌러야 실행되는 확인 창. action은 버튼 글자·아이콘(기본: 삭제) */
+/** 꾹 눌러 지우는 버튼은 모두 5초 */
+export const HOLD_MS = 5000
+
+export function ConfirmDialog(p: { open: boolean; title: string; message: ReactNode; onConfirm: () => unknown; onClose: () => void; holdMs?: number; action?: { label: string; icon: string } }) {
+  const action = p.action ?? { label: '삭제', icon: 'delete' }
   return (
     <Modal
       open={p.open}
@@ -107,14 +112,14 @@ export function ConfirmDialog(p: { open: boolean; title: string; message: ReactN
           </button>
           <HoldButton
             className="btn h-10 px-5 text-sm"
-            label="삭제"
+            label={action.label}
             ms={p.holdMs}
             onHold={async () => {
               await p.onConfirm()
               p.onClose()
             }}
           >
-            <Icon name="delete" className="!text-[16px]" /> {p.holdMs && p.holdMs >= 2000 ? `${p.holdMs / 1000}초 동안 눌러서 삭제` : '꾹 눌러서 삭제'}
+            <Icon name={action.icon} className="!text-[16px]" /> {(p.holdMs ?? HOLD_MS) / 1000}초 동안 눌러서 {action.label}
           </HoldButton>
         </>
       }

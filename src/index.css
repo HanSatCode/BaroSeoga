@@ -91,6 +91,8 @@
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
   body { @apply bg-page text-ink font-sans antialiased; font-feature-settings: 'tnum' 0; }
+  /* 한글은 낱말 중간에서 끊지 않고, 마지막 줄에 한 낱말만 남지 않게 줄을 나눈다. 너무 긴 바코드 같은 건 그래도 끊는다 */
+  body { word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

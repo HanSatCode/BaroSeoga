@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCallNumber } from './callnumber/parse'
-import { makeCompare } from './callnumber/compare'
+import { compare } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
 import { applyMove, applyMoves, cellMoves } from './judge/cell'
@@ -10,8 +10,9 @@ import { makeSeq, nextCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf } from './types'
 import { buildLocationDb } from './export/locationDb'
 import { benchmark, syntheticBooks } from './bench'
+import { fitColumns } from '../app/pages/mapFit'
 
-const cmp = makeCompare({ authorNumber: 'integer', prefixes: [] })
+const cmp = compare
 const key = (c: string, vc = '') => parseCallNumber(c, vc)!
 const sortCalls = (calls: string[]) => [...calls].sort((a, b) => cmp(key(a), key(b)))
 
@@ -39,9 +40,13 @@ describe('청구기호', () => {
     expect(cmp(key('500 ㄱ1ㅅ', 'V2'), key('500 ㄱ1ㅅ', 'V10'))).toBeLessThan(0)
   })
 
-  it('소수 방식이면 462가 47보다 앞이다', () => {
-    const dec = makeCompare({ authorNumber: 'decimal', prefixes: [] })
-    expect(dec(key('500 ㄱ462ㅅ'), key('500 ㄱ47ㅅ'))).toBeLessThan(0)
+  it('별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순이다', () => {
+    expect(sortCalls(['R 500 ㄱ1ㅅ', '500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ'])).toEqual(['500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ', 'R 500 ㄱ1ㅅ'])
+  })
+
+  it('한글 저자기호 숫자도 소수로 본다 (리재철 표: ㄱ=1, ㄴ=19, ㄷ=2)', () => {
+    expect(sortCalls(['500 김47ㅅ', '500 김462ㅅ'])).toEqual(['500 김462ㅅ', '500 김47ㅅ'])
+    expect(sortCalls(['500 이22ㅅ', '500 이192ㅅ', '500 이12ㅅ'])).toEqual(['500 이12ㅅ', '500 이192ㅅ', '500 이22ㅅ'])
   })
 })
 
@@ -95,7 +100,7 @@ describe('입력', () => {
 
 describe('칸 순회', () => {
   const shelves: Shelf[] = [{ id: 's1', roomId: 'r', no: 1, rows: 2, cols: 2, faces: 2 }]
-  const L = { skipBottomRow: false, faceOrder: 'AB-next' as const }
+  const L = { skipBottomRow: false }
   it('가로 우선, A면 다음 B면, 끝나면 null', () => {
     expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'A', row: 2, col: 1 })
     expect(nextCell({ shelfId: 's1', face: 'A', row: 2, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
@@ -111,7 +116,7 @@ describe('칸 순회', () => {
 describe('반납 가이드', async () => {
   const { indexRoom, locate } = await import('./guide/locate')
   const db = {
-    app: 'shelf-arranger', kind: 'location-db', schemaVersion: 1, baseDate: '2026-12-21', rules: { authorNumber: 'integer', prefixes: [] },
+    app: 'shelf-arranger', kind: 'location-db', schemaVersion: 1, baseDate: '2026-12-21',
     rooms: [{ id: 'r', name: '제1자료실', type: 'domestic', shelves: [{ no: 1, rows: 5, cols: 5, faces: 2 }],
       cells: [{ shelf: 1, face: 'A', row: 1, col: 1, seq: 0, books: ['a', 'b'] }, { shelf: 1, face: 'A', row: 1, col: 2, seq: 1, books: ['d', 'e'] }] }],
     books: { a: ['100 ㄱ1', 'A'], b: ['100 ㄱ2', 'B'], c: ['100 ㄱ3', 'C'], d: ['100 ㄱ4', 'D'], e: ['100 ㄱ5', 'E'], x: ['900 ㄱ1', 'X'] },
@@ -143,5 +148,14 @@ describe('성능 테스트', () => {
     const all = cells.flatMap((c) => c.barcodes)
     expect(new Set(all).size).toBe(600)
     expect(all).toHaveLength(600)
+  })
+})
+
+describe('자료실 지도 배치', () => {
+  it('상자에 다 들어가는 배치 중 칸이 가장 큰 것을 고른다', () => {
+    expect(fitColumns(900, 600, 1, 6, 6)).toBe(1)
+    expect(fitColumns(900, 300, 4, 6, 6)).toBeGreaterThan(1) // 한 줄씩 쌓으면 높이가 넘친다
+    expect(fitColumns(300, 100, 40, 6, 6)).toBeGreaterThanOrEqual(1) // 안 들어가면 스크롤하되 깨지지 않는다
+    expect(fitColumns(4000, 200, 40, 6, 6)).toBe(4) // 아무리 넓어도 한 줄에 4개까지
   })
 })

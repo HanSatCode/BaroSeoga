@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Drawer, Icon, Segmented, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
-import { useApp, saveSettings, compareOf } from '../store'
+import { ConfirmDialog, Drawer, Icon, Segmented, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
+import { useApp, saveSettings, backupNow, newInspection, currentRoom } from '../store'
+import { compare } from '../../core/callnumber/compare'
+import { applyDark } from '../../shared/theme'
 import { TONE } from '../pages/ScanPage'
 import { beep, unlockAudio, type Tone } from '../../shared/feedback'
 import { benchmark, syntheticBooks, type BenchStep } from '../../core/bench'
-import { kvGet, kvSet } from '../../db/schema'
+import { db } from '../../db/schema'
 import { usePwa, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
-import { backupFolderName, canPickFolder, pickBackupFolder } from '../../db/backup'
+import { backupFolderName, canPickFolder, pickBackupFolder, restore } from '../../db/backup'
 import { DEFAULT_SETTINGS, type Settings } from '../../core/types'
 import { download, today } from '../../shared/download'
 
@@ -14,22 +16,55 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
   const s = useApp((x) => x.settings)
   const persisted = useApp((x) => x.persisted)
   const [folder, setFolder] = useState<string | null>(null)
-  const [prefixes, setPrefixes] = useState(s.prefixes.join(', '))
   const importRef = useRef<HTMLInputElement>(null)
+  const restoreRef = useRef<HTMLInputElement>(null)
+  const room = useApp(currentRoom)
+  const scanned = useApp((x) => [...x.cells.values()].reduce((n, c) => n + c.barcodes.length, 0))
+  const [confirming, setConfirming] = useState(false) // 새 점검 확인 창. 실수로 지우지 않게 5초 꾹 눌러야 한다
+  async function onRestore(file: File) {
+    try {
+      await restore(JSON.parse(await file.text()))
+      toast('복원했어요. 다시 불러올게요', 'ok')
+      setTimeout(() => location.reload(), 600)
+    } catch (e) {
+      toast(`복원하지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
+    }
+  }
+  // 화면 모드는 index.html 머리 스크립트가 열 때 읽는다(app-theme). 자동이면 저장하지 않는다
+  const [theme, setTheme] = useState(() => (localStorage.getItem('app-theme') as 'light' | 'dark' | null) ?? 'auto')
   useEffect(() => {
     if (!open) return
     void backupFolderName().then(setFolder)
-    setPrefixes(s.prefixes.join(', '))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const auto = s.autoBackup
   let i = 0
 
   return (
+    <>
     <Drawer open={open} onClose={onClose} title="설정">
       <div className="flex flex-col gap-6">
+        <Group icon="contrast" title="화면" i={i++}>
+          <Row label="화면 모드">
+            <Segmented
+              value={theme}
+              onChange={(t) => {
+                setTheme(t)
+                if (t === 'auto') localStorage.removeItem('app-theme')
+                else localStorage.setItem('app-theme', t)
+                const d = t === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : t === 'dark'
+                applyDark(d, d ? '#121419' : '#053584')
+              }}
+              options={[
+                { value: 'auto', label: '자동' },
+                { value: 'light', label: '라이트' },
+                { value: 'dark', label: '다크' },
+              ]}
+            />
+          </Row>
+        </Group>
         <Group icon="barcode_scanner" title="스캔" i={i++}>
-          <Row label="공간 부족 표시" sub="다른 칸에서 이만큼 옮겨 오면 표시해요">
+          <Row label="공간 부족 표시" sub="옮겨 올 책이 이 권수 이상이면 알려요.">
             <span className="flex items-center gap-1.5 text-sm text-ink-2">
               <input className="field bg-surface w-16 h-9 text-center mono" type="number" min={1} aria-label="공간 부족 표시 기준 권수" value={s.crowdedThreshold} onChange={(e) => saveSettings({ crowdedThreshold: Math.max(1, Number(e.target.value)) })} />권
             </span>
@@ -40,7 +75,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
               <span className="mono text-sm text-ink-2 w-10 text-right">{Math.round(s.volume * 100)}%</span>
             </span>
           </Row>
-          <Row stack label="알림음 들어보기" sub="지금 크기로 울려요">
+          <Row stack label="알림음 들어보기" sub="지금 크기로 들어 봐요.">
             <div className="grid grid-cols-3 gap-1.5">
               {SOUNDS.map(([tone, label]) => {
                 const look = tone === 'shifted' ? { fg: 'text-primary', icon: 'notifications_active' } : TONE[tone]
@@ -63,24 +98,9 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
           </Row>
         </Group>
 
-        <Group icon="sort" title="정렬 규칙" i={i++}>
-          <Row label="한글 저자기호 숫자" sub="정수: 46 < 462 · 소수: 462 < 47">
-            <Segmented
-              value={s.authorNumber}
-              onChange={(v) => saveSettings({ authorNumber: v })}
-              options={[
-                { value: 'integer', label: '정수' },
-                { value: 'decimal', label: '소수' },
-              ]}
-            />
-          </Row>
-          <Row stack label="별치기호 순서" sub="쉼표로 나눠 앞에 올 것부터 적어요. 별치기호 없는 책이 가장 먼저, 적지 않은 기호는 맨 뒤예요.">
-            <input className="field bg-surface mono" aria-label="별치기호 순서" placeholder="예: R, CR, P" value={prefixes} onChange={(e) => setPrefixes(e.target.value)} onBlur={() => saveSettings({ prefixes: prefixes.split(',').map((p) => p.trim().toUpperCase()).filter(Boolean) })} />
-          </Row>
-        </Group>
 
         <Group icon="backup" title="백업" i={i++}>
-          <Row label="자동 백업" sub={canPickFolder() ? undefined : '이 브라우저는 폴더 저장을 지원하지 않아요. "지금 백업"은 내려받기로 동작해요'}>
+          <Row label="자동 백업" sub={canPickFolder() ? undefined : '이 브라우저는 폴더 저장이 안 돼요. "지금 백업"은 파일로 받아요.'}>
             <Switch
               label="자동 백업"
               checked={auto.enabled}
@@ -114,17 +134,38 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
             </div>
           )}
           {canPickFolder() && (
-            <Row label="백업 폴더" sub={folder ?? '아직 고르지 않았어요'}>
+            <Row label="백업 폴더" sub={folder ?? '아직 고르지 않았어요.'}>
               <button className="btn-ghost h-9 px-3 text-xs shrink-0" onClick={async () => setFolder(await pickBackupFolder().catch(() => folder))}>
                 <Icon name="folder_open" className="!text-[16px]" /> {folder ? '바꾸기' : '고르기'}
               </button>
             </Row>
           )}
+          <Row stack label="수동 백업">
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-ghost h-9 text-xs" onClick={() => void backupNow()}>
+                <Icon name="backup" className="!text-[16px]" /> 지금 백업
+              </button>
+              <button className="btn-ghost h-9 text-xs" onClick={() => restoreRef.current?.click()}>
+                <Icon name="settings_backup_restore" className="!text-[16px]" /> 백업으로 복원
+              </button>
+            </div>
+            <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => (e.target.files?.[0] && void onRestore(e.target.files[0]), (e.target.value = ''))} />
+          </Row>
           <p className="py-3 text-xs text-ink-2 flex items-start gap-1.5">
             <Icon name={persisted ? 'verified_user' : 'info'} className={persisted ? 'text-ok !text-[16px]' : 'text-mis !text-[16px]'} />
-            {persisted ? '브라우저가 저장 공간을 지우지 않도록 영구 저장이 켜져 있어요' : '영구 저장이 허용되지 않았어요. 자동 백업을 켜 두는 게 좋아요'}
+            {persisted ? '기록이 지워지지 않게 보호 중이에요.' : '브라우저가 기록을 지울 수 있어요. 자동 백업을 켜 두세요.'}
           </p>
         </Group>
+
+        {room && (
+          <Group icon="restart_alt" title="새 점검" i={i++}>
+            <Row stack label="새 점검 시작" sub="스캔 기록을 백업한 뒤 비워요. 서가 구조와 설정은 남아요.">
+              <button className="btn h-9 text-xs text-bad bg-bad-bg hover:bg-bad hover:text-white" onClick={() => setConfirming(true)}>
+                <Icon name="restart_alt" className="!text-[16px]" /> 새 점검 시작
+              </button>
+            </Row>
+          </Group>
+        )}
 
         <Group icon="speed" title="성능 테스트" i={i++}>
           <Bench />
@@ -135,7 +176,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
         </Group>
 
         <Group icon="settings_backup_restore" title="설정 파일" i={i++}>
-          <Row stack label="다른 노트북으로 옮기기" sub="내보낸 파일을 다른 노트북에서 가져오면 같은 설정을 써요. 백업 폴더와 마지막 위치는 빠져요.">
+          <Row stack label="다른 노트북으로 옮기기" sub="가져오면 같은 설정을 써요. 백업 폴더와 마지막 위치는 빠져요.">
             <div className="grid grid-cols-2 gap-2">
               <button className="btn-ghost h-9 text-xs" onClick={() => download(`baroseoga-settings-${today()}.json`, JSON.stringify({ app: 'shelf-arranger', kind: 'settings', settings: s }, null, 2))}>
                 <Icon name="file_download" className="!text-[16px]" /> 내보내기
@@ -155,7 +196,6 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
                   if (f.kind !== 'settings') throw new Error('설정 파일이 아니에요')
                   const { autoBackup, ...rest } = f.settings as Settings
                   await saveSettings({ ...DEFAULT_SETTINGS, ...rest, autoBackup: { ...autoBackup, enabled: s.autoBackup.enabled } })
-                  setPrefixes((f.settings.prefixes ?? []).join(', '))
                   toast('설정을 가져왔어요', 'ok')
                 } catch (err) {
                   toast(err instanceof Error ? err.message : String(err), 'bad')
@@ -167,6 +207,18 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
         </Group>
       </div>
     </Drawer>
+    {/* 새 점검 확인 창은 설정 창 위에 뜨도록 바깥에 둔다 */}
+    {room && (
+      <ConfirmDialog
+        open={confirming}
+        title="새 점검을 시작할까요?"
+        message={`${room.name}의 스캔 기록 ${scanned.toLocaleString()}권과 경계 조정 기록을 백업한 뒤 비워요. 서가 구조와 설정은 남아요.`}
+        action={{ label: '새 점검 시작', icon: 'restart_alt' }}
+        onConfirm={() => newInspection()}
+        onClose={() => setConfirming(false)}
+      />
+    )}
+    </>
   )
 }
 
@@ -212,6 +264,9 @@ interface BenchRecord {
   refMs: number // 기준 작업(가상 5만 권, 다 찬 자료실) 판정 한 번
   device: string
 }
+// 측정 기록은 새로고침하면 사라진다. 설정 창을 닫았다 열어도 남도록 화면 밖에 둔다
+let sessionHistory: BenchRecord[] = []
+void db.kv.delete('benchHistory') // 예전 버전이 저장해 둔 기록 정리
 const fmt = (ms: number) => (ms < 10 ? ms.toFixed(1) : Math.round(ms).toLocaleString())
 function deviceName() {
   const n = navigator as Navigator & { deviceMemory?: number; userAgentData?: { platform: string } }
@@ -228,11 +283,10 @@ function Bench() {
   const settings = useApp((x) => x.settings)
   const [steps, setSteps] = useState<BenchStep[] | null>(null)
   const [ref, setRef] = useState<number | null>(null)
-  const [history, setHistory] = useState<BenchRecord[]>([])
+  const [history, setHistory] = useState(sessionHistory)
   const [running, setRunning] = useState(false)
   const list = [...books.values()]
   const useList = list.length >= 1000
-  useEffect(() => void kvGet<BenchRecord[]>('benchHistory').then((h) => setHistory(h ?? [])), [])
 
   async function run() {
     setRunning(true)
@@ -242,15 +296,14 @@ function Bench() {
     try {
       // 기준 작업을 먼저 잰다. 큰 목록을 먼저 돌리면 남은 메모리 정리에 끼여 기준 점수가 흔들린다
       let refMs = 0
-      await benchmark(syntheticBooks(REF_BOOKS), compareOf(settings), (st) => {
+      await benchmark(syntheticBooks(REF_BOOKS), compare, (st) => {
         refMs = st.ms // 마지막 단계 = 다 찬 자료실
         if (!useList) setSteps((p) => [...(p ?? []), st])
       })
-      if (useList) await benchmark(list, compareOf(settings), (st) => setSteps((p) => [...(p ?? []), st]))
+      if (useList) await benchmark(list, compare, (st) => setSteps((p) => [...(p ?? []), st]))
       setRef(refMs)
       const next = [{ at: Date.now(), refMs, device: deviceName() }, ...history].slice(0, 6)
-      setHistory(next)
-      await kvSet('benchHistory', next)
+      setHistory((sessionHistory = next))
     } finally {
       setRunning(false)
     }
@@ -261,7 +314,7 @@ function Bench() {
   const diff = prev && ref !== null ? Math.round(((prev.refMs - ref) / prev.refMs) * 100) : 0
   return (
     <>
-      <Row stack label="스캔 계산 속도" sub={`${useList ? `지금 목록 ${list.length.toLocaleString()}권` : `목록이 적어서 가상의 책 ${REF_BOOKS.toLocaleString()}권`}으로 가상 서가를 채워 재요. 저장된 기록은 건드리지 않아요.`}>
+      <Row stack label="스캔 계산 속도" sub={`${useList ? `지금 목록 ${list.length.toLocaleString()}권` : `목록이 적어서 가상의 책 ${REF_BOOKS.toLocaleString()}권`}으로 재요. 기록은 그대로예요.`}>
         <button className="btn-ghost h-9 text-xs" disabled={running} onClick={() => void run()}>
           {running ? <Spinner /> : <Icon name="play_arrow" className="!text-[16px]" />}
           {running ? '재는 중이에요' : steps ? '다시 재기' : '측정하기'}
@@ -284,14 +337,14 @@ function Bench() {
             <div className="grid grid-cols-3 gap-1.5">
               <Metric label="한 권 찍을 때" value={`${fmt(full.ms)} ms`} />
               <Metric label="초당 최대" value={`${Math.floor(1000 / Math.max(full.ms, 1)).toLocaleString()}권`} />
-              <Metric label="만 권당 판정" value={`${fmt((full.ms / full.books) * 10_000)} ms`} />
+              <Metric label="1만 권당 계산" value={`${fmt((full.ms / full.books) * 10_000)} ms`} />
             </div>
-            <p className="text-[11px] text-muted leading-4">저장 시간은 빼고 잰 값이에요. 16 ms는 화면 한 프레임(60fps), 100 ms·1초는 사람이 즉시 반응·흐름 유지로 느끼는 한계(Nielsen)예요.</p>
+            <p className="text-[11px] text-muted leading-4">저장 시간은 뺀 값이에요. 눈금은 Nielsen 기준이에요.</p>
           </div>
         )}
       </Row>
       {(ref !== null || history.length > 0) && (
-        <Row stack label="기준 점수" sub={`목록과 상관없이 늘 같은 가상 ${REF_BOOKS.toLocaleString()}권이 다 찬 자료실을 판정하는 시간이에요. 낮을수록 빨라요. 다른 기기·버전과 비교할 때 써요. 같은 기기에서도 재기마다 20~30%쯤 흔들려서 그 안쪽 차이는 비슷한 걸로 봐요.`}>
+        <Row stack label="기준 점수" sub={`늘 같은 가상 ${REF_BOOKS.toLocaleString()}권으로 재요. 낮을수록 빠르고, 20~30% 차이는 오차예요.`}>
           {ref !== null && (
             <div className="flex items-baseline gap-2 animate-fade-in">
               <span className="text-2xl font-bold mono">{fmt(ref)}</span>
@@ -397,7 +450,7 @@ function Version() {
           {checking ? <Spinner /> : <Icon name="refresh" className="!text-[16px]" />} 지금 확인
         </button>
       </Row>
-      <Row label="자동 업데이트" sub="새 버전이 나오면 1분 동안 아무것도 누르지 않을 때 저절로 바꿔요. 도서 목록을 불러오는 중에는 끝날 때까지 기다려요. 찍은 기록은 그대로 남아요.">
+      <Row label="자동 업데이트" sub="1분 동안 손대지 않으면 알아서 바꿔요. 찍은 기록은 남아요.">
         <Switch label="자동 업데이트" checked={autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
       </Row>
     </>

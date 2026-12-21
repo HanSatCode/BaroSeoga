@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type RefObject } from 'react'
 import {
-  useApp, currentRoom, compareOf, scan, deleteShelf, removeFromCell, completeMove, moveBook, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
+  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
 import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, makeSeq, parseCellId, usableRows } from '../../core/layout/traverse'
 import { cellMoves, type Move } from '../../core/judge/cell'
+import { compare } from '../../core/callnumber/compare'
 import { moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
@@ -41,7 +42,7 @@ export function ScanPage() {
   const busy = useRef<Promise<unknown>>(Promise.resolve())
   const page = useRef<HTMLDivElement>(null)
   const shownOnMount = useRef(result?.id) // 다른 화면에서 돌아왔을 때 지난 경고가 다시 물들지 않게
-  // 잘못된 책을 찍으면 카드 바탕이 경고 색으로 5초 머문 뒤 서서히 흰색으로 돌아온다
+  // 잘못된 책을 찍으면 카드 바탕이 경고 색으로 5초 머문 뒤 서서히 원래 카드 색(--color-surface)으로 돌아온다. 다크 모드면 어두운 색
   const tints = useRef<Animation[]>([])
   useEffect(() => {
     if (!result || result.id === shownOnMount.current || !page.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -52,16 +53,17 @@ export function ScanPage() {
       a.cancel()
       return { el, now }
     })
+    const surface = getComputedStyle(page.current).getPropertyValue('--color-surface')
     const tint = TINT[result.kind]
     if (!tint) {
-      tints.current = prev.map(({ el, now }) => el.animate([{ backgroundColor: now }, { backgroundColor: '#fff' }], { duration: 600, easing: 'ease-out' }))
+      tints.current = prev.map(({ el, now }) => el.animate([{ backgroundColor: now }, { backgroundColor: surface }], { duration: 600, easing: 'ease-out' }))
       return
     }
     const color = getComputedStyle(page.current).getPropertyValue(`--color-${tint}-bg`)
     const HOLD = 5000
     const FADE = 1200
     tints.current = [...page.current.querySelectorAll<HTMLElement>('.card')].map((el) =>
-      el.animate([{ backgroundColor: color }, { backgroundColor: color, offset: HOLD / (HOLD + FADE), easing: 'ease-out' }, { backgroundColor: '#fff' }], { duration: HOLD + FADE }),
+      el.animate([{ backgroundColor: color }, { backgroundColor: color, offset: HOLD / (HOLD + FADE), easing: 'ease-out' }, { backgroundColor: surface }], { duration: HOLD + FADE }),
     )
   }, [result])
 
@@ -70,7 +72,7 @@ export function ScanPage() {
   useEffect(() => setView(current ? { shelfId: current.shelfId, face: current.face } : null), [current?.shelfId, current?.face, shelves.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const viewShelf = shelves.find((s) => s.id === view?.shelfId) ?? shelf
 
-  const cmp = useMemo(() => compareOf(settings), [settings])
+  const cmp = compare
   const curCell: Cell | undefined = current ? cells.get(cellId(current)) : undefined
   const moves = useMemo(() => (curCell ? cellMoves(curCell, judgement, books, cmp) : []), [curCell, judgement, books, cmp])
   const range = curCell && judgement.ranges.get(curCell.id)
@@ -182,7 +184,7 @@ export function ScanPage() {
           <div className="tile px-3 py-2 flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-primary truncate">
-                {room.name} · {room.type === 'domestic' ? '국내도서' : '외국도서'}
+                {room.name}
               </span>
               <span className="px-2 rounded-full bg-soft mono text-xs text-primary font-bold shrink-0">
                 <CountUp value={stats.done} /> / {stats.total}칸
@@ -674,7 +676,9 @@ function ShelfMap(p: MapProps) {
         </div>
       </header>
 
-      <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 lg:flex-1 lg:min-h-[160px] lg:max-h-[420px]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))` }}>
+      {/* 칸이 정사각형에 가깝게: 그림 전체를 칸 수 비율(cols:rows)로 두고, 넓은 화면에서는 남는 상자에 맞게 줄여 가운데 놓는다 */}
+      <div className="grid place-items-center lg:flex-1 lg:min-h-[160px] lg:max-h-[420px] lg:[container-type:size]">
+      <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 w-full lg:w-[min(100cqw,calc(100cqh*var(--ar)))]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))`, aspectRatio: `${p.cols} / ${p.rows}`, '--ar': p.cols / p.rows } as CSSProperties}>
         {Array.from({ length: p.rows * p.cols }, (_, i) => {
           const ref: CellRef = { shelfId: p.view.shelfId, face: p.view.face, row: Math.floor(i / p.cols) + 1, col: (i % p.cols) + 1 }
           const id = cellId(ref)
@@ -742,6 +746,7 @@ function ShelfMap(p: MapProps) {
             </button>
           )
         })}
+      </div>
       </div>
 
       <div className="flex items-center gap-x-2 text-[11px] text-ink-2 whitespace-nowrap overflow-hidden">

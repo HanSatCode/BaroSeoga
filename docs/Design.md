@@ -179,9 +179,6 @@ interface Inspection {      // 한 번의 점검 (새 점검 시작 단위)
 interface Settings {
   defaultShelfSize: { rows: number; cols: number };  // FR-412
   skipBottomRow: boolean;                             // FR-405
-  faceOrder: 'AB-next' | 'A-all-then-B';              // 면·서가 이어지는 순서
-  domesticAuthorNumber: 'integer' | 'decimal';        // FR-302
-  shelvingPrefixes: string[];                         // 별치기호 순서, FR-305
   crowdedThreshold: number;                           // FR-508, 기본 5
   volume: number;                                     // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 };
@@ -258,7 +255,7 @@ interface AuthorKey {
 seq = (서가 순서 오프셋) + (면 인덱스 × rows × cols) + ((row-1) × cols) + (col-1)
 ```
 
-서가 크기가 서가마다 다르므로 서가 순서 오프셋은 앞 서가들의 칸 수를 더해 구한다. `faceOrder`가 `A-all-then-B`이면 모든 서가의 A면을 먼저 세고 B면을 이어서 센다.
+서가 크기가 서가마다 다르므로 서가 순서 오프셋은 앞 서가들의 칸 수를 더해 구한다. 면은 앞면(A) → 뒷면(B) → 다음 서가 순서로 센다.
 
 `nextCell(현재 칸)`은 이렇게 움직인다.
 
@@ -608,8 +605,5 @@ seq = (서가 순서 오프셋) + (면 인덱스 × rows × cols) + ((row-1) × 
 
 ## 13. 미결 사항
 
-- 국내도서 저자기호 숫자 비교 방식 (11장 1번 테스트로 결정)
-- 별치기호 종류와 순서 (설정 기본값에 반영)
-- `faceOrder` 기본값 (현장 확인 후 결정)
 - 위치 DB 전달 방법 (메신저, 공유 드라이브 등 도서관에서 쓰기 편한 방식)
 - 호스팅 위치 (GitHub Pages 또는 네이버클라우드)
