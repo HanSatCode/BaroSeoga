@@ -484,7 +484,7 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
           const kind = judgement.verdicts.get(b)?.kind ?? 'unknown'
           const bad = kind === 'misordered' || kind === 'otherCell' || kind === 'unknown'
           const look =
-            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-white ring-1 ring-[#15397414] shadow-[0_2px_6px_rgb(21_57_116/0.05)]'
+            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-white ring-1 ring-[#05358414] shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
           const tag = { misordered: '순서', otherCell: '다른칸', unknown: '미등록' }[kind as string]
           const [cls, ...rest] = (book?.callNumber ?? b).split(' ')
           return (

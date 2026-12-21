@@ -6,12 +6,12 @@
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
   --font-mono: var(--font-sans); /* 모든 글자는 Pretendard. 숫자 폭은 mono 유틸의 tabular-nums로 맞춘다 */
 
-  --color-primary: #153974;
-  --color-primary-2: #244581;
+  --color-primary: #053584; /* 원래 남색(#153974)에서 색조·밝기는 그대로, 채도만 69→92% */
+  --color-primary-2: #103f94;
   --color-sky: #00aaca;
   --color-beige: #eae3d2;
-  --color-soft: #edf2fa;
-  --color-soft-2: #e1e9f6;
+  --color-soft: #eaf1fd;
+  --color-soft-2: #dce8fb;
   --color-ink: #1a1b20;
   --color-ink-2: #434750;
   --color-muted: #747781;
@@ -96,7 +96,7 @@
 @utility card {
   background: #fff;
   border-radius: 20px;
-  box-shadow: 0 0 0 1px rgb(21 57 116 / 0.07), 0 1px 2px rgb(21 57 116 / 0.04), 0 10px 24px -18px rgb(21 57 116 / 0.25);
+  box-shadow: 0 0 0 1px rgb(5 53 132 / 0.07), 0 1px 2px rgb(5 53 132 / 0.04), 0 10px 24px -18px rgb(5 53 132 / 0.25);
 }
 @utility tile { background: var(--color-tile); border-radius: 14px; }
 @utility btn {
@@ -105,7 +105,7 @@
   &:active:not(:disabled) { transform: scale(0.97); }
   &:disabled { opacity: 0.45; }
 }
-@utility btn-primary { @apply btn bg-primary text-white hover:bg-primary-2; box-shadow: 0 6px 16px -10px rgb(21 57 116 / 0.7); }
+@utility btn-primary { @apply btn bg-primary text-white hover:bg-primary-2; box-shadow: 0 6px 16px -10px rgb(5 53 132 / 0.7); }
 @utility btn-ghost { @apply btn bg-white text-ink border border-line-2 hover:bg-tile; }
 @utility btn-text { @apply btn text-ink-2 hover:bg-tile hover:text-ink; }
 @utility btn-danger { @apply btn bg-bad text-white hover:brightness-110; }
@@ -120,7 +120,7 @@
 @utility lift {
   transition: transform 0.28s var(--ease-out), scale 0.2s var(--ease-out), box-shadow 0.28s var(--ease-out), background-color 0.3s var(--ease-out), border-color 0.3s var(--ease-out), color 0.3s var(--ease-out);
   @media (hover: hover) {
-    &:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(21 57 116 / 0.1), 0 14px 30px -18px rgb(21 57 116 / 0.35); }
+    &:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(5 53 132 / 0.1), 0 14px 30px -18px rgb(5 53 132 / 0.35); }
   }
 }
 

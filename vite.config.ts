@@ -22,7 +22,7 @@ export default defineConfig({
         short_name: '바로서가',
         description: '칸별 스캔으로 잘못 꽂힌 책을 찾는 서가정리 앱',
         display: 'standalone',
-        theme_color: '#153974',
+        theme_color: '#053584',
         background_color: '#F6F7FB',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
