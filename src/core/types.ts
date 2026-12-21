@@ -92,6 +92,7 @@ export interface Settings extends SortRules {
   crowdedThreshold: number
   volume: number // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 }
+  autoUpdate: boolean // 새 버전을 조용한 순간에 저절로 적용
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -103,4 +104,5 @@ export const DEFAULT_SETTINGS: Settings = {
   crowdedThreshold: 5,
   volume: 0.7,
   autoBackup: { enabled: false, interval: 'cell' },
+  autoUpdate: true,
 }

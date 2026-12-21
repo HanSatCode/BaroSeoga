@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, type Page } from './store'
-import { Icon, Segmented, Toasts, Spinner, cx } from '../shared/ui'
-import { usePwa } from '../shared/pwa'
+import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, RESUME_PAGE, type Page } from './store'
+import { Icon, Segmented, Toasts, Spinner, cx, toast } from '../shared/ui'
+import { usePwa, APP_VERSION } from '../shared/pwa'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
@@ -24,6 +24,38 @@ export function App() {
     const t = setInterval(() => void autoBackup(), autoCfg.interval * 60_000)
     return () => clearInterval(t)
   }, [autoCfg.enabled, autoCfg.interval])
+
+  // 자동 업데이트: 새 버전이 준비되면 조용한 순간(목록 작업 중이 아니고 1분 동안 입력이 없거나 탭이 안 보일 때)에 적용한다.
+  // 스캔은 찍을 때마다 저장되므로 새로고침해도 잃는 것이 없고, 보던 화면으로 돌아온다
+  const autoUpdate = useApp((s) => s.settings.autoUpdate)
+  useEffect(() => {
+    if (!needRefresh || !autoUpdate) return
+    let last = Date.now()
+    const touch = () => (last = Date.now())
+    const tryApply = () => {
+      if (useApp.getState().busy) return
+      if (document.visibilityState === 'visible' && Date.now() - last < 60_000) return
+      sessionStorage.setItem(RESUME_PAGE, useApp.getState().page)
+      update()
+    }
+    const evs = ['pointerdown', 'keydown', 'wheel'] as const
+    for (const e of evs) window.addEventListener(e, touch, { passive: true })
+    document.addEventListener('visibilitychange', tryApply)
+    const t = setInterval(tryApply, 5_000)
+    return () => {
+      for (const e of evs) window.removeEventListener(e, touch)
+      document.removeEventListener('visibilitychange', tryApply)
+      clearInterval(t)
+    }
+  }, [needRefresh, autoUpdate, update])
+
+  // 새 버전으로 열렸으면 한 번 알린다
+  useEffect(() => {
+    if (!ready) return
+    const prev = localStorage.getItem('appVersion')
+    localStorage.setItem('appVersion', APP_VERSION)
+    if (prev && prev !== APP_VERSION) toast(`새 버전(${APP_VERSION})으로 바꿨어요`, 'ok')
+  }, [ready])
 
   // 목록을 읽거나 저장하는 동안 새로고침·창 닫기를 하면 브라우저가 한 번 더 묻게 한다
   useEffect(() => {
@@ -91,9 +123,10 @@ export function App() {
       {needRefresh && (
         <div className="bg-soft text-primary text-sm font-semibold no-print animate-grow-in">
           <div className="px-6 py-2 flex items-center gap-3">
-            <Icon name="system_update" />새 버전이 있어요. 작업을 마친 뒤 다시 열어 주세요.
-            <button className="btn-primary h-8 px-3 text-xs ml-auto" onClick={update}>
-              다시 열기
+            <Icon name="system_update" />
+            {autoUpdate ? '새 버전이 있어요. 잠시 손을 멈추면 저절로 바꿀게요.' : '새 버전이 있어요. 작업을 마친 뒤 다시 열어 주세요.'}
+            <button className="btn-primary h-8 px-3 text-xs ml-auto" onClick={() => (sessionStorage.setItem(RESUME_PAGE, page), update())}>
+              지금 바꾸기
             </button>
           </div>
         </div>

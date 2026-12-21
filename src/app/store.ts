@@ -121,6 +121,8 @@ async function savePosition() {
 }
 
 // ───── 시작 ─────
+export const RESUME_PAGE = 'resumePage'
+
 export async function init() {
   const [settings, rooms, books, last] = await Promise.all([
     kvGet<Settings>('settings'),
@@ -136,6 +138,10 @@ export async function init() {
   })
   if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
   else if (rooms[0]) await selectRoom(rooms[0].id)
+  // 자동 업데이트로 새로 열렸으면 보던 화면으로 돌아간다
+  const resume = sessionStorage.getItem(RESUME_PAGE) as Page | null
+  sessionStorage.removeItem(RESUME_PAGE)
+  if (resume === 'results' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
   // 저장 공간이 부족해도 지워지지 않게 (FR-803)
   const persisted = navigator.storage?.persist ? await navigator.storage.persist().catch(() => false) : false
   set({ persisted })
