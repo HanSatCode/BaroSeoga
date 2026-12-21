@@ -39,5 +39,18 @@
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "exceljs": {
+      "glob": "^15.0.9",
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    },
+    "workbox-build": {
+      "glob": "^15.0.9"
+    },
+    "glob": {
+      "minimatch": "^11.0.20"
+    }
+  }
 }
