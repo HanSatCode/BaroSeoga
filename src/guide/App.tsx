@@ -214,7 +214,7 @@ function Main() {
     <>
       <header className="sticky top-0 z-20 bg-surface/95 px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex items-center gap-2 border-b border-line">
         {/* 뒤로가기는 꽂을 책을 보고 있을 때만. 폭이 0↔48px로 줄고 늘며 옆 글자도 부드럽게 밀린다 */}
-        {/* 양옆을 같은 폭으로 둬서 제목이 화면 가운데에 온다. 오른쪽 버튼이 더 넓으면 그만큼만 밀린다 */}
+        {/* 양옆을 같은 폭으로 둬서 제목이 화면 가운데에 온다 */}
         <div className="flex-1 basis-0 flex items-center">
         <div inert={!showBack} className={cx('-ml-2 grid transition-[grid-template-columns,opacity] duration-300 ease-[var(--ease-out)]', showBack ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0')}>
           <div className="overflow-hidden min-w-0">
@@ -252,8 +252,8 @@ function Main() {
         {/* 스캔하기 전에는 위치 DB 바꾸기, 스캔한 뒤에는 모두 지우기 */}
         {!items.length && (
           <>
-            <button className="h-11 px-3.5 -mr-1 rounded-full bg-surface ring-1 ring-line-2 text-sm font-semibold text-ink-2 inline-flex items-center gap-1 active:bg-tile animate-pop-in" onClick={() => dbRef.current?.click()}>
-              <Icon name="upload_file" className="!text-[18px]" /> DB 바꾸기
+            <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => dbRef.current?.click()} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
+              <Icon name="upload_file" className="!text-[20px]" />
             </button>
             <input
               ref={dbRef}
@@ -269,8 +269,8 @@ function Main() {
           </>
         )}
         {items.length > 0 && (
-          <button className="h-11 px-3.5 -mr-1 rounded-full bg-surface ring-1 ring-line-2 text-sm font-semibold text-ink-2 inline-flex items-center gap-1 active:bg-tile animate-pop-in" onClick={() => setConfirmClear(true)}>
-            <Icon name="delete_sweep" className="!text-[18px]" /> 모두 지우기
+          <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => setConfirmClear(true)} aria-label="모두 지우기" title="모두 지우기">
+            <Icon name="delete_sweep" className="!text-[20px]" />
           </button>
         )}
         </div>
@@ -306,11 +306,12 @@ function Main() {
             </div>
           )
         ) : items.length ? (
+          // 버튼 두 개가 좁은 폰(360px)에서도 한 줄에 들어가게 글자를 한 단계 줄인다
           <div key="list" className="flex gap-2 animate-fade-up">
-            <button className="btn-ghost h-16 px-4 text-lg rounded-2xl shrink-0" onClick={() => setCam('add')}>
-              <Icon name="add" /> 추가 스캔하기
+            <button className="btn-ghost h-16 px-4 text-base rounded-2xl shrink-0" onClick={() => setCam('add')}>
+              <Icon name="add" /> 추가 스캔
             </button>
-            <button className="btn-primary flex-1 h-16 text-lg rounded-2xl" disabled={!firstTodo} onClick={() => goTo(firstTodo)}>
+            <button className="btn-primary flex-1 min-w-0 h-16 px-3 text-base rounded-2xl" disabled={!firstTodo} onClick={() => goTo(firstTodo)}>
               {!firstTodo ? '모두 정리했어요' : items.some((i) => i.done) ? '이어서 정리하기' : '정리 시작하기'} {firstTodo && <Icon name="arrow_forward" />}
             </button>
           </div>

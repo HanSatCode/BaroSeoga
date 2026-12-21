@@ -29,7 +29,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 export function Icon({ name, className, fill }: { name: string; className?: string; fill?: boolean }) {
   return (
-    <span aria-hidden="true" className={cx('material-symbols-outlined', className)} style={fill ? { fontVariationSettings: "'FILL' 1" } : undefined}>
+    <span aria-hidden="true" className={cx('material-symbols-outlined shrink-0', className)} style={fill ? { fontVariationSettings: "'FILL' 1" } : undefined}>
       {name}
     </span>
   )

@@ -89,7 +89,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
           {hit > 0 && <span key={hit} className="absolute inset-0 rounded-[26px] bg-primary/30 animate-flash" />}
         </div>
         {last ? (
-          <span key={hit} className="relative inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-ink font-semibold shadow-lg animate-pop-in">
+          <span key={hit} className="relative inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-[#1a1b20] font-semibold shadow-lg animate-pop-in" /* 카메라 화면은 늘 어두워 칩은 다크 모드에서도 흰 바탕·검은 글자 */>
             <Icon name="check_circle" fill className="text-ok !text-[20px]" />
             <span className="mono">{last}</span>
           </span>
