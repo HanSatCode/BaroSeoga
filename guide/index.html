@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0a66ff" />
+    <script>
+      // 다크 모드: 가이드에서 고른 값(guide-theme)이 있으면 그걸, 없으면 폰 설정을 따른다. 그리기 전에 정해 깜빡이지 않게
+      (() => { const m = matchMedia('(prefers-color-scheme: dark)'), set = () => { const d = (localStorage.getItem('guide-theme') ?? (m.matches ? 'dark' : 'light')) === 'dark'; document.documentElement.classList.toggle('dark', d); document.querySelector('meta[name=theme-color]').content = d ? '#07142c' : '#0a66ff' }; set(); m.addEventListener('change', set) })()
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="/guide.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />

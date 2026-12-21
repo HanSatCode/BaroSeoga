@@ -75,7 +75,7 @@ export function App() {
 
   return (
     <div className="app-shell min-h-dvh flex flex-col lg:h-dvh lg:overflow-hidden">
-      <header inert={!!busy} className={cx('sticky top-0 z-30 bg-white border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
+      <header inert={!!busy} className={cx('sticky top-0 z-30 bg-surface border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <button onClick={() => setPage('start')} className="justify-self-start flex items-center gap-2.5 rounded-xl group">
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] bg-primary text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:rotate-[-8deg] group-hover:scale-105">

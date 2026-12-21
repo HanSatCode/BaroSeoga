@@ -192,7 +192,7 @@ function ChipFilter(props: { title: string; counts: [string, number][]; selected
               aria-pressed={on}
               className={cx(
                 'btn h-8 px-3 text-xs border transition-all duration-200',
-                on ? 'bg-primary text-white border-primary' : 'bg-white text-ink-2 border-line-2 hover:border-primary/40',
+                on ? 'bg-primary text-white border-primary' : 'bg-surface text-ink-2 border-line-2 hover:border-primary/40',
               )}
             >
               {on && <Icon name="check" className="!text-[14px] animate-pop-in" />}

@@ -19,6 +19,7 @@
   --color-line-2: #e0e2eb;
   --color-tile: #f6f7fb;
   --color-page: #f3f5f9;
+  --color-surface: #fff; /* 카드·헤더 바탕. 다크 모드에서 어두워진다 */
 
   /* 판정 색 (설계 7장): 정상 초록, 순서 틀림 주황, 다른 칸 보라, 목록에 없음 빨강, 중복 회색 */
   --color-ok: #0b612d;
@@ -58,6 +59,7 @@
   --animate-grow-x: grow-x 0.7s var(--ease-out) backwards;
   --animate-flash: flash 0.9s ease-out both;
   --animate-sheet-in: sheet-in 0.4s var(--ease-emph) backwards;
+  --animate-sheet-out: sheet-out 0.26s var(--ease-in) both;
   --animate-spin: spin 0.9s linear infinite;
   --animate-scanline: scanline 1.8s ease-in-out infinite alternate;
 
@@ -81,6 +83,7 @@
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
   @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes scanline { from { transform: translateY(-60px); } to { transform: translateY(60px); } }
 }
@@ -99,7 +102,7 @@
 }
 
 @utility card {
-  background: #fff;
+  background: var(--color-surface);
   border-radius: 20px;
   box-shadow: 0 0 0 1px rgb(5 53 132 / 0.07), 0 1px 2px rgb(5 53 132 / 0.04), 0 10px 24px -18px rgb(5 53 132 / 0.25);
 }
@@ -111,13 +114,13 @@
   &:disabled { opacity: 0.45; }
 }
 @utility btn-primary { @apply btn bg-primary text-white hover:bg-primary-2; box-shadow: 0 6px 16px -10px rgb(5 53 132 / 0.7); }
-@utility btn-ghost { @apply btn bg-white text-ink border border-line-2 hover:bg-tile; }
+@utility btn-ghost { @apply btn bg-surface text-ink border border-line-2 hover:bg-tile; }
 @utility btn-text { @apply btn text-ink-2 hover:bg-tile hover:text-ink; }
 @utility btn-danger { @apply btn bg-bad text-white hover:brightness-110; }
 @utility field {
   @apply w-full h-10 rounded-xl bg-tile border border-line-2 px-3 text-sm text-ink placeholder:text-muted;
   transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
-  &:focus { @apply outline-none bg-white border-primary; box-shadow: 0 0 0 3px rgb(0 170 202 / 0.2); }
+  &:focus { @apply outline-none bg-surface border-primary; box-shadow: 0 0 0 3px rgb(0 170 202 / 0.2); }
 }
 @utility label { @apply text-xs font-semibold text-ink-2; }
 @utility mono { @apply font-mono tabular-nums; }
@@ -132,7 +135,7 @@
 /* 목록이 차례로 나타나게: style="--i: n" */
 .stagger > * { animation: fade-up 0.4s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 35ms); }
 
-/* 청량한 배경: 맑은 하늘색 그라데이션 위로 하얀 물결이 옆으로 흐르고 반투명 네모들이 천천히 떠오른다.
+/* 청량한 배경: 맑은 하늘색 그라데이션 위로 하얀 물결이 옆으로 흐르고 반투명 네모들이 떠오른다.
    두 층 모두 화면에 고정하고 transform만 움직여 GPU가 그린다(레이아웃·다시 그리기 없음).
    모바일 가이드에만 쓴다(guide/index.html의 <body class="sky">). 움직임 줄이기 설정이면 멈춘 그림으로 남는다 */
 /* 모바일 가이드는 하늘 배경에 맞춰 밝고 쨍한 파랑. 흰 글자와 대비 4.8:1 */
@@ -142,27 +145,75 @@ body.sky {
   --color-soft: #e8f1ff;
   --color-soft-2: #d6e6ff;
 }
-body.sky { background-image: linear-gradient(180deg, #8ecbff 0%, #b9e0ff 42%, #dff1ff 100%); background-attachment: fixed; }
+/* 하늘 그라데이션은 첫 화면 높이만큼만 그리고 그 아래는 같은 색으로 이어 간다.
+   background-attachment: fixed 는 폰에서 스크롤할 때마다 다시 그려 무거워서 쓰지 않는다 */
+body.sky { background: transparent; } /* 기본 바탕색(bg-page)이 하늘을 덮지 않게 */
+html:has(> body.sky) { --sky-end: #d3ecff; background: var(--sky-end) linear-gradient(180deg, #74bfff 0%, #a6d8ff 42%, var(--sky-end) 100%) no-repeat 0 0 / 100% 100lvh; }
+/* 카메라가 화면을 다 덮는 동안은 배경 움직임을 멈춰 폰 배터리·발열을 아낀다 */
+body.sky.bg-paused::before, body.sky.bg-paused::after { animation-play-state: paused; }
 body.sky::before, body.sky::after { content: ''; position: fixed; z-index: -1; pointer-events: none; will-change: transform; }
 /* 물결: 1440px 한 장을 가로로 이어 붙이고 정확히 한 장만큼 밀어 끊김 없이 돈다 */
 body.sky::before {
-  left: 0; top: 30vh; width: calc(100vw + 1440px); height: 220px;
+  left: 0; top: 30vh; width: calc(100vw + 1560px); height: 220px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 220'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='white' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 110 C240 40 480 40 720 110 S1200 180 1440 110 V220 H0Z' fill='url(%23g)'/%3E%3Cpath d='M0 110 C240 40 480 40 720 110 S1200 180 1440 110' fill='none' stroke='white' stroke-width='5' stroke-opacity='.9' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x 0 0 / 1440px 220px;
-  animation: wave-flow 36s linear infinite;
+  animation: wave-flow 18s linear infinite, wave-surge 5.3s ease-in-out infinite alternate;
 }
 /* 떠오르는 네모: 480px 무늬를 세로로 이어 붙이고 한 장만큼 끌어올린다 */
 body.sky::after {
-  inset: 0 0 auto 0; height: calc(100vh + 480px);
+  inset: 0 0 auto -12px; height: calc(100vh + 520px);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cg fill='white'%3E%3Crect x='40' y='60' width='56' height='56' rx='13' fill-opacity='.5'/%3E%3Crect x='300' y='24' width='34' height='34' rx='8' fill-opacity='.4'/%3E%3Crect x='196' y='214' width='76' height='76' rx='17' fill-opacity='.32'/%3E%3Crect x='402' y='300' width='42' height='42' rx='10' fill-opacity='.45'/%3E%3Crect x='92' y='362' width='28' height='28' rx='7' fill-opacity='.4'/%3E%3Crect x='360' y='150' width='22' height='22' rx='6' fill-opacity='.5'/%3E%3C/g%3E%3C/svg%3E") repeat 0 0 / 480px 480px;
-  animation: float-up 60s linear infinite;
+  animation: float-up 30s linear infinite, float-drift 7.7s ease-in-out infinite alternate;
 }
 @keyframes wave-flow { to { transform: translateX(-1440px); } }
 @keyframes float-up { to { transform: translateY(-480px); } }
+/* 일정한 흐름 위에 주기가 안 맞는 밀고 당김을 translate로 더해 빨라졌다 느려졌다 한다. 되감기지는 않을 만큼만 */
+@keyframes wave-surge { to { translate: -120px 0; } }
+@keyframes float-drift { to { translate: 12px -40px; } }
 
 /* 인쇄할 때만 보이는 작업지시서 (FR-905) */
 .print-only { display: none; }
+/* 다크 모드: <html class="dark">일 때. 붙이고 떼는 건 각 index.html 머리의 스크립트가 폰·PC 설정(가이드는 고른 값)을 보고 한다.
+   토큰 값만 바꾸고 화면 코드는 그대로 */
+:root.dark {
+  & {
+    color-scheme: dark;
+    --color-primary: #5b8cf0;
+    --color-primary-2: #4a7be0;
+    --color-sky: #22c3e0;
+    --color-beige: #3a3427;
+    --color-soft: #1b2944;
+    --color-soft-2: #243657;
+    --color-ink: #e9ebf1;
+    --color-ink-2: #b3b8c4;
+    --color-muted: #8b909c;
+    --color-line: #2a2e38;
+    --color-line-2: #363b48;
+    --color-tile: #20242d;
+    --color-page: #121419;
+    --color-surface: #191c23;
+    --color-ok: #2fb866;
+    --color-ok-bg: #12301f;
+    --color-mis: #f0a030;
+    --color-mis-bg: #3a2a12;
+    --color-other: #b994f0;
+    --color-other-bg: #2c2240;
+    --color-bad: #e5534b;
+    --color-bad-bg: #3d1816;
+    --color-dup: #a0a4ae;
+    --color-dup-bg: #2a2d34;
+  }
+  .card { box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -18px rgb(0 0 0 / 0.6); }
+  body.sky { --color-primary: #3d8bff; --color-primary-2: #2f7af0; --color-soft: #16294a; --color-soft-2: #1d3560; }
+  /* 밤하늘: 같은 물결·네모를 어둡게 깔고 흐리게 */
+  &:has(> body.sky) { --sky-end: #0c1a33; background-image: linear-gradient(180deg, #07142c 0%, #0d2146 42%, var(--sky-end) 100%); }
+  body.sky::before, body.sky::after { opacity: 0.18; }
+}
+
+/* 낮밤 전환 페이드 (가이드의 flipTheme) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.5s; animation-timing-function: ease-in-out; }
+
 @media print {
-  body { background: #fff; background-image: none; }
+  html, body { background: #fff !important; background-image: none !important; }
   body::before, body::after { display: none; }
   .app-shell { height: auto !important; overflow: visible !important; }
   .no-print { display: none !important; }

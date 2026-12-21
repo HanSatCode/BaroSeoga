@@ -105,7 +105,7 @@ export function StartPage() {
                   return (
                     <li key={r.id}>
                       <form
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 border-2 border-primary bg-white shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
                         onSubmit={(e) => {
                           e.preventDefault()
                           e.currentTarget.querySelector('input')?.blur()
@@ -143,7 +143,7 @@ export function StartPage() {
                     <button
                       onClick={() => selectRoom(r.id)}
                       aria-pressed={on}
-                      className={cx('lift w-full flex items-center gap-2.5 text-left rounded-xl pl-3 pr-20 py-2.5 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-white')}
+                      className={cx('lift w-full flex items-center gap-2.5 text-left rounded-xl pl-3 pr-20 py-2.5 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
                     >
                       <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[20px] transition-colors', on ? 'text-primary' : 'text-muted')} />
                       <span className="flex-1 min-w-0">
@@ -184,7 +184,7 @@ export function StartPage() {
                   void add()
                 }}
               >
-                <input className="field bg-white" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
+                <input className="field bg-surface" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
                 <div className="flex items-center gap-2">
                   <Segmented value={type} onChange={setType} options={[{ value: 'domestic', label: '국내도서' }, { value: 'foreign', label: '외국도서' }]} />
                   {rooms.length > 0 && (
@@ -294,7 +294,7 @@ export function StartPage() {
               {[...SIZES, { id: 'custom', rows: custom.rows, cols: custom.cols }].map((s) => {
                 const on = sizeId === s.id
                 return (
-                  <button key={s.id} onClick={() => setSizeId(s.id)} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-white')}>
+                  <button key={s.id} onClick={() => setSizeId(s.id)} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
                     <MiniGrid rows={Math.min(s.rows, 8)} cols={Math.min(s.cols, 8)} on={on} />
                     <span className="text-sm font-bold">{s.id === 'custom' ? '직접 입력' : `${s.rows}×${s.cols}`}</span>
                   </button>
@@ -455,7 +455,7 @@ function ShelfPreview({ rows, cols, skipBottomRow, faceOrder }: { rows: number; 
             <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
             <div className="grid grid-cols-2 gap-2">
               {(['A', 'B'] as const).map((face) => (
-                <div key={face} className="bg-white rounded-xl p-2 flex flex-col gap-1.5 ring-1 ring-line">
+                <div key={face} className="bg-surface rounded-xl p-2 flex flex-col gap-1.5 ring-1 ring-line">
                   <span className="flex items-center gap-1.5 text-xs font-semibold">
                     <span className="w-5 h-5 rounded-full bg-primary text-white grid place-items-center text-[11px]">{faceNo.get(s.id + face)}</span>
                     {faceName(face)}
@@ -520,7 +520,7 @@ function RoomMap() {
               <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
               <div className="grid grid-cols-2 gap-2">
                 {faces(s).map((face) => (
-                  <div key={face} className="bg-white rounded-lg p-1.5 ring-1 ring-line flex flex-col gap-1">
+                  <div key={face} className="bg-surface rounded-lg p-1.5 ring-1 ring-line flex flex-col gap-1">
                     <span className="text-[10px] font-semibold text-ink-2 leading-none">{faceName(face)}</span>
                     <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))` }}>
                       {Array.from({ length: s.rows * s.cols }, (_, i) => {
@@ -534,7 +534,7 @@ function RoomMap() {
                         const look =
                           row > usableRows(s, layout) ? HATCH
                           : !c ? 'bg-line'
-                          : c.status === 'empty' ? 'bg-white ring-1 ring-inset ring-line-2'
+                          : c.status === 'empty' ? 'bg-surface ring-1 ring-inset ring-line-2'
                           : bad ? 'bg-mis'
                           : c.barcodes.length ? 'bg-primary/70'
                           : 'bg-line'
@@ -551,9 +551,9 @@ function RoomMap() {
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-2">
         <Legend look="bg-primary/70" label="찍음" />
         <Legend look="bg-mis" label="옮길 책 있음" />
-        <Legend look="bg-white ring-1 ring-inset ring-line-2" label="빈 칸" />
+        <Legend look="bg-surface ring-1 ring-inset ring-line-2" label="빈 칸" />
         <Legend look="bg-line" label="아직 안 찍음" />
-        <Legend look="bg-white outline-2 outline-sky -outline-offset-2" label="지금 위치" />
+        <Legend look="bg-surface outline-2 outline-sky -outline-offset-2" label="지금 위치" />
         {settings.skipBottomRow && <Legend look={HATCH} label="건너뛰는 단" />}
       </div>
     </div>
@@ -562,7 +562,7 @@ function RoomMap() {
 
 function MapStat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="bg-white rounded-xl px-3 py-2.5 ring-1 ring-line">
+    <div className="bg-surface rounded-xl px-3 py-2.5 ring-1 ring-line">
       <div className="text-[11px] text-ink-2">{label}</div>
       <div className={cx('font-bold mono mt-0.5', tone)}>{value}</div>
     </div>

@@ -6,13 +6,27 @@ import { Icon, cx } from '../shared/ui'
  * 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
  * continuous면 닫을 때까지 계속 찍는다(여러 권 찍기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
  */
-export function Camera(props: { title: string; hint: string; continuous?: boolean; count?: number; onResult: (text: string) => void; onClose: () => void }) {
+export function Camera(props: { title: string; hint: string; continuous?: boolean; count?: number; onResult: (text: string) => void; onClose: () => void; leaving?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const cb = useRef(props.onResult)
-  cb.current = props.onResult
+  cb.current = props.leaving ? () => {} : props.onResult // 닫히며 내려가는 동안 찍힌 건 받지 않는다
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [hit, setHit] = useState(0)
+  const [last, setLast] = useState<string | null>(null) // 방금 읽은 바코드
+  const [fresh, setFresh] = useState(false) // 방금 읽어 모서리가 파란 동안
+  useEffect(() => {
+    if (!hit) return
+    setFresh(true)
+    const t = setTimeout(() => setFresh(false), 700)
+    return () => clearTimeout(t)
+  }, [hit])
+
+  // 카메라가 떠 있는 동안 뒤 배경 움직임을 멈춘다 (index.css의 bg-paused)
+  useEffect(() => {
+    document.body.classList.add('bg-paused')
+    return () => document.body.classList.remove('bg-paused')
+  }, [])
 
   useEffect(() => {
     let controls: IScannerControls | undefined
@@ -25,6 +39,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
         if (text === last.text && Date.now() - last.at < 1500) return
         last = { text, at: Date.now() }
         setHit((h) => h + 1)
+        setLast(text)
         if (!props.continuous) {
           done = true
           controls?.stop()
@@ -42,43 +57,64 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
     }
   }, [props.continuous])
 
+  const corners = ['top-0 left-0 border-r-0 border-b-0 rounded-tl-[26px]', 'top-0 right-0 border-l-0 border-b-0 rounded-tr-[26px]', 'bottom-0 left-0 border-r-0 border-t-0 rounded-bl-[26px]', 'bottom-0 right-0 border-l-0 border-t-0 rounded-br-[26px]']
   return (
-    <div className="fixed inset-0 z-40 bg-black flex flex-col animate-sheet-in" role="dialog" aria-modal="true" aria-label={props.title}>
+    <div className={cx('fixed inset-0 z-40 bg-black flex flex-col', props.leaving ? 'animate-sheet-out pointer-events-none' : 'animate-sheet-in')} role="dialog" aria-modal="true" aria-label={props.title}>
       <video ref={video} className="absolute inset-0 w-full h-full object-cover" muted playsInline />
-      <div className="relative flex items-center gap-3 p-4 pt-[max(16px,env(safe-area-inset-top))] text-white bg-gradient-to-b from-black/60 to-transparent">
-        <button className="w-10 h-10 rounded-full bg-white/15 grid place-items-center backdrop-blur" onClick={props.onClose} aria-label="닫기">
+
+      <div className="relative z-10 flex items-center gap-3 px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3 text-white">
+        <button className="w-12 h-12 rounded-full bg-black/35 ring-1 ring-white/20 grid place-items-center active:scale-95 transition-transform" onClick={props.onClose} aria-label="닫기">
           <Icon name="close" />
         </button>
-        <div className="flex-1">
-          <div className="font-bold">{props.title}</div>
-          <div className="text-xs opacity-80">{props.hint}</div>
+        <div className="flex-1 min-w-0 text-center">
+          <div className="font-bold text-[17px]">{props.title}</div>
+          <div className="text-xs text-white/75 mt-0.5 truncate">{props.hint}</div>
         </div>
-        {props.continuous && (
-          <span className="min-w-10 h-10 px-3 rounded-full bg-sky text-white font-bold grid place-items-center">
+        {props.continuous ? (
+          <span key={props.count} className="min-w-12 h-12 px-3.5 text-lg rounded-full bg-primary text-white font-bold grid place-items-center shadow-lg shadow-primary/40 animate-pop-in">
             {props.count ?? 0}권
           </span>
+        ) : (
+          <span className="w-12" />
         )}
       </div>
 
-      {/* 조준 틀 */}
-      <div className="relative flex-1 grid place-items-center pointer-events-none">
-        <div key={hit} className={cx('relative w-[78%] max-w-sm h-40 rounded-3xl border-[3px] overflow-hidden transition-colors duration-300', hit ? 'border-sky animate-pop-in' : 'border-white/80')}>
-          <span className="absolute left-4 right-4 top-1/2 h-0.5 bg-sky shadow-[0_0_12px_2px_rgb(0_170_202/0.8)] animate-scanline" />
+      {/* 조준 틀: 바깥은 어둡게 눌러 틀에 눈이 가게 하고, 인식하면 모서리가 파랗게 번쩍인다 */}
+      <div className="relative flex-1 flex flex-col items-center justify-center gap-5 pointer-events-none">
+        <div className="relative w-[80%] max-w-sm h-40 rounded-[26px] shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
+          {corners.map((c) => (
+            <span key={c} className={cx('absolute w-11 h-11 border-[5px] transition-colors duration-300', c, fresh ? 'border-primary' : 'border-white')} />
+          ))}
+          <span className="absolute inset-x-6 top-1/2 h-0.5 rounded-full bg-white/90 animate-scanline" />
+          {hit > 0 && <span key={hit} className="absolute inset-0 rounded-[26px] bg-primary/30 animate-flash" />}
         </div>
-        {error && <p className="absolute bottom-6 mx-6 text-center text-white bg-black/60 rounded-2xl px-4 py-3 text-sm animate-fade-up">{error}</p>}
+        {last ? (
+          <span key={hit} className="relative inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-ink font-semibold shadow-lg animate-pop-in">
+            <Icon name="check_circle" fill className="text-ok !text-[20px]" />
+            <span className="mono">{last}</span>
+          </span>
+        ) : (
+          <p className="relative h-10 grid place-items-center text-sm font-medium text-white/90">바코드를 틀 안에 가로로 맞춰 주세요</p>
+        )}
+        {error && <p className="absolute bottom-6 mx-6 text-center text-white bg-black/70 rounded-2xl px-4 py-3 text-sm animate-fade-up">{error}</p>}
       </div>
 
       <form
-        className="relative p-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/70 to-transparent flex gap-2"
+        className="relative z-10 mx-4 mt-2 mb-[max(16px,env(safe-area-inset-bottom))] p-2 rounded-[22px] bg-black/45 ring-1 ring-white/15 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           if (!typed.trim()) return props.continuous ? props.onClose() : undefined
           cb.current(typed)
+          setHit((h) => h + 1)
+          setLast(typed.trim())
           setTyped('')
         }}
       >
-        <input className="flex-1 min-w-0 h-12 rounded-2xl bg-white/95 px-4 font-mono text-base" placeholder="바코드 직접 입력" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        <button className="h-12 px-5 rounded-2xl bg-primary text-white font-bold whitespace-nowrap shrink-0">{props.continuous && !typed.trim() ? '다 찍었어요' : '확인'}</button>
+        <label className="flex-1 min-w-0 relative">
+          <Icon name="keyboard" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60 !text-[20px]" />
+          <input className="w-full h-14 rounded-2xl bg-white/10 text-white placeholder:text-white/50 pl-11 pr-3 font-mono text-lg outline-none focus:bg-white/20 transition-colors" placeholder="바코드 직접 입력" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+        <button className="h-14 px-5 text-lg rounded-2xl bg-primary text-white font-bold whitespace-nowrap shrink-0 active:scale-95 transition-transform">{props.continuous && !typed.trim() ? '다 스캔했어요' : '확인'}</button>
       </form>
     </div>
   )

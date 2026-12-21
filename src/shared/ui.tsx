@@ -136,7 +136,7 @@ export function Modal(props: { open: boolean; onClose: () => void; title: ReactN
   if (!mounted) return null
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
-      <div className={cx('absolute inset-0 bg-ink/30', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={onClose} />
+      <div className={cx('absolute inset-0 bg-black/30', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
@@ -166,8 +166,8 @@ export function Drawer(props: { open: boolean; onClose: () => void; title: strin
   if (!mounted) return null
   return (
     <div className="fixed inset-0 z-50">
-      <div className={cx('absolute inset-0 bg-ink/25', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={props.onClose} />
-      <aside role="dialog" aria-modal="true" aria-label={props.title} className={cx('absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col', leaving ? 'animate-drawer-out' : 'animate-drawer-in')}>
+      <div className={cx('absolute inset-0 bg-black/25', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={props.onClose} />
+      <aside role="dialog" aria-modal="true" aria-label={props.title} className={cx('absolute right-0 top-0 h-full w-full max-w-md bg-surface shadow-2xl flex flex-col', leaving ? 'animate-drawer-out' : 'animate-drawer-in')}>
         <header className="flex items-center gap-2 px-5 h-16 border-b border-line">
           <h2 className="text-lg font-bold flex-1">{props.title}</h2>
           <button className="btn-text w-9 h-9 !rounded-full" onClick={props.onClose} aria-label="닫기">
@@ -189,10 +189,10 @@ export function Segmented<T extends string>(props: { value: T; options: { value:
     if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth })
   }, [props.value, props.options.length])
   return (
-    <div ref={ref} className={cx('relative inline-flex p-1 rounded-xl bg-[#F0F2F7]', props.className)}>
+    <div ref={ref} className={cx('relative inline-flex p-1 rounded-xl bg-line', props.className)}>
       {pill && (
         <span
-          className="absolute top-1 bottom-1 rounded-[9px] bg-white shadow-sm transition-[transform,translate,scale,width] duration-300 ease-[var(--ease-out)]"
+          className="absolute top-1 bottom-1 rounded-[9px] bg-surface shadow-sm transition-[transform,translate,scale,width] duration-300 ease-[var(--ease-out)]"
           style={{ transform: `translateX(${pill.x - 4}px)`, width: pill.w, left: 4 }}
         />
       )}
@@ -222,7 +222,7 @@ export function Spinner({ className }: { className?: string }) {
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cx('relative w-11 h-6 rounded-full transition-colors duration-300 shrink-0', checked ? 'bg-primary' : 'bg-line-2')}>
-      <span className={cx('absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-300 ease-[var(--ease-spring)]', checked && 'translate-x-5')} />
+      <span className={cx('absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-surface shadow transition-transform duration-300 ease-[var(--ease-spring)]', checked && 'translate-x-5')} />
     </button>
   )
 }
@@ -278,8 +278,8 @@ export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
         <div
           key={t.id}
           className={cx(
-            'pointer-events-auto flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg',
-            t.tone === 'bad' ? 'bg-bad text-white' : 'bg-ink text-white',
+            'flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg',
+            t.tone === 'bad' ? 'bg-bad text-white' : 'bg-ink text-page',
             t.leaving ? 'animate-toast-out' : 'animate-toast-in',
           )}
         >
@@ -295,7 +295,7 @@ export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
 export function Progress({ value, label, className }: { value: number; label: string; className?: string }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100)
   return (
-    <div className={cx('w-full h-1.5 rounded-full bg-[#E4E8F2] overflow-hidden', className)} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+    <div className={cx('w-full h-1.5 rounded-full bg-line-2 overflow-hidden', className)} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
       <div className="h-full rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease-out)]" style={{ width: `${pct}%` }} />
     </div>
   )

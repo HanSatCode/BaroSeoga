@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#053584" />
+    <meta name="theme-color" content="#053584" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121419" media="(prefers-color-scheme: dark)" />
+    <script>
+      // 다크 모드는 폰·PC 설정을 따른다. 그리기 전에 정해 깜빡이지 않게 (index.css의 :root.dark)
+      (() => { const m = matchMedia('(prefers-color-scheme: dark)'), set = () => document.documentElement.classList.toggle('dark', m.matches); set(); m.addEventListener('change', set) })()
+    </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

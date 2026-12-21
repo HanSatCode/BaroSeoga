@@ -209,7 +209,7 @@ function Edge({ label, items, highlight, end }: { label: string; items: string[]
           items.map((t, i) => {
             const on = end ? i >= items.length - highlight : i < highlight
             return (
-              <li key={i} className={cx('px-2 py-1 rounded-lg truncate transition-colors duration-300', on ? 'bg-primary text-white' : 'bg-white')}>
+              <li key={i} className={cx('px-2 py-1 rounded-lg truncate transition-colors duration-300', on ? 'bg-primary text-white' : 'bg-surface')}>
                 {t}
               </li>
             )

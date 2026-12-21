@@ -52,8 +52,26 @@ export function chooseRoom(roomId: string | null) {
   const index = db && roomId ? indexRoom(db, roomId) : null
   if (roomId && index) localStorage.setItem('guide-room', roomId)
   else localStorage.removeItem('guide-room')
-  set({ roomId: index ? roomId : null, index, items: [], active: null })
+  set({ roomId: index ? roomId : null, index, ...(index && roomId ? restoreItems(index, roomId) : { items: [], active: null }) })
 }
+
+// 스캔한 반납 목록은 자료실마다 저장해 새로고침해도 남는다. 모두 지우기(clearItems)로만 비운다.
+// 칸 객체는 다시 찾아 써야 같은 칸 비교(===)가 맞으므로 바코드와 완료 여부만 저장한다
+const itemsKey = (roomId: string) => `guide-items:${roomId}`
+function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active: string | null } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(itemsKey(roomId)) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
+    if (!saved) return { items: [], active: null }
+    const items = saved.items.map((x) => ({ loc: locate(index, x.b), done: x.done }))
+    return { items, active: items.some((i) => i.loc.barcode === saved.active) ? saved.active : null }
+  } catch {
+    return { items: [], active: null }
+  }
+}
+useGuide.subscribe((s, prev) => {
+  if (!s.roomId || !s.index || (s.items === prev.items && s.active === prev.active)) return
+  localStorage.setItem(itemsKey(s.roomId), JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
+})
 
 export function normalize(raw: string) {
   const t = raw.trim()

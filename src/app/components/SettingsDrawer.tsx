@@ -31,7 +31,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
         <Group icon="barcode_scanner" title="스캔" i={i++}>
           <Row label="공간 부족 표시" sub="다른 칸에서 이만큼 옮겨 오면 표시해요">
             <span className="flex items-center gap-1.5 text-sm text-ink-2">
-              <input className="field bg-white w-16 h-9 text-center mono" type="number" min={1} aria-label="공간 부족 표시 기준 권수" value={s.crowdedThreshold} onChange={(e) => saveSettings({ crowdedThreshold: Math.max(1, Number(e.target.value)) })} />권
+              <input className="field bg-surface w-16 h-9 text-center mono" type="number" min={1} aria-label="공간 부족 표시 기준 권수" value={s.crowdedThreshold} onChange={(e) => saveSettings({ crowdedThreshold: Math.max(1, Number(e.target.value)) })} />권
             </span>
           </Row>
           <Row label="알림음 크기">
@@ -75,7 +75,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
             />
           </Row>
           <Row stack label="별치기호 순서" sub="쉼표로 나눠 앞에 올 것부터 적어요. 별치기호 없는 책이 가장 먼저, 적지 않은 기호는 맨 뒤예요.">
-            <input className="field bg-white mono" aria-label="별치기호 순서" placeholder="예: R, CR, P" value={prefixes} onChange={(e) => setPrefixes(e.target.value)} onBlur={() => saveSettings({ prefixes: prefixes.split(',').map((p) => p.trim().toUpperCase()).filter(Boolean) })} />
+            <input className="field bg-surface mono" aria-label="별치기호 순서" placeholder="예: R, CR, P" value={prefixes} onChange={(e) => setPrefixes(e.target.value)} onBlur={() => saveSettings({ prefixes: prefixes.split(',').map((p) => p.trim().toUpperCase()).filter(Boolean) })} />
           </Row>
         </Group>
 
@@ -322,7 +322,7 @@ function Bench() {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-white ring-1 ring-line-2/70 px-2.5 py-2">
+    <div className="rounded-lg bg-surface ring-1 ring-line-2/70 px-2.5 py-2">
       <div className="text-[11px] text-ink-2">{label}</div>
       <div className="text-sm font-bold mono">{value}</div>
     </div>
@@ -349,7 +349,7 @@ function Scale({ ms }: { ms: number }) {
             </div>
           </div>
         ))}
-        <div className={cx('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-4 w-4 rounded-full ring-2 ring-white shadow transition-[left] duration-500', tone)} style={{ left: pos(ms) }} />
+        <div className={cx('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-4 w-4 rounded-full ring-2 ring-surface shadow transition-[left] duration-500', tone)} style={{ left: pos(ms) }} />
         <div className="absolute -top-5 -translate-x-1/2 text-[11px] font-bold mono whitespace-nowrap" style={{ left: pos(ms) }}>
           {fmt(ms)} ms
         </div>

@@ -296,7 +296,7 @@ export function ScanPage() {
                   aria-label="바코드 입력"
                   placeholder="바코드를 찍어 주세요"
                   className={cx(
-                    'w-full h-11 rounded-xl bg-tile border-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-white transition-[background-color,border-color,box-shadow] duration-300',
+                    'w-full h-11 rounded-xl bg-tile border-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-surface transition-[background-color,border-color,box-shadow] duration-300',
                     tone && ALERT.includes(result!.kind) ? tone.border : 'border-line-2 focus:border-primary',
                     'focus:shadow-[0_0_0_4px_rgb(0_170_202/0.15)]',
                   )}
@@ -372,7 +372,7 @@ export function ScanPage() {
           ['F8', '정렬 제외'],
         ].map(([k, l]) => (
           <span key={k}>
-            <kbd className="mono bg-white border border-line-2 rounded-md px-1.5 py-0.5 mr-1">{k}</kbd>
+            <kbd className="mono bg-surface border border-line-2 rounded-md px-1.5 py-0.5 mr-1">{k}</kbd>
             {l}
           </span>
         ))}
@@ -395,7 +395,7 @@ export function ScanPage() {
 
 function Mini({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <div className="rounded-[10px] bg-white px-2 py-1.5">
+    <div className="rounded-[10px] bg-surface px-2 py-1.5">
       <div className="text-[11px] text-ink-2">{label}</div>
       <div className={cx('mono text-sm font-bold', tone)}>
         <CountUp value={value} />권
@@ -484,7 +484,7 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
           const kind = judgement.verdicts.get(b)?.kind ?? 'unknown'
           const bad = kind === 'misordered' || kind === 'otherCell' || kind === 'unknown'
           const look =
-            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-white ring-1 ring-[#05358414] shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
+            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-surface ring-1 ring-[#05358414] shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
           const tag = { misordered: '순서', otherCell: '다른칸', unknown: '미등록' }[kind as string]
           const [cls, ...rest] = (book?.callNumber ?? b).split(' ')
           return (
@@ -513,7 +513,7 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
                 style={{ height: `${80 + (hash(b) % 14)}%` }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
               >
                 <button
-                  className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-white text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
+                  className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-surface text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
                   onClick={() => void removeFromCell(i)}
                   aria-label={`${book?.title ?? b} 이 칸에서 빼기`}
                   title="이 칸에서 빼기"
@@ -695,8 +695,8 @@ function ShelfMap(p: MapProps) {
                   : c?.status === 'done'
                     ? 'bg-ok-bg text-ok'
                     : c?.barcodes.length
-                      ? 'bg-white border border-dashed border-primary/50 text-ink'
-                      : 'bg-white border border-line text-muted hover:bg-tile'
+                      ? 'bg-surface border border-dashed border-primary/50 text-ink'
+                      : 'bg-surface border border-line text-muted hover:bg-tile'
           const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '찍는 중' : ''
           return (
             <button
@@ -747,7 +747,7 @@ function ShelfMap(p: MapProps) {
       <div className="flex items-center gap-x-2 text-[11px] text-ink-2 whitespace-nowrap overflow-hidden">
         {[
           ['bg-ok-bg', '완료'],
-          ['bg-white border border-line', '안 찍음'],
+          ['bg-surface border border-line', '안 찍음'],
           ['bg-mis-bg', '순서'],
           ['bg-other-bg', '다른 칸'],
           ['bg-bad-bg', '미등록'],

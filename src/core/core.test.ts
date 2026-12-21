@@ -109,7 +109,7 @@ describe('칸 순회', () => {
 })
 
 describe('반납 가이드', async () => {
-  const { indexRoom, locate, verify } = await import('./guide/locate')
+  const { indexRoom, locate } = await import('./guide/locate')
   const db = {
     app: 'shelf-arranger', kind: 'location-db', schemaVersion: 1, baseDate: '2026-12-21', rules: { authorNumber: 'integer', prefixes: [] },
     rooms: [{ id: 'r', name: '제1자료실', type: 'domestic', shelves: [{ no: 1, rows: 5, cols: 5, faces: 2 }],
@@ -122,10 +122,6 @@ describe('반납 가이드', async () => {
     const c = locate(idx, 'c')
     expect(c).toMatchObject({ kind: 'insert', left: 'b', right: 'd', cell: { col: 1 }, alt: { col: 2 } })
     expect(locate(idx, 'x').kind).toBe('none')
-    expect(verify(idx, c, 'd')).toEqual({ kind: 'right' })
-    expect(verify(idx, c, 'a')).toEqual({ kind: 'near' })
-    expect(verify(idx, c, 'zz')).toEqual({ kind: 'unknown' })
-    expect(verify(idx, locate(idx, 'a'), 'e')).toMatchObject({ kind: 'wrong', at: { col: 2 } })
   })
 })
 

@@ -276,7 +276,7 @@ function ExportRow({ icon, title, onClick }: { icon: string; title: string; onCl
   const [busy, setBusy] = useState(false)
   return (
     <div className="tile p-3 flex items-center gap-3 group">
-      <span className="w-9 h-9 rounded-[11px] bg-white text-primary grid place-items-center shrink-0 transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-110">
+      <span className="w-9 h-9 rounded-[11px] bg-surface text-primary grid place-items-center shrink-0 transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-110">
         <Icon name={icon} />
       </span>
       <span className="flex-1 min-w-0">
