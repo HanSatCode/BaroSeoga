@@ -46,7 +46,17 @@ export function ResultsPage() {
   const r = reports?.find((x) => x.data.room.id === room?.id)
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual'), [books])
 
-  if (!room) return <div className="card p-10 text-center text-ink-2">자료실을 먼저 골라 주세요.</div>
+  // 새 기기에서는 자료실이 없다. 백업으로 시작할 수 있게 여기서도 복원을 연다
+  if (!room)
+    return (
+      <div className="card p-10 flex flex-col items-center gap-3 text-center text-ink-2">
+        자료실을 먼저 골라 주세요.
+        <button className="btn-ghost h-10 px-4 text-sm" onClick={() => restoreRef.current?.click()}>
+          <Icon name="settings_backup_restore" className="!text-[16px]" /> 백업 파일로 시작하기
+        </button>
+        <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => e.target.files?.[0] && onRestore(e.target.files[0])} />
+      </div>
+    )
   if (!reports || !r)
     return (
       <div className="h-[50vh] grid place-items-center text-primary">
