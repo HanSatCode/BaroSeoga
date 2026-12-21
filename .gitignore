@@ -4,3 +4,4 @@ docs/DB.xlsx
 stitch/
 *.local
 docs/books.json
+docs/location-db-sample.json
