@@ -1,0 +1,12 @@
+{
+  "id": "./",
+  "name": "바로서가 반납 가이드",
+  "short_name": "반납 가이드",
+  "description": "반납 책을 꽂을 자리를 알려주는 모바일 가이드",
+  "start_url": "guide/",
+  "scope": "guide/",
+  "display": "standalone",
+  "theme_color": "#153974",
+  "background_color": "#FFFFFF",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
