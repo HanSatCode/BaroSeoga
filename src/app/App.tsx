@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react'
+import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, type Page } from './store'
+import { Icon, Segmented, Toasts, Spinner, cx } from '../shared/ui'
+import { usePwa } from '../shared/pwa'
+import { StartPage } from './pages/StartPage'
+import { ScanPage } from './pages/ScanPage'
+import { ResultsPage } from './pages/ResultsPage'
+import { SettingsDrawer } from './components/SettingsDrawer'
+
+export function App() {
+  const ready = useApp((s) => s.ready)
+  const page = useApp((s) => s.page)
+  const room = useApp(currentRoom)
+  const volume = useApp((s) => s.settings.volume)
+  const autoCfg = useApp((s) => s.settings.autoBackup)
+  const dirty = useApp((s) => s.dirty)
+  const busy = useApp((s) => s.busy)
+  const { needRefresh, update } = usePwa()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  // 10·30·60분 주기 자동 백업 (FR-805). 바뀐 것이 없으면 건너뛴다.
+  useEffect(() => {
+    if (!autoCfg.enabled || autoCfg.interval === 'cell') return
+    const t = setInterval(() => void autoBackup(), autoCfg.interval * 60_000)
+    return () => clearInterval(t)
+  }, [autoCfg.enabled, autoCfg.interval])
+
+  // 목록을 읽거나 저장하는 동안 새로고침·창 닫기를 하면 브라우저가 한 번 더 묻게 한다
+  useEffect(() => {
+    if (!busy) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy])
+
+  const go = (p: Page) => {
+    if (p === 'scan') {
+      if (!room) return setPage('start')
+      return void startScan()
+    }
+    setPage(p)
+  }
+
+  return (
+    <div className="app-shell min-h-dvh flex flex-col lg:h-dvh lg:overflow-hidden">
+      <header inert={!!busy} className={cx('sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
+        <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <button onClick={() => setPage('start')} className="justify-self-start flex items-center gap-2.5 rounded-xl group">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] bg-primary text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:rotate-[-8deg] group-hover:scale-105">
+              <Icon name="shelves" />
+            </span>
+            <span className="font-bold tracking-tight">바로서가</span>
+            {room && <span className="hidden md:inline text-sm text-muted font-medium animate-fade-in">· {room.name}</span>}
+          </button>
+
+          <Segmented
+            size="md"
+            value={page}
+            onChange={go}
+            options={[
+              { value: 'start', label: <NavLabel icon="tune" text="시작하기" /> },
+              { value: 'scan', label: <NavLabel icon="barcode_scanner" text="스캔하기" /> },
+              { value: 'results', label: <NavLabel icon="bar_chart" text="결과 보기" /> },
+            ]}
+          />
+
+          <div className="justify-self-end flex items-center gap-1.5">
+            <span className="hidden lg:flex items-center gap-1.5 text-xs text-ink-2 mr-1.5" role="status">
+              <span className={cx('w-2 h-2 rounded-full transition-colors duration-500', dirty ? 'bg-sky' : 'bg-ok')} />
+              {dirty ? '자동 저장됨 · 백업 전' : '자동 저장됨'}
+            </span>
+            <button
+              className="btn-text w-9 h-9 !rounded-full"
+              aria-label={volume > 0 ? '알림음 끄기' : '알림음 켜기'}
+              title={volume > 0 ? '알림음 끄기' : '알림음 켜기'}
+              onClick={() => saveSettings({ volume: volume > 0 ? 0 : 0.7 })}
+            >
+              <Icon key={volume > 0 ? 'on' : 'off'} name={volume > 0 ? 'volume_up' : 'volume_off'} className="animate-pop-in" />
+            </button>
+            <button className="btn-ghost h-9 px-3.5 text-xs" onClick={() => void backupNow()}>
+              <Icon name="backup" className="!text-[16px]" />
+              지금 백업
+            </button>
+            <button className="btn-text w-9 h-9 !rounded-full" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}>
+              <Icon name="settings" className="transition-transform duration-500 ease-[var(--ease-out)] hover:rotate-90" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {needRefresh && (
+        <div className="bg-soft text-primary text-sm font-semibold no-print animate-grow-in">
+          <div className="px-6 py-2 flex items-center gap-3">
+            <Icon name="system_update" />새 버전이 있어요. 작업을 마친 뒤 다시 열어 주세요.
+            <button className="btn-primary h-8 px-3 text-xs ml-auto" onClick={update}>
+              다시 열기
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 w-full px-6 py-4 lg:min-h-0">
+        {!ready ? (
+          <div className="h-[60vh] grid place-items-center text-primary animate-fade-in">
+            <Spinner className="w-8 h-8" />
+          </div>
+        ) : (
+          <div key={page} className="animate-rise lg:h-full">
+            {page === 'start' && <StartPage />}
+            {page === 'scan' && <ScanPage />}
+            {page === 'results' && <ResultsPage />}
+          </div>
+        )}
+      </main>
+
+      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <Toasts />
+    </div>
+  )
+}
+
+function NavLabel({ icon, text }: { icon: string; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon name={icon} className="!text-[18px]" />
+      {text}
+    </span>
+  )
+}

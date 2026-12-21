@@ -1,0 +1,820 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react'
+import {
+  useApp, currentRoom, compareOf, scan, deleteShelf, removeFromCell, completeMove, moveBook, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
+  type ResultKind, type ScanResult,
+} from '../store'
+import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast } from '../../shared/ui'
+import { useWakeLock } from '../../shared/wakeLock'
+import { cellId, describeCell, faceName, makeSeq, parseCellId, usableRows } from '../../core/layout/traverse'
+import { cellMoves, type Move } from '../../core/judge/cell'
+import { moveText } from '../../core/judge/text'
+import type { Cell, CellRef, Face } from '../../core/types'
+import type { Verdict } from '../../core/judge/neighbors'
+import { AddBookDialog, BoundaryDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
+
+type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf'
+
+export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; icon: string; border: string }> = {
+  ok: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'check_circle', border: 'border-ok/60' },
+  free: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'star', border: 'border-ok/60' },
+  misordered: { bg: 'bg-mis-bg', fg: 'text-mis', solid: 'bg-mis', icon: 'swap_horiz', border: 'border-mis' },
+  otherCell: { bg: 'bg-other-bg', fg: 'text-other', solid: 'bg-other', icon: 'drive_file_move', border: 'border-other' },
+  unknown: { bg: 'bg-bad-bg', fg: 'text-bad', solid: 'bg-bad', icon: 'help', border: 'border-bad' },
+  duplicate: { bg: 'bg-dup-bg', fg: 'text-dup', solid: 'bg-dup', icon: 'content_copy', border: 'border-dup' },
+  info: { bg: 'bg-soft', fg: 'text-primary', solid: 'bg-primary', icon: 'arrow_forward', border: 'border-line-2' },
+  error: { bg: 'bg-bad-bg', fg: 'text-bad', solid: 'bg-bad', icon: 'error', border: 'border-bad' },
+}
+type Problem = 'otherCell' | 'misordered' | 'unknown'
+const PROBLEM_LOOK: Record<Problem, string> = { otherCell: 'bg-other-bg text-other', misordered: 'bg-mis-bg text-mis', unknown: 'bg-bad-bg text-bad' }
+const ALERT: ResultKind[] = ['misordered', 'otherCell', 'unknown', 'duplicate', 'error']
+/** 경고일 때 카드 바탕을 물들일 색 */
+const TINT: Partial<Record<ResultKind, string>> = { misordered: 'mis', otherCell: 'other', unknown: 'bad', duplicate: 'dup', error: 'bad' }
+
+export function ScanPage() {
+  useWakeLock() // FR-604
+  const room = useApp(currentRoom)
+  const { shelves, cells, current, judgement, books, settings, result, pendingUnknown } = useApp()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState('')
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [pick, setPick] = useState<CellRef | null>(null) // F3 칸 고르기
+  const busy = useRef<Promise<unknown>>(Promise.resolve())
+  const page = useRef<HTMLDivElement>(null)
+  const shownOnMount = useRef(result?.id) // 다른 화면에서 돌아왔을 때 지난 경고가 다시 물들지 않게
+  // 잘못된 책을 찍으면 카드 바탕이 경고 색으로 5초 머문 뒤 서서히 흰색으로 돌아온다
+  const tints = useRef<Animation[]>([])
+  useEffect(() => {
+    if (!result || result.id === shownOnMount.current || !page.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // 다음 결과가 뜨면 남은 경고 색은 지금 색에서 바로 빠르게 뺀다. 정상 책을 찍었는데 앞 경고 색이 남아 있으면 헷갈린다
+    const prev = tints.current.map((a) => {
+      const el = (a.effect as KeyframeEffect).target as HTMLElement
+      const now = getComputedStyle(el).backgroundColor
+      a.cancel()
+      return { el, now }
+    })
+    const tint = TINT[result.kind]
+    if (!tint) {
+      tints.current = prev.map(({ el, now }) => el.animate([{ backgroundColor: now }, { backgroundColor: '#fff' }], { duration: 600, easing: 'ease-out' }))
+      return
+    }
+    const color = getComputedStyle(page.current).getPropertyValue(`--color-${tint}-bg`)
+    const HOLD = 5000
+    const FADE = 1200
+    tints.current = [...page.current.querySelectorAll<HTMLElement>('.card')].map((el) =>
+      el.animate([{ backgroundColor: color }, { backgroundColor: color, offset: HOLD / (HOLD + FADE), easing: 'ease-out' }, { backgroundColor: '#fff' }], { duration: HOLD + FADE }),
+    )
+  }, [result])
+
+  const shelf = shelves.find((s) => s.id === current?.shelfId)
+  const [view, setView] = useState<{ shelfId: string; face: Face } | null>(current ? { shelfId: current.shelfId, face: current.face } : null)
+  useEffect(() => setView(current ? { shelfId: current.shelfId, face: current.face } : null), [current?.shelfId, current?.face, shelves.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const viewShelf = shelves.find((s) => s.id === view?.shelfId) ?? shelf
+
+  const cmp = useMemo(() => compareOf(settings), [settings])
+  const curCell: Cell | undefined = current ? cells.get(cellId(current)) : undefined
+  const moves = useMemo(() => (curCell ? cellMoves(curCell, judgement, books, cmp) : []), [curCell, judgement, books, cmp])
+  const range = curCell && judgement.ranges.get(curCell.id)
+  const seq = useMemo(() => makeSeq(shelves, settings), [shelves, settings])
+  const orphans = useMemo(() => [...cells.values()].filter((c) => seq(c) === null && c.barcodes.length), [cells, seq])
+  const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
+  /** 칸 그림 색: 문제 종류. 다른 칸 책 > 순서 틀림 > 목록에 없음 순으로 하나만 */
+  const problem = (c?: Cell): Problem | null => {
+    const kinds = new Set(c?.barcodes.map((b) => judgement.verdicts.get(b)?.kind ?? 'unknown'))
+    return (['otherCell', 'misordered', 'unknown'] as const).find((k) => kinds.has(k)) ?? null
+  }
+
+  // 진행 현황 (현재 서가)
+  const stats = useMemo(() => {
+    if (!shelf) return null
+    const total = usableRows(shelf, settings) * shelf.cols * shelf.faces
+    const mine = [...cells.values()].filter((c) => c.shelfId === shelf.id && seq(c) !== null)
+    const done = mine.filter((c) => c.status !== 'scanning').length
+    const scanned = mine.reduce((n, c) => n + c.barcodes.length, 0)
+    const count = (k: Verdict['kind']) => mine.reduce((n, c) => n + c.barcodes.filter((b) => judgement.verdicts.get(b)?.kind === k).length, 0)
+    return { total, done, scanned, mis: count('misordered'), other: count('otherCell') }
+  }, [shelf, cells, judgement, settings, seq])
+
+  // 입력창은 작업 중 커서가 빠지지 않게 한다. 다른 입력칸이나 창이 열려 있으면 두고 본다 (FR-401, 설계 4.11)
+  useEffect(() => {
+    const back = () =>
+      setTimeout(() => {
+        const a = document.activeElement
+        if (document.querySelector('[role=dialog]') || (a && a !== inputRef.current && a.matches('input, select, textarea'))) return
+        inputRef.current?.focus({ preventScroll: true })
+      }, 250)
+    document.addEventListener('pointerup', back)
+    document.addEventListener('focusout', back)
+    back()
+    return () => {
+      document.removeEventListener('pointerup', back)
+      document.removeEventListener('focusout', back)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (pendingUnknown) setDialog('add')
+  }, [pendingUnknown])
+
+  // 스캐너는 아주 빠르게 연달아 들어오므로 저장이 끝난 뒤 다음 것을 처리한다
+  const queue = (fn: () => Promise<unknown>) => (busy.current = busy.current.then(fn).catch(() => {}))
+
+  // 단축키 (설계 6.3)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[role=dialog]')) return
+      if (pick && viewShelf) {
+        const rows = usableRows(viewShelf, settings)
+        const mv: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
+        if (mv[e.key]) {
+          e.preventDefault()
+          setPick({ ...pick, row: Math.min(rows, Math.max(1, pick.row + mv[e.key][0])), col: Math.min(viewShelf.cols, Math.max(1, pick.col + mv[e.key][1])) })
+          return
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          setPick(null)
+          void gotoCell(pick)
+          return
+        }
+        if (e.key === 'Escape') return setPick(null)
+      }
+      const k = e.key
+      if (k === 'F2') e.preventDefault(), queue(markEmpty)
+      else if (k === 'F3') e.preventDefault(), setPick(pick ? null : current)
+      else if (k === 'F4') e.preventDefault(), setDialog('boundary')
+      else if (k === 'F6') e.preventDefault(), setDialog('search')
+      else if (k === 'F7') {
+        e.preventDefault()
+        // 이 칸에 목록에 없는 책이 있으면 마지막 것부터 등록한다
+        const s = useApp.getState()
+        const unknown = s.current && s.cells.get(cellId(s.current))?.barcodes.filter((b) => !s.books.has(b)).at(-1)
+        if (unknown) useApp.setState({ pendingUnknown: unknown })
+        else setDialog('add')
+      }
+      else if (k === 'F8') e.preventDefault(), queue(toggleExclude)
+      else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') e.preventDefault(), queue(undo)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pick, viewShelf, settings, current])
+
+  if (!room || !current || !shelf || !stats) {
+    return <div className="card p-10 text-center text-ink-2">자료실을 고르고 "스캔 시작하기"를 눌러 주세요.</div>
+  }
+
+  const onEnter = () => {
+    const v = value
+    setValue('')
+    if (pick) return
+    // 빈 입력창에서 Enter = 다음 칸. 스캐너는 값 뒤에 Enter를 보내므로 섞이지 않는다 (설계 6.3)
+    queue(v.trim() ? () => scan(v) : nextCellAction)
+  }
+
+  const tone = result ? TONE[result.kind] : null
+  const unknownHere = curCell?.barcodes.filter((b) => !books.has(b)) ?? []
+  const incoming = judgement.incoming.get(cellId(current)) ?? 0
+
+  return (
+    <div ref={page} className={cx(PAGE_GRID, 'lg:grid-rows-[minmax(0,1fr)_auto]')}>
+      {/* ───── 왼쪽: 위치 · 칸 그림 · 요약 ───── */}
+      <aside className="card p-4 flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+        <section className="flex flex-col gap-2.5">
+          <div className="tile px-3 py-2 flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-primary truncate">
+                {room.name} · {room.type === 'domestic' ? '국내도서' : '외국도서'}
+              </span>
+              <span className="px-2 rounded-full bg-soft mono text-xs text-primary font-bold shrink-0">
+                <CountUp value={stats.done} /> / {stats.total}칸
+              </span>
+            </div>
+            <h1 key={cellId(current)} className="text-base leading-6 font-bold tracking-tight animate-fade-up">
+              {shelf.no}번 서가 · {faceName(current.face)} · {current.row}단 {current.col}칸
+            </h1>
+            {range && (
+              <p className="text-xs text-ink-2 truncate animate-grow-in">
+                <span className="mono text-ink font-medium">{books.get(range[0])?.callNumber}</span> ~ <span className="mono text-ink font-medium">{books.get(range[1])?.callNumber}</span>
+              </p>
+            )}
+            {curCell?.excludeSort && (
+              <span className="self-start text-xs font-semibold bg-beige text-ink-2 rounded-full px-2.5 py-0.5 animate-pop-in">
+                <Icon name="star" className="!text-[14px]" /> 정렬 제외 칸
+              </span>
+            )}
+          </div>
+
+        </section>
+
+        {viewShelf && view && (
+          <ShelfMap
+            key={viewShelf.id}
+            shelfNo={viewShelf.no}
+            shelfIdx={shelves.indexOf(viewShelf)}
+            shelvesCount={shelves.length}
+            view={view}
+            rows={viewShelf.rows}
+            usable={usableRows(viewShelf, settings)}
+            cols={viewShelf.cols}
+            faces={viewShelf.faces}
+            current={current}
+            pick={pick}
+            cells={cells}
+            issues={issues}
+            problem={problem}
+            onFace={(face) => setView({ ...view, face })}
+            onShelf={(d) => {
+              const s = shelves[shelves.indexOf(viewShelf) + d]
+              if (s) setView({ shelfId: s.id, face: 'A' })
+            }}
+            onPick={(r) => {
+              setPick(null)
+              void gotoCell(r)
+            }}
+            onEdit={() => setDialog('shelf')}
+            onDelete={async () => {
+              const no = viewShelf!.no
+              await deleteShelf(viewShelf!.id)
+              toast(`${no}번 서가를 지웠어요. Ctrl+Z로 되돌릴 수 있어요`, 'ok')
+            }}
+            onAdd={() => void addShelf()}
+          />
+        )}
+
+        {orphans.length > 0 && (
+          <section className="rounded-2xl bg-mis-bg p-3.5 flex flex-col gap-2 animate-grow-in">
+            <div className="text-sm font-bold text-mis flex items-center gap-1.5">
+              <Icon name="warning" /> 위치 확인 필요 {orphans.length}칸
+            </div>
+            {orphans.map((o) => (
+              <div key={o.id} className="flex items-center gap-2 text-xs">
+                <span className="flex-1">
+                  {describeCell(o, shelves)} · {o.barcodes.length}권
+                </span>
+                <button className="btn-ghost h-7 px-2 text-xs" onClick={() => moveOrphanHere(o)}>
+                  지금 칸으로
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        <section className="tile p-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold">점검 요약</span>
+            <span className="mono text-xs text-primary font-bold">{Math.round((stats.done / stats.total) * 100)}%</span>
+          </div>
+          <Progress value={stats.done / stats.total} label={`${shelf.no}번 서가 점검 진행률`} />
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <Mini label="스캔 도서" value={stats.scanned} />
+            <Mini label="순서 틀림" value={stats.mis} tone="text-mis" />
+            <Mini label="다른 칸" value={stats.other} tone="text-other" />
+          </div>
+        </section>
+      </aside>
+
+      {/* ───── 오른쪽: 입력 · 결과 · 책등 · 옮길 책 ───── */}
+      <section className="flex flex-col gap-4 lg:min-h-0">
+        <div className="card p-4 flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
+            <label className="flex-1 flex flex-col gap-1.5">
+              <span className="text-xs font-bold">바코드 / 등록번호</span>
+              <span className="relative flex items-center">
+                <Icon name="barcode_scanner" className={cx('!text-[20px] absolute left-3.5 transition-colors duration-300', tone?.fg ?? 'text-primary')} />
+                <input
+                  ref={inputRef}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      onEnter()
+                    }
+                  }}
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="바코드 입력"
+                  placeholder="바코드를 찍어 주세요"
+                  className={cx(
+                    'w-full h-11 rounded-xl bg-tile border-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-white transition-[background-color,border-color,box-shadow] duration-300',
+                    tone && ALERT.includes(result!.kind) ? tone.border : 'border-line-2 focus:border-primary',
+                    'focus:shadow-[0_0_0_4px_rgb(0_170_202/0.15)]',
+                  )}
+                />
+              </span>
+            </label>
+            <button className="btn-ghost h-11 px-3.5 text-sm" onClick={() => setDialog('search')}>
+              <Icon name="search" /> 직접 검색 <kbd className="font-mono text-xs opacity-60">F6</kbd>
+            </button>
+          </div>
+          <AutoHeight pad>
+            <ResultBanner result={result} />
+          </AutoHeight>
+        </div>
+
+        <section className="card p-4 flex flex-col gap-3 lg:flex-1 lg:min-h-0">
+          <header className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-[10px] bg-soft text-primary inline-flex items-center justify-center">
+                <Icon name="menu_book" />
+              </span>
+              <h2 className="text-lg font-bold">현재 칸 책 배치</h2>
+              <span className="h-[22px] px-2 rounded-full bg-soft inline-flex items-center mono text-xs text-primary font-bold">
+                <CountUp value={curCell?.barcodes.length ?? 0} />권
+              </span>
+            </div>
+            <div className="flex gap-1">
+              <button className="btn-text h-8 px-3 text-xs" onClick={() => queue(toggleExclude)}>
+                <Icon name={curCell?.excludeSort ? 'star' : 'star_outline'} className="!text-[16px]" fill={curCell?.excludeSort} />
+                {curCell?.excludeSort ? '정렬 제외 해제' : '정렬 제외 칸'} <kbd className="font-mono opacity-60">F8</kbd>
+              </button>
+              <button className="btn-text h-8 px-3 text-xs" disabled={!curCell?.barcodes.length} onClick={() => queue(rescanCell)}>
+                <Icon name="restart_alt" className="!text-[16px]" /> 이 칸 다시 찍기
+              </button>
+            </div>
+          </header>
+          <SpineTray barcodes={curCell?.barcodes ?? []} />
+        </section>
+
+      </section>
+
+      <section className="card p-4 flex flex-col gap-3 lg:min-h-0">
+          <header className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-[10px] bg-[#DAF5FF] text-[#003641] inline-flex items-center justify-center">
+                <Icon name="swap_vert" />
+              </span>
+              <div>
+                <h2 className="text-lg font-bold">옮길 책</h2>
+              </div>
+            </div>
+            <button className="btn-text h-8 px-3 text-xs text-primary" onClick={() => setDialog('boundary')}>
+              <Icon name="move_down" className="!text-[16px]" /> 경계 조정 <kbd className="font-mono opacity-60">F4</kbd>
+            </button>
+          </header>
+          {incoming >= settings.crowdedThreshold && (
+            <p className="text-sm font-semibold text-mis bg-mis-bg rounded-xl px-3.5 py-2.5 flex items-center gap-2 animate-grow-in">
+              <Icon name="inventory" /> 다른 칸에서 이 칸으로 {incoming}권이 와야 해요. 공간이 모자랄 수 있어요.
+            </p>
+          )}
+          <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
+        </section>
+
+      <footer className="hidden lg:flex lg:col-span-3 items-center gap-x-4 px-1 text-xs text-ink-2 whitespace-nowrap overflow-hidden no-print">
+        {[
+          ['Enter', '다음 칸'],
+          ['F2', '빈 칸'],
+          ['Ctrl+Z', '취소'],
+          ['F3', '칸 고르기'],
+          ['F4', '경계 조정'],
+          ['F6', '검색'],
+          ['F7', '새 책'],
+          ['F8', '정렬 제외'],
+        ].map(([k, l]) => (
+          <span key={k}>
+            <kbd className="mono bg-white border border-line-2 rounded-md px-1.5 py-0.5 mr-1">{k}</kbd>
+            {l}
+          </span>
+        ))}
+      </footer>
+
+      <AddBookDialog
+        open={dialog === 'add'}
+        barcode={pendingUnknown}
+        onClose={() => {
+          setDialog(null)
+          useApp.setState({ pendingUnknown: null })
+        }}
+      />
+      <SearchDialog open={dialog === 'search'} onClose={() => setDialog(null)} onNew={() => setDialog('add')} />
+      <BoundaryDialog open={dialog === 'boundary'} onClose={() => setDialog(null)} />
+      <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} />
+    </div>
+  )
+}
+
+function Mini({ label, value, tone }: { label: string; value: number; tone?: string }) {
+  return (
+    <div className="rounded-[10px] bg-white px-2 py-1.5">
+      <div className="text-[11px] text-ink-2">{label}</div>
+      <div className={cx('mono text-sm font-bold', tone)}>
+        <CountUp value={value} />권
+      </div>
+    </div>
+  )
+}
+
+/** 판정 결과. 멀리서도 보이게 크게, 다음 스캔 전까지 남겨 둔다 (설계 6.2) */
+function ResultBanner({ result }: { result: ScanResult | null }) {
+  const current = useApp((s) => s.current)
+  if (!result)
+    return (
+      <div className="rounded-2xl p-4 bg-tile text-ink-2 flex items-center gap-3">
+        <Icon name="barcode_reader" className="!text-[28px] text-primary" />
+        <span className="text-lg font-semibold">바코드를 찍어 주세요</span>
+      </div>
+    )
+  const t = TONE[result.kind]
+  return (
+    <div key={result.id} role="status" aria-live="polite" className={cx('rounded-2xl p-3.5 flex items-center gap-3.5 animate-banner-in transition-colors', t.bg)}>
+      <span className={cx('inline-flex items-center justify-center w-12 h-12 rounded-[14px] text-white shrink-0 animate-pop-in', t.solid, ALERT.includes(result.kind) && 'animate-nudge')}>
+        <Icon name={t.icon} className="!text-[26px]" fill />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={cx('text-sm font-bold', t.fg)}>{result.label}</span>
+          {result.code && <span className={cx('mono text-sm opacity-80', t.fg)}>{result.code}</span>}
+        </div>
+        <p className="text-xl leading-7 font-bold text-ink truncate" title={result.title}>{result.title}</p>
+        {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}>{result.message}</p>}
+      </div>
+      {result.at && result.at !== (current && cellId(current)) && (
+        <button className="btn-ghost h-10 px-3.5 text-sm shrink-0 self-center" onClick={() => void gotoCell(parseCellId(result.at!))}>
+          <Icon name="near_me" className="!text-[18px]" />
+          해당 칸으로 이동
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다. */
+const spineColor = (i: number) => `hsl(${Math.round((i * 137.508 + 215) % 360)} 62% 52%)`
+
+function hash(s: string) {
+  let h = 0
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0
+  return Math.abs(h)
+}
+
+/** 칸 안 책을 서가처럼 세운다. 옮길 책은 색을 바꾸고 조금 튀어나오게 (설계 6.2) */
+/** 끌어 놓기로 옮기는 책의 바코드를 담는 형식 */
+const DRAG = 'text/x-barcode'
+
+function SpineTray({ barcodes }: { barcodes: string[] }) {
+  const { books, judgement, current } = useApp()
+  const tray = useRef<HTMLDivElement>(null)
+  const [over, setOver] = useState<number | null>(null) // 이 번호의 책 앞에 넣는다 (count면 맨 뒤)
+  const drop = (e: DragEvent) => {
+    e.preventDefault()
+    const b = e.dataTransfer.getData(DRAG)
+    if (b && current && over !== null) void moveBook(b, cellId(current), over)
+    setOver(null)
+  }
+  const count = barcodes.length
+  useEffect(() => {
+    tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })
+  }, [count])
+  return (
+    <div className="tile px-1 pb-3 lg:flex-1 lg:min-h-0 flex flex-col">
+    <div ref={tray} className="overflow-x-auto flex-1 min-h-0 flex flex-col justify-end px-3 pt-5">
+      <div
+        className="flex items-end gap-2 w-max min-w-full min-h-[176px] lg:flex-1 border-b-[6px] border-beige pr-3" // 책이 많아 넘쳐도 받침대가 끝까지 이어지게
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DRAG)) return
+          e.preventDefault()
+          if (e.target === e.currentTarget) setOver(count) // 책 사이 빈 곳 = 맨 뒤
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
+        onDrop={drop}
+      >
+        {!count && <p className="self-center mx-auto text-sm text-muted animate-fade-in">아직 찍은 책이 없어요</p>}
+        {barcodes.map((b, i) => {
+          const book = books.get(b)
+          const kind = judgement.verdicts.get(b)?.kind ?? 'unknown'
+          const bad = kind === 'misordered' || kind === 'otherCell' || kind === 'unknown'
+          const look =
+            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-white ring-1 ring-[#15397414] shadow-[0_2px_6px_rgb(21_57_116/0.05)]'
+          const tag = { misordered: '순서', otherCell: '다른칸', unknown: '미등록' }[kind as string]
+          const [cls, ...rest] = (book?.callNumber ?? b).split(' ')
+          return (
+            <div
+              key={b}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG, b)
+                e.dataTransfer.effectAllowed = 'move'
+              }}
+              onDragOver={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setOver(e.clientX < r.left + r.width / 2 ? i : i + 1)
+              }}
+              onDragEnd={() => setOver(null)}
+              className="animate-spine-in shrink-0 self-stretch flex items-end group relative cursor-grab active:cursor-grabbing"
+              style={{ animationDelay: i === count - 1 ? '0ms' : `${Math.min(i, 10) * 20}ms` }}
+            >
+              {/* 놓을 자리 표시 */}
+              {(over === i || (over === count && i === count - 1)) && (
+                <span className={cx('absolute top-2 bottom-0 w-[3px] rounded-full bg-primary animate-fade-in pointer-events-none', over === i ? '-left-[5.5px]' : '-right-[5.5px]')} />
+              )}
+              <div
+                title={`${book?.title ?? b}\n${book?.callNumber ?? '목록에 없는 바코드'}`}
+                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] px-1.5 py-2 flex flex-col items-center justify-between gap-1.5 transition-[transform,translate,scale,background-color,box-shadow,height] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5')}
+                style={{ height: `${80 + (hash(b) % 14)}%` }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
+              >
+                <button
+                  className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-white text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
+                  onClick={() => void removeFromCell(i)}
+                  aria-label={`${book?.title ?? b} 이 칸에서 빼기`}
+                  title="이 칸에서 빼기"
+                >
+                  <Icon name="close" className="!text-[14px]" />
+                </button>
+                <span className="absolute inset-x-0 top-0 h-1.5 rounded-t-[9px]" style={{ background: spineColor(i) }} />
+                <span className="flex flex-col items-center gap-1 pt-1">
+                  <span className="mono text-[11px] leading-none font-bold" style={{ color: spineColor(i) }}>#{i + 1}</span>
+                  {tag && <span className={cx('px-1 py-0.5 rounded-[5px] text-white text-[10px] leading-none font-bold animate-pop-in', TONE[kind as ResultKind].solid)}>{tag}</span>}
+                </span>
+                <span className="flex-1 min-h-0 overflow-hidden text-[12px] leading-tight font-medium text-ink-2 whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl' }}>
+                  {book?.title ?? b}
+                </span>
+                {/* 청구기호를 크게: 분류번호 / 저자기호 / 권차 */}
+                <span className="mono text-[13px] leading-[1.2] font-bold text-ink text-center break-all">
+                  <span className="block">{cls}</span>
+                  <span className="block">{rest[0]}</span>
+                  {rest[1] && <span className="block text-[11px] font-semibold text-ink-2">{rest.slice(1).join(' ')}</span>}
+                </span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+    <div className="px-3"><HScrollBar target={tray} /></div>
+    </div>
+  )
+}
+
+/** 책등 번호 칩. 책등 위쪽 띠와 같은 색이라 옮길 책이 어느 책등인지 바로 보인다. */
+function SpineChip({ at }: { at: number }) {
+  return (
+    <span className="h-6 min-w-8 px-1.5 rounded-md mono text-xs font-bold text-white grid place-items-center shrink-0" style={{ background: spineColor(at) }}>
+      #{at + 1}
+    </span>
+  )
+}
+
+function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => void }) {
+  const { books, shelves } = useApp()
+  const [leaving, setLeaving] = useState<string | null>(null)
+  if (!moves.length && !unknown.length)
+    return (
+      <div className="rounded-2xl border border-line py-8 flex flex-col items-center gap-2 text-sm text-ink-2 animate-fade-in lg:flex-1">
+        <span className="w-11 h-11 rounded-full bg-ok-bg text-ok grid place-items-center animate-pop-in">
+          <Icon name="check" className="!text-[24px]" />
+        </span>
+        이 칸은 청구기호 순서대로 꽂혀 있어요
+      </div>
+    )
+  return (
+    <ol className="flex flex-col gap-2 overflow-y-auto lg:flex-1 lg:min-h-0 -mr-1 pr-1 stagger">
+      {moves.map((m, i) => {
+        const book = books.get(m.barcode)!
+        const other = m.kind === 'otherCell'
+        return (
+          <li
+            key={m.barcode}
+            style={{ ...nth(i), borderLeftColor: spineColor(order.indexOf(m.barcode)) }}
+            className={cx('tile p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving === m.barcode && 'opacity-0 translate-x-6')}
+          >
+            <SpineChip at={order.indexOf(m.barcode)} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className={cx('px-1.5 py-0.5 rounded-md text-[11px] font-bold shrink-0', other ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{other ? '다른 칸' : '순서'}</span>
+                <span className="text-[15px] font-bold truncate">{book.title}</span>
+              </div>
+              <div className="mono text-xs text-ink-2 truncate mt-0.5">{book.callNumber}</div>
+              <div className="text-sm font-semibold text-primary mt-1 leading-5">{moveText(m, books, shelves)}</div>
+            </div>
+            <button
+              className="self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
+              disabled={!!leaving}
+              onClick={() => {
+                // 줄이 밀려나는 걸 보여 준 뒤 기록에 반영한다
+                setLeaving(m.barcode)
+                setTimeout(() => {
+                  onDone(m)
+                  setLeaving(null)
+                }, 200)
+              }}
+              title="옮겼으면 눌러 주세요. 칸 기록도 옮긴 대로 바뀌어요"
+            >
+              <Icon name="check" className="!text-[16px]" /> 완료
+            </button>
+          </li>
+        )
+      })}
+      {unknown.map((b, i) => (
+        <li key={b} style={{ ...nth(moves.length + i), borderLeftColor: spineColor(order.indexOf(b)) }} className="tile p-3 flex items-center gap-2.5 border-l-4">
+          <SpineChip at={order.indexOf(b)} />
+          <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-bad-bg text-bad shrink-0">목록에 없음</span>
+          <span className="mono text-sm flex-1 truncate">{b}</span>
+          <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => onAddUnknown(b)}>
+            추가
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+interface MapProps {
+  shelfNo: number
+  shelfIdx: number
+  shelvesCount: number
+  view: { shelfId: string; face: Face }
+  rows: number
+  usable: number
+  cols: number
+  faces: 1 | 2
+  current: CellRef
+  pick: CellRef | null
+  cells: Map<string, Cell>
+  issues: (c?: Cell) => number
+  problem: (c?: Cell) => Problem | null
+  onFace: (f: Face) => void
+  onShelf: (d: number) => void
+  onPick: (r: CellRef) => void
+  onEdit: () => void
+  onDelete: () => void
+  onAdd: () => void
+}
+
+/** 서가 크기에 맞게 그린 칸 그림 (FR-406) */
+function ShelfMap(p: MapProps) {
+  const curId = cellId(p.current)
+  const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
+  return (
+    <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
+            <Icon name="chevron_left" />
+          </button>
+          <div className="text-center">
+            <h2 key={p.shelfNo + p.view.face} className="font-bold animate-fade-in">
+              {p.shelfNo}번 서가 {faceName(p.view.face)}
+            </h2>
+          </div>
+          <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx >= p.shelvesCount - 1} onClick={() => p.onShelf(1)} aria-label="다음 서가">
+            <Icon name="chevron_right" />
+          </button>
+        </div>
+        <div className="flex items-center gap-1">
+          {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
+          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기" title="서가 크기 고치기">
+            <Icon name="edit" className="!text-[16px]" />
+          </button>
+          <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
+            <Icon name="delete" className="!text-[17px]" />
+          </button>
+          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+            <Icon name="add" className="!text-[18px]" />
+          </button>
+        </div>
+      </header>
+
+      <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 lg:flex-1 lg:min-h-[160px] lg:max-h-[420px]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))` }}>
+        {Array.from({ length: p.rows * p.cols }, (_, i) => {
+          const ref: CellRef = { shelfId: p.view.shelfId, face: p.view.face, row: Math.floor(i / p.cols) + 1, col: (i % p.cols) + 1 }
+          const id = cellId(ref)
+          const c = p.cells.get(id)
+          const skipped = ref.row > p.usable
+          const isCur = id === curId
+          const isPick = p.pick && cellId(p.pick) === id
+          const bad = p.issues(c)
+          const problem = p.problem(c)
+          const look = isCur
+            ? 'bg-primary text-white shadow-md scale-[1.04]'
+            : skipped
+              ? 'bg-[repeating-linear-gradient(135deg,#F6F7FB_0_6px,#ECEEF4_6px_12px)] text-muted'
+              : c?.excludeSort || c?.status === 'empty'
+                ? 'bg-beige/80 text-ink-2'
+                : problem
+                  ? PROBLEM_LOOK[problem]
+                  : c?.status === 'done'
+                    ? 'bg-ok-bg text-ok'
+                    : c?.barcodes.length
+                      ? 'bg-white border border-dashed border-primary/50 text-ink'
+                      : 'bg-white border border-line text-muted hover:bg-tile'
+          const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '찍는 중' : ''
+          return (
+            <button
+              key={id}
+              role="gridcell"
+              disabled={skipped}
+              aria-selected={isCur}
+              aria-label={`${ref.row}단 ${ref.col}칸 ${label}`}
+              onClick={() => p.onPick(ref)}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DRAG)) return
+                e.preventDefault()
+                setDropId(id)
+              }}
+              onDragLeave={() => setDropId(null)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDropId(null)
+                const b = e.dataTransfer.getData(DRAG)
+                if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
+              }}
+              style={{ animationDelay: `${(ref.row + ref.col) * 22}ms` }}
+              className={cx(
+                'relative flex flex-col items-center justify-center h-11 lg:h-auto lg:min-h-0 rounded-[9px] animate-pop-in transition-[background-color,color,transform,translate,scale,box-shadow] duration-300 ease-[var(--ease-spring)]',
+                look,
+                isPick && 'outline-2 outline-offset-2 outline-sky',
+                dropId === id && 'outline-2 outline-offset-2 outline-primary scale-[1.06]',
+              )}
+            >
+              {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
+              <span className="mono text-[11px] leading-tight opacity-80">
+                {ref.row}-{ref.col}
+              </span>
+              <span className="text-[11px] leading-tight font-semibold inline-flex items-center gap-0.5">
+                {c?.status === 'done' && !isCur && !bad && <Icon name="check" className="!text-[12px]" />}
+                {label}
+              </span>
+              {bad > 0 && !isCur && (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white grid place-items-center animate-pop-in bg-bad" title={`옮길 책 ${bad}권`}>
+                  {bad}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex items-center gap-x-2 text-[11px] text-ink-2 whitespace-nowrap overflow-hidden">
+        {[
+          ['bg-ok-bg', '완료'],
+          ['bg-white border border-line', '안 찍음'],
+          ['bg-mis-bg', '순서'],
+          ['bg-other-bg', '다른 칸'],
+          ['bg-bad-bg', '미등록'],
+          ['bg-beige', '빈칸'],
+        ].map(([c, l]) => (
+          <span key={l} className="inline-flex items-center gap-1 shrink-0">
+            <span className={cx('w-2.5 h-2.5 rounded-sm', c)} />
+            {l}
+          </span>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** 전체에서 스크롤 막대를 숨겼으므로, 책이 넘칠 때 쓰는 가로 막대. 끌기·누르기·세로 휠로 좌우 이동 */
+function HScrollBar({ target }: { target: RefObject<HTMLDivElement | null> }) {
+  const track = useRef<HTMLDivElement>(null)
+  const [bar, setBar] = useState({ w: 1, x: 0 }) // 보이는 폭과 왼쪽 위치, 전체 대비 비율
+  const drag = useRef<{ x: number; left: number } | null>(null)
+  useEffect(() => {
+    const el = target.current
+    if (!el) return
+    const sync = () => setBar({ w: Math.min(1, el.clientWidth / el.scrollWidth), x: el.scrollLeft / el.scrollWidth })
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return
+      e.preventDefault()
+      el.scrollLeft += e.deltaY
+    }
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    el.addEventListener('scroll', sync, { passive: true })
+    el.addEventListener('wheel', wheel, { passive: false })
+    sync()
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('scroll', sync)
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [target])
+  const ratio = () => (target.current?.scrollWidth ?? 0) / (track.current?.clientWidth || 1)
+  return (
+    <div
+      ref={track}
+      className={cx('group relative h-1.5 hover:h-2.5 mt-3 rounded-full bg-line-2/70 cursor-pointer transition-[height,opacity] duration-200 shrink-0', bar.w >= 1 && 'opacity-0 pointer-events-none')}
+      onPointerDown={(e) => {
+        const el = target.current
+        const r = track.current?.getBoundingClientRect()
+        if (!el || !r || e.target !== e.currentTarget) return
+        el.scrollTo({ left: ((e.clientX - r.left) / r.width) * el.scrollWidth - el.clientWidth / 2, behavior: 'smooth' })
+      }}
+      aria-hidden
+    >
+      <div
+        className="absolute inset-y-0 rounded-full bg-primary/35 group-hover:bg-primary/60 active:bg-primary/80 cursor-grab active:cursor-grabbing transition-colors duration-200"
+        style={{ left: `${bar.x * 100}%`, width: `${bar.w * 100}%` }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { x: e.clientX, left: target.current?.scrollLeft ?? 0 }
+        }}
+        onPointerMove={(e) => {
+          if (drag.current && target.current) target.current.scrollLeft = drag.current.left + (e.clientX - drag.current.x) * ratio()
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      />
+    </div>
+  )
+}

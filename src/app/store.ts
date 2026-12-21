@@ -1,0 +1,573 @@
+import { create } from 'zustand'
+import { db, kvGet, kvSet, uid } from '../db/schema'
+import { writeBackup } from '../db/backup'
+import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type RoomType, type Settings, type Shelf } from '../core/types'
+import { makeCompare } from '../core/callnumber/compare'
+import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
+import { cellId, describeCell, makeSeq, nextCell, parseCellId } from '../core/layout/traverse'
+import { judgeRoom, type Judgement } from '../core/judge/neighbors'
+import { applyMove, cellMoves, type Move } from '../core/judge/cell'
+import { bookName, moveText } from '../core/judge/text'
+import { hangul2eng, hasHangul } from '../core/input/hangul2eng'
+import { beep, type Tone } from '../shared/feedback'
+import { toast } from '../shared/ui'
+
+export type Page = 'start' | 'scan' | 'results'
+export type ResultKind = Exclude<Tone, 'shifted'> | 'free' | 'info' | 'error' // shifted는 소리만 있고 화면 판정은 없다
+
+export interface ScanResult {
+  id: number
+  kind: ResultKind
+  label: string // 정상, 순서 틀림 … (색만으로 구분하지 않도록 글자도 함께, 설계 7장)
+  title: string
+  code?: string
+  message: string
+  at?: string // 중복 스캔: 이미 찍힌 칸 id. 그 칸으로 가는 버튼을 보여 준다
+}
+
+interface State {
+  ready: boolean
+  page: Page
+  settings: Settings
+  rooms: Room[]
+  roomId: string | null
+  books: Map<string, Book>
+  shelves: Shelf[]
+  cells: Map<string, Cell>
+  current: CellRef | null
+  judgement: Judgement
+  result: ScanResult | null
+  lastScan: { cellId: string; barcode: string } | null
+  deletedShelf: { roomId: string; shelf: Shelf; cells: Cell[]; adjustments: Adjustment[]; current: CellRef | null } | null // Ctrl+Z로 되살릴 방금 지운 서가
+  pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
+  busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
+  dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
+  persisted: boolean | null
+}
+
+const EMPTY_J: Judgement = { verdicts: new Map(), incoming: new Map(), ranges: new Map() }
+let resultSeq = 0
+
+export const useApp = create<State>(() => ({
+  ready: false,
+  page: 'start',
+  settings: DEFAULT_SETTINGS,
+  rooms: [],
+  roomId: null,
+  books: new Map(),
+  shelves: [],
+  cells: new Map(),
+  current: null,
+  judgement: EMPTY_J,
+  result: null,
+  lastScan: null,
+  deletedShelf: null,
+  pendingUnknown: null,
+  busy: null,
+  dirty: false,
+  persisted: null,
+}))
+
+const get = useApp.getState
+const set = useApp.setState
+
+// ───── 파생 값 ─────
+export const compareOf = (s: Settings) => makeCompare(s)
+
+export function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
+  const seq = makeSeq(s.shelves, s.settings)
+  return [...s.cells.values()]
+    .map((c) => ({ ...c, seq: seq(c) }))
+    .filter((c): c is Cell & { seq: number } => c.seq !== null)
+    .sort((a, b) => a.seq - b.seq)
+}
+
+function rejudge() {
+  const s = get()
+  set({ judgement: judgeRoom(orderedCells(s), s.books, compareOf(s.settings)) })
+}
+
+const currentCell = (): Cell | undefined => {
+  const { current, cells } = get()
+  return current ? cells.get(cellId(current)) : undefined
+}
+
+function blankCell(ref: CellRef): Cell {
+  return { ...ref, id: cellId(ref), roomId: get().roomId!, status: 'scanning', excludeSort: false, barcodes: [], updatedAt: Date.now() }
+}
+
+/** 저장이 끝난 뒤에만 화면에 반영한다. 저장 안 된 결과를 보여주면 새로고침 뒤 기록이 사라져 혼란스럽다 (설계 8.1). */
+async function saveCells(...list: Cell[]) {
+  try {
+    await db.cells.bulkPut(list)
+  } catch (e) {
+    showResult({ kind: 'error', label: '저장 실패', title: '브라우저 저장소에 쓰지 못했어요', message: '이 스캔은 반영되지 않았어요. 저장 공간을 확인하고 다시 찍어 주세요.' })
+    throw e
+  }
+  const cells = new Map(get().cells)
+  for (const c of list) cells.set(c.id, c)
+  set({ cells, dirty: true })
+  rejudge()
+}
+
+function showResult(r: Omit<ScanResult, 'id'>, tone?: Tone) {
+  set({ result: { ...r, id: ++resultSeq } })
+  if (tone) beep(tone, get().settings.volume)
+}
+
+async function savePosition() {
+  const { roomId, current } = get()
+  if (roomId && current) await kvSet('lastPosition', { roomId, cellId: cellId(current) })
+}
+
+// ───── 시작 ─────
+export async function init() {
+  const [settings, rooms, books, last] = await Promise.all([
+    kvGet<Settings>('settings'),
+    db.rooms.toArray(),
+    db.books.toArray(),
+    kvGet<{ roomId: string; cellId: string }>('lastPosition'),
+  ])
+  set({
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    rooms: rooms.sort((a, b) => a.createdAt - b.createdAt),
+    books: new Map(books.map((b) => [b.barcode, b])),
+    ready: true,
+  })
+  if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
+  else if (rooms[0]) await selectRoom(rooms[0].id)
+  // 저장 공간이 부족해도 지워지지 않게 (FR-803)
+  const persisted = navigator.storage?.persist ? await navigator.storage.persist().catch(() => false) : false
+  set({ persisted })
+}
+
+export const setPage = (page: Page) => set({ page })
+
+export async function saveSettings(patch: Partial<Settings>) {
+  const settings = { ...get().settings, ...patch }
+  await kvSet('settings', settings)
+  set({ settings })
+  rejudge()
+}
+
+// ───── 자료실 ─────
+export async function createRoom(name: string, type: RoomType) {
+  const room: Room = { id: uid(), name: name.trim(), type, createdAt: Date.now() }
+  await db.rooms.add(room)
+  await db.inspections.add({ id: uid(), roomId: room.id, startedAt: Date.now() })
+  set({ rooms: [...get().rooms, room] })
+  await selectRoom(room.id)
+}
+
+export async function selectRoom(roomId: string, lastCellId?: string) {
+  const [shelves, cells] = await Promise.all([db.shelves.where('roomId').equals(roomId).toArray(), db.cells.where('roomId').equals(roomId).toArray()])
+  shelves.sort((a, b) => a.no - b.no)
+  const current = lastCellId && shelves.some((s) => lastCellId.startsWith(s.id + ':')) ? parseCellId(lastCellId) : shelves[0] ? { shelfId: shelves[0].id, face: 'A' as const, row: 1, col: 1 } : null
+  set({ roomId, shelves, cells: new Map(cells.map((c) => [c.id, c])), current, result: null, lastScan: null, deletedShelf: null })
+  rejudge()
+  await savePosition()
+}
+
+/** 자료실 삭제: 그 자료실의 서가·칸·경계 조정·점검 기록과 그 자료실 도서 목록을 지운다. 직접 추가한 책은 남긴다. */
+export async function renameRoom(roomId: string, name: string) {
+  const n = name.trim()
+  if (!n) return
+  await db.rooms.update(roomId, { name: n })
+  set({ rooms: get().rooms.map((r) => (r.id === roomId ? { ...r, name: n } : r)) })
+}
+
+export async function deleteRoom(roomId: string) {
+  await db.transaction('rw', [db.rooms, db.shelves, db.cells, db.adjustments, db.inspections, db.books], async () => {
+    await db.rooms.delete(roomId)
+    for (const t of [db.shelves, db.cells, db.adjustments, db.inspections] as const) await t.where('roomId').equals(roomId).delete()
+    await db.books.filter((b) => b.source === 'list' && b.roomId === roomId).delete()
+  })
+  await db.kv.delete(listFileKey(roomId))
+  const rooms = get().rooms.filter((r) => r.id !== roomId)
+  set({ rooms, books: new Map([...get().books].filter(([, b]) => !(b.source === 'list' && b.roomId === roomId))) })
+  if (get().roomId !== roomId) return
+  if (rooms[0]) return selectRoom(rooms[0].id)
+  set({ roomId: null, shelves: [], cells: new Map(), current: null, result: null, lastScan: null, deletedShelf: null })
+  rejudge()
+  await kvSet('lastPosition', null)
+}
+
+/** 직접 추가한 책 삭제. 칸 기록은 남으므로 그 바코드는 "목록에 없음"으로 바뀐다. */
+export async function deleteManualBook(barcode: string) {
+  await db.books.delete(barcode)
+  const books = new Map(get().books)
+  books.delete(barcode)
+  set({ books, dirty: true })
+  rejudge()
+}
+
+export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
+
+// ───── 도서 목록 ─────
+/**
+ * 목록을 바꿔도 칸 기록은 그대로 둔다(FR-106). 직접 추가한 책은 남기고, 새 목록에 같은 바코드가 있으면 새 목록을 쓴다(FR-110).
+ * 지금 자료실의 목록만 바꾼다. 다른 자료실 목록은 건드리지 않는다(FR-112).
+ */
+const listFileKey = (roomId: string) => `listFile:${roomId}`
+
+/** 마지막으로 적용한 목록 원본 파일. 새로고침 뒤에도 열 맞추기·거르기를 다시 할 수 있게 자료실별로 둔다 */
+export const lastListFile = async () => {
+  const roomId = get().roomId
+  return roomId ? kvGet<File>(listFileKey(roomId)) : undefined
+}
+
+/** 읽은 목록 원본을 남긴다. 적용하지 않고 창을 닫아도 다음에 설정을 바로 열 수 있게 읽자마자 둔다 */
+export async function rememberListFile(file: File) {
+  const roomId = get().roomId
+  if (roomId) await kvSet(listFileKey(roomId), file)
+}
+
+/** 빈 목록이면(목록 지우기) 남긴 원본도 지운다 */
+export async function importBooks(list: Book[]) {
+  const roomId = get().roomId ?? undefined
+  await db.transaction('rw', db.books, async () => {
+    await db.books.where('source').equals('list').filter((b) => !b.roomId || b.roomId === roomId).delete()
+    await db.books.bulkPut(list.map((b) => ({ ...b, roomId })))
+  })
+  if (roomId && !list.length) await db.kv.delete(listFileKey(roomId))
+  const books = new Map(await db.books.toArray().then((a) => a.map((b) => [b.barcode, b] as const)))
+  set({ books, dirty: true })
+  rejudge()
+}
+
+export async function addManualBook(input: { barcode?: string; callNumber: string; title: string }) {
+  const { books } = get()
+  let barcode = input.barcode?.trim().toUpperCase()
+  if (!barcode) {
+    // 바코드 없는 책은 실제 바코드와 겹치지 않게 TMP- 접두어 (FR-109)
+    const max = Math.max(0, ...[...books.keys()].filter((b) => b.startsWith('TMP-')).map((b) => Number(b.slice(4)) || 0))
+    barcode = `TMP-${String(max + 1).padStart(4, '0')}`
+  }
+  const key = parseCallNumber(input.callNumber)
+  if (!key) throw new Error('분류번호가 없는 청구기호예요')
+  const book: Book = { barcode, callNumber: joinCallNumber(input.callNumber), title: input.title.trim(), key, source: 'manual', addedAt: Date.now() }
+  await db.books.put(book)
+  set({ books: new Map(books).set(barcode, book), dirty: true })
+  rejudge()
+  return book
+}
+
+// ───── 스캔 ─────
+export async function startScan(size?: { rows: number; cols: number }) {
+  const s = get()
+  if (!s.roomId) return
+  if (size) await saveSettings({ defaultShelfSize: size }) // 마지막 크기가 다음 작업 기본값 (FR-412)
+  if (!get().shelves.length) await addShelf()
+  set({ page: 'scan' })
+}
+
+export async function addShelf(size: { rows: number; cols: number } = get().settings.defaultShelfSize) {
+  const { shelves, roomId } = get()
+  const shelf: Shelf = { id: uid(), roomId: roomId!, no: Math.max(0, ...shelves.map((s) => s.no)) + 1, rows: size.rows, cols: size.cols, faces: 2 }
+  await db.shelves.add(shelf)
+  set({ shelves: [...shelves, shelf], current: { shelfId: shelf.id, face: 'A', row: 1, col: 1 }, deletedShelf: null })
+  rejudge()
+  await savePosition()
+  return shelf
+}
+
+/** 서가 크기를 고쳐도 찍은 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413). */
+export async function updateShelf(shelf: Shelf) {
+  await db.shelves.put(shelf)
+  set({ shelves: get().shelves.map((s) => (s.id === shelf.id ? shelf : s)).sort((a, b) => a.no - b.no) })
+  const { current } = get()
+  if (current?.shelfId === shelf.id && (current.row > shelf.rows || current.col > shelf.cols || (current.face === 'B' && shelf.faces === 1)))
+    set({ current: { shelfId: shelf.id, face: 'A', row: 1, col: 1 } })
+  rejudge()
+}
+
+/** 서가 삭제: 그 서가의 칸 기록과 경계 조정 기록도 함께 지운다. 다른 서가 번호는 실제 표지와 맞아야 하므로 그대로 둔다. */
+export async function deleteShelf(shelfId: string) {
+  const prefix = shelfId + ':'
+  const touches = (a: Adjustment) => a.fromCellId.startsWith(prefix) || a.toCellId.startsWith(prefix)
+  const { shelves, cells, current, lastScan, roomId } = get()
+  const shelf = shelves.find((s) => s.id === shelfId)
+  if (!shelf || !roomId) return
+  let removed: Adjustment[] = []
+  // 뒤 서가 번호를 하나씩 당긴다. 칸 기록은 서가 id로 묶여 있어 번호만 바뀐다
+  const rest = shelves.filter((s) => s.id !== shelfId).map((s) => (s.no > shelf.no ? { ...s, no: s.no - 1 } : s))
+  await db.transaction('rw', db.shelves, db.cells, db.adjustments, async () => {
+    removed = await db.adjustments.filter(touches).toArray()
+    await db.shelves.delete(shelfId)
+    await db.shelves.bulkPut(rest.filter((s) => s.no >= shelf.no))
+    await db.cells.where('id').startsWith(prefix).delete()
+    await db.adjustments.filter(touches).delete()
+  })
+  set({
+    shelves: rest,
+    cells: new Map([...cells].filter(([id]) => !id.startsWith(prefix))),
+    current: current?.shelfId === shelfId ? (rest[0] ? { shelfId: rest[0].id, face: 'A', row: 1, col: 1 } : null) : current,
+    lastScan: lastScan?.cellId.startsWith(prefix) ? null : lastScan,
+    deletedShelf: { roomId, shelf, cells: [...cells.values()].filter((c) => c.id.startsWith(prefix)), adjustments: removed, current },
+    dirty: true,
+  })
+  rejudge()
+  await savePosition()
+}
+
+/** 방금 지운 서가를 칸 기록·경계 조정 기록까지 그대로 되살린다 */
+async function restoreShelf() {
+  const d = get().deletedShelf
+  if (!d || d.roomId !== get().roomId) return
+  // 지울 때 당긴 번호를 다시 민다
+  const shifted = get().shelves.map((s) => (s.no >= d.shelf.no ? { ...s, no: s.no + 1 } : s))
+  await db.transaction('rw', db.shelves, db.cells, db.adjustments, async () => {
+    await db.shelves.bulkPut([...shifted.filter((s) => s.no > d.shelf.no), d.shelf])
+    await db.cells.bulkPut(d.cells)
+    await db.adjustments.bulkPut(d.adjustments)
+  })
+  const cells = new Map(get().cells)
+  for (const c of d.cells) cells.set(c.id, c)
+  set({ shelves: [...shifted, d.shelf].sort((a, b) => a.no - b.no), cells, current: d.current ?? get().current, deletedShelf: null, dirty: true })
+  rejudge()
+  await savePosition()
+  showResult({ kind: 'info', label: '서가 되살림', title: `${d.shelf.no}번 서가`, message: `찍은 책 ${d.cells.reduce((n, c) => n + c.barcodes.length, 0)}권의 기록도 돌아왔어요` })
+}
+
+/** Ctrl+Z: 방금 서가를 지웠으면 되살리고, 아니면 마지막 스캔을 취소한다 */
+export const undo = () => (get().deletedShelf ? restoreShelf() : undoScan())
+
+export async function scan(raw: string) {
+  const s = get()
+  if (!s.current) return
+  const typed = raw.trim()
+  if (!typed) return
+  // 한/영 상태로 깨진 값은 되돌린 값이 목록에 있으면 그걸 쓴다 (FR-409, 설계 4.11)
+  let barcode = typed.toUpperCase()
+  if (hasHangul(typed)) {
+    const fixed = hangul2eng(typed)
+    if (s.books.has(fixed) || !s.books.has(barcode)) barcode = fixed
+  }
+
+  const book = s.books.get(barcode)
+  for (const c of s.cells.values()) {
+    if (!c.barcodes.includes(barcode)) continue
+    return showResult(
+      { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: `이미 ${describeCell(c, s.shelves)}에서 찍은 책이에요`, at: c.id },
+      'duplicate',
+    )
+  }
+
+  const cell = currentCell() ?? blankCell(s.current)
+  const before = s.judgement.verdicts
+  const next: Cell = { ...cell, barcodes: [...cell.barcodes, barcode], status: cell.status === 'empty' ? 'scanning' : cell.status, updatedAt: Date.now() }
+  await saveCells(next)
+  set({ lastScan: { cellId: next.id, barcode }, deletedShelf: null })
+  await savePosition()
+  // 목록에 없어도 추가 창을 저절로 열지 않는다. 열면 입력 칸을 빼앗겨 바로 다음 스캔이 청구기호 칸에 들어간다
+  announce(barcode)
+  // 이 책 때문에 앞서 '정상'이던 책이 틀린 것으로 바뀌면 방금 찍은 책 소리가 끝난 뒤 따로 알린다
+  const after = get().judgement.verdicts
+  const shifted = [...before].some(([b, v]) => b !== barcode && (v.kind === 'ok' || v.kind === 'free') && ['misordered', 'otherCell'].includes(after.get(b)?.kind ?? ''))
+  if (shifted) beep('shifted', get().settings.volume, 0.55)
+}
+
+/** 방금 찍은 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602). */
+export function announce(barcode: string) {
+  const s = get()
+  const book = s.books.get(barcode)
+  const v = s.judgement.verdicts.get(barcode)
+  if (!book || !v || v.kind === 'unknown')
+    return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '목록에 없는 바코드예요. 칸을 다 찍은 뒤 F7이나 옮길 책 목록의 "추가"로 등록해 주세요.' }, 'unknown')
+  const base = { title: `'${book.title || book.barcode}'`, code: book.callNumber }
+  if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, 'ok')
+  if (v.kind === 'free') return showResult({ ...base, kind: 'free', label: '정렬 제외 칸', message: '이 칸은 순서를 보지 않고 기록만 해요' }, 'ok')
+  const cell = currentCell()!
+  const move = cellMoves(cell, s.judgement, s.books, compareOf(s.settings)).find((m) => m.barcode === barcode)
+  const message = move ? moveText(move, s.books, s.shelves) : ''
+  if (v.kind === 'misordered') return showResult({ ...base, kind: 'misordered', label: '순서 틀림', message }, 'misordered')
+  showResult({ ...base, kind: 'otherCell', label: '다른 칸 책', message }, 'otherCell')
+}
+
+export async function nextCellAction() {
+  const s = get()
+  if (!s.current) return
+  const cell = currentCell() ?? blankCell(s.current)
+  await saveCells({ ...cell, status: cell.barcodes.length ? 'done' : 'empty', updatedAt: Date.now() })
+  const n = nextCell(s.current, s.shelves, s.settings)
+  // 마지막 서가의 마지막 칸이면 지금 서가와 같은 크기로 새 서가를 만든다
+  const made = n ? null : await addShelf(s.shelves.find((x) => x.id === s.current!.shelfId) ?? undefined)
+  if (n) set({ current: n })
+  await savePosition()
+  const cur = get().current!
+  showResult({ kind: 'info', label: made ? '새 서가' : '다음 칸', title: describeCell(cur, get().shelves), message: made ? `${made.no}번 서가를 새로 만들었어요` : '' })
+  if (s.settings.autoBackup.enabled && s.settings.autoBackup.interval === 'cell') void autoBackup()
+}
+
+export async function markEmpty() {
+  if (currentCell()?.barcodes.length) return toast('책이 찍힌 칸이에요. 비우려면 "이 칸 다시 찍기"를 눌러 주세요', 'bad')
+  await nextCellAction()
+}
+
+export async function undoScan() {
+  const { lastScan, cells } = get()
+  const cell = (lastScan && cells.get(lastScan.cellId)) || currentCell()
+  if (!cell?.barcodes.length) return toast('취소할 스캔이 없어요')
+  const barcode = lastScan?.cellId === cell.id ? lastScan.barcode : cell.barcodes[cell.barcodes.length - 1]
+  const i = cell.barcodes.lastIndexOf(barcode)
+  await saveCells({ ...cell, barcodes: cell.barcodes.filter((_, k) => k !== i), updatedAt: Date.now() })
+  set({ lastScan: null })
+  showResult({ kind: 'info', label: '스캔 취소', title: bookName(get().books, barcode) || barcode, message: '마지막으로 찍은 책을 지웠어요' })
+}
+
+/** 지금 칸에서 책 한 권을 뺀다. 잘못 찍은 책을 마지막 것이 아니어도 지울 수 있게. */
+export async function removeFromCell(index: number) {
+  const cell = currentCell()
+  const barcode = cell?.barcodes[index]
+  if (!cell || !barcode) return
+  await saveCells({ ...cell, barcodes: cell.barcodes.filter((_, k) => k !== index), updatedAt: Date.now() })
+  if (get().lastScan?.barcode === barcode) set({ lastScan: null })
+  showResult({ kind: 'info', label: '책 빼기', title: bookName(get().books, barcode) || barcode, message: '이 칸 기록에서 뺐어요' })
+}
+
+/** 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다. */
+export async function completeMove(m: Move) {
+  const cell = currentCell()
+  if (!cell?.barcodes.includes(m.barcode)) return
+  const now = Date.now()
+  if (m.kind === 'misordered' || !m.targetCellId) {
+    await saveCells({ ...cell, barcodes: applyMove(cell.barcodes, m).from, updatedAt: now })
+  } else {
+    const target = get().cells.get(m.targetCellId) ?? blankCell(parseCellId(m.targetCellId))
+    const r = applyMove(cell.barcodes, m, target.barcodes)
+    await saveCells({ ...cell, barcodes: r.from, updatedAt: now }, { ...target, barcodes: r.to, updatedAt: now })
+  }
+  if (get().lastScan?.barcode === m.barcode) set({ lastScan: null })
+  beep('ok', get().settings.volume)
+}
+
+/**
+ * 책 직접 옮기기(끌어 놓기). index가 있으면 그 자리 앞에, 없으면 받는 칸에서 청구기호 순서에 맞는 자리에 넣는다.
+ */
+export async function moveBook(barcode: string, toCellId: string, index?: number) {
+  const s = get()
+  const from = [...s.cells.values()].find((c) => c.barcodes.includes(barcode))
+  if (!from) return
+  const same = from.id === toCellId
+  const target = same ? from : (s.cells.get(toCellId) ?? blankCell(parseCellId(toCellId)))
+  const list = target.barcodes.filter((b) => b !== barcode)
+  let at = index ?? list.length
+  if (index === undefined) {
+    const book = s.books.get(barcode)
+    const cmp = compareOf(s.settings)
+    const k = book && list.findIndex((b) => { const o = s.books.get(b); return !!o && cmp(o.key, book.key) > 0 })
+    if (k !== undefined && k >= 0) at = k
+  }
+  if (same && index !== undefined && from.barcodes.indexOf(barcode) < index) at = index - 1 // 앞에서 빠진 만큼 당겨진다
+  list.splice(Math.min(at, list.length), 0, barcode)
+  const now = Date.now()
+  if (same) await saveCells({ ...from, barcodes: list, updatedAt: now })
+  else await saveCells({ ...from, barcodes: from.barcodes.filter((b) => b !== barcode), updatedAt: now }, { ...target, barcodes: list, updatedAt: now })
+  if (!same) showResult({ kind: 'info', label: '책 옮김', title: bookName(s.books, barcode) || barcode, message: `${describeCell(parseCellId(toCellId), s.shelves)}으로 옮겼어요` })
+}
+
+export async function gotoCell(ref: CellRef) {
+  set({ current: ref })
+  await savePosition()
+  showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
+}
+
+export async function rescanCell() {
+  const cell = currentCell()
+  if (!cell) return
+  await saveCells({ ...cell, barcodes: [], status: 'scanning', updatedAt: Date.now() })
+  showResult({ kind: 'info', label: '다시 찍기', title: describeCell(cell, get().shelves), message: '이 칸 기록을 비웠어요' })
+}
+
+export async function toggleExclude() {
+  const s = get()
+  if (!s.current) return
+  const cell = currentCell() ?? blankCell(s.current)
+  await saveCells({ ...cell, excludeSort: !cell.excludeSort, updatedAt: Date.now() })
+  toast(cell.excludeSort ? '정렬 판정을 다시 켰어요' : '정렬 제외 칸으로 표시했어요 (신착·전시)')
+}
+
+/** 칸 경계 조정 (FR-507): toNext=이 칸 마지막 n권을 다음 칸 앞으로, 아니면 다음 칸 첫 n권을 이 칸 뒤로 */
+export async function adjustBoundary(n: number, toNext: boolean) {
+  const s = get()
+  if (!s.current) return
+  const nextRef = nextCell(s.current, s.shelves, s.settings)
+  if (!nextRef) return toast('다음 칸이 없어요', 'bad')
+  const here = currentCell() ?? blankCell(s.current)
+  const there = s.cells.get(cellId(nextRef)) ?? blankCell(nextRef)
+  const [from, to] = toNext ? [here, there] : [there, here]
+  const moved = toNext ? from.barcodes.slice(-n) : from.barcodes.slice(0, n)
+  if (!moved.length || moved.length < n) return toast(`옮길 책이 ${n}권이 안 돼요`, 'bad')
+  const now = Date.now()
+  const rest = toNext ? from.barcodes.slice(0, -n) : from.barcodes.slice(n)
+  const recv = toNext ? [...moved, ...to.barcodes] : [...to.barcodes, ...moved]
+  const adj: Adjustment = { id: uid(), roomId: s.roomId!, fromCellId: from.id, toCellId: to.id, barcodes: moved, toFront: toNext, at: now }
+  await db.transaction('rw', db.cells, db.adjustments, async () => {
+    await db.adjustments.add(adj)
+    await saveCells({ ...from, barcodes: rest, updatedAt: now }, { ...to, barcodes: recv, updatedAt: now })
+  })
+  toast(`${moved.length}권을 ${toNext ? '다음 칸으로' : '이 칸으로'} 옮겼어요`, 'ok')
+}
+
+export async function undoAdjustment(adj: Adjustment) {
+  const { cells } = get()
+  const from = cells.get(adj.fromCellId)
+  const to = cells.get(adj.toCellId)
+  if (!from || !to || !adj.barcodes.every((b) => to.barcodes.includes(b))) return toast('그 사이 칸이 바뀌어 되돌릴 수 없어요', 'bad')
+  const now = Date.now()
+  const back = to.barcodes.filter((b) => !adj.barcodes.includes(b))
+  const restored = adj.toFront ? [...from.barcodes, ...adj.barcodes] : [...adj.barcodes, ...from.barcodes]
+  await db.transaction('rw', db.cells, db.adjustments, async () => {
+    await db.adjustments.delete(adj.id)
+    await saveCells({ ...to, barcodes: back, updatedAt: now }, { ...from, barcodes: restored, updatedAt: now })
+  })
+  toast('경계 조정을 되돌렸어요', 'ok')
+}
+
+/** 새 크기 밖으로 벗어난 칸의 책을 지금 칸 뒤에 붙인다 (FR-413) */
+export async function moveOrphanHere(orphan: Cell) {
+  const s = get()
+  if (!s.current) return
+  const here = currentCell() ?? blankCell(s.current)
+  await saveCells({ ...here, barcodes: [...here.barcodes, ...orphan.barcodes], updatedAt: Date.now() })
+  await db.cells.delete(orphan.id)
+  const cells = new Map(get().cells)
+  cells.delete(orphan.id)
+  set({ cells })
+  rejudge()
+}
+
+// ───── 백업 ─────
+export async function backupNow() {
+  try {
+    const r = await writeBackup(true)
+    set({ dirty: false })
+    toast(r === 'folder' ? '백업 폴더에 저장했어요' : '백업 파일을 내려받았어요', 'ok')
+    return true
+  } catch (e) {
+    toast(`백업하지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
+    return false
+  }
+}
+
+export async function autoBackup() {
+  if (!get().dirty) return
+  const r = await writeBackup(false).catch(() => 'skipped' as const)
+  if (r === 'folder') set({ dirty: false })
+}
+
+/** 새 점검 시작 (FR-808): 백업이 끝난 뒤에만 비운다. 서가 구조와 설정은 남긴다. */
+export async function newInspection() {
+  const { roomId, shelves } = get()
+  if (!roomId || !(await backupNow())) return
+  await db.transaction('rw', db.cells, db.adjustments, db.inspections, async () => {
+    await db.cells.where('roomId').equals(roomId).delete()
+    await db.adjustments.where('roomId').equals(roomId).delete()
+    await db.inspections.where('roomId').equals(roomId).filter((i) => !i.archivedAt).modify({ archivedAt: Date.now() })
+    await db.inspections.add({ id: uid(), roomId, startedAt: Date.now() })
+  })
+  set({ cells: new Map(), current: shelves[0] ? { shelfId: shelves[0].id, face: 'A', row: 1, col: 1 } : null, result: null, lastScan: null, deletedShelf: null })
+  rejudge()
+  await savePosition()
+  toast('새 점검을 시작했어요', 'ok')
+}
