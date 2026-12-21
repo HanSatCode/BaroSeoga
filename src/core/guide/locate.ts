@@ -70,15 +70,16 @@ export function locate(idx: RoomIndex, barcode: string): Located {
   return { kind: 'insert', barcode, cell: pred.cell, left: pred.barcode, alt: succ.cell, right: succ.barcode, rank: p }
 }
 
-export type Check = { kind: 'right' } | { kind: 'near' } | { kind: 'wrong'; distance: number | null }
+// unknown: 찍은 옆 책이 위치 DB에 없어 판단할 수 없음. wrong.at: 찍은 옆 책이 원래 있어야 할 칸
+export type Check = { kind: 'right' } | { kind: 'near' } | { kind: 'unknown' } | { kind: 'wrong'; at: DbCell }
 
 /** 꽂은 뒤 바로 옆 책을 찍어 맞는 자리인지 확인 (설계 4.13) */
 export function verify(idx: RoomIndex, target: Located, scanned: string): Check {
-  if (target.kind === 'none') return { kind: 'wrong', distance: null }
+  if (target.kind === 'none') return { kind: 'unknown' }
   if (scanned === target.left || scanned === target.right) return { kind: 'right' }
   const p = idx.byBarcode.get(scanned)
-  if (!p) return { kind: 'wrong', distance: null }
+  if (!p) return { kind: 'unknown' }
   // 위치 DB 이후 서가가 조금 바뀌었을 수 있으니 같은 칸이면 부드럽게 알린다
   if (p.cell === target.cell || p.cell === target.alt) return { kind: 'near' }
-  return { kind: 'wrong', distance: Math.abs(idx.sorted.indexOf(p) - target.rank) }
+  return { kind: 'wrong', at: p.cell }
 }

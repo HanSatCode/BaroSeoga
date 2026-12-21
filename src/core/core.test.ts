@@ -124,6 +124,8 @@ describe('반납 가이드', async () => {
     expect(locate(idx, 'x').kind).toBe('none')
     expect(verify(idx, c, 'd')).toEqual({ kind: 'right' })
     expect(verify(idx, c, 'a')).toEqual({ kind: 'near' })
+    expect(verify(idx, c, 'zz')).toEqual({ kind: 'unknown' })
+    expect(verify(idx, locate(idx, 'a'), 'e')).toMatchObject({ kind: 'wrong', at: { col: 2 } })
   })
 })
 

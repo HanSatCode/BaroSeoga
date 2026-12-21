@@ -77,8 +77,8 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
           setTyped('')
         }}
       >
-        <input className="flex-1 h-12 rounded-2xl bg-white/95 px-4 font-mono text-base" placeholder="바코드 직접 입력" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        <button className="h-12 px-5 rounded-2xl bg-primary text-white font-bold">{props.continuous && !typed.trim() ? '다 찍었어요' : '확인'}</button>
+        <input className="flex-1 min-w-0 h-12 rounded-2xl bg-white/95 px-4 font-mono text-base" placeholder="바코드 직접 입력" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <button className="h-12 px-5 rounded-2xl bg-primary text-white font-bold whitespace-nowrap shrink-0">{props.continuous && !typed.trim() ? '다 찍었어요' : '확인'}</button>
       </form>
     </div>
   )

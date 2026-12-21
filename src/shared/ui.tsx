@@ -269,10 +269,11 @@ export function toast(text: string, tone: Toast['tone'] = 'info') {
   setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((t) => t.id !== id) })), 3450)
 }
 
-export function Toasts() {
+/** bottom: 아래에 큰 단추가 있는 화면(모바일 가이드)은 그 위로 띄운다 */
+export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
   const list = useToasts((s) => s.list)
   return (
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none" role="status" aria-live="polite">
+    <div className={cx('fixed left-1/2 -translate-x-1/2 z-[60] w-max max-w-[calc(100vw-2rem)] flex flex-col items-center gap-2 pointer-events-none', bottom)} role="status" aria-live="polite">
       {list.map((t) => (
         <div
           key={t.id}

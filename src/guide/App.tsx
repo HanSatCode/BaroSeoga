@@ -21,10 +21,11 @@ export function App() {
         <Spinner className="w-8 h-8" />
       </div>
     )
+  // 넓은 화면(PC)에서는 폰 폭 바깥 양옆을 검게 가린다. 그림자는 자리를 차지하지 않아 가로 스크롤이 생기지 않는다
   return (
-    <div className="min-h-dvh bg-white flex flex-col max-w-lg mx-auto">
+    <div className="min-h-dvh flex flex-col max-w-lg mx-auto shadow-[0_0_0_100vmax_#000]">
       {!onboarded ? <Onboarding /> : !db ? <LoadDb /> : !roomId ? <RoomSelect /> : <Main />}
-      <Toasts />
+      <Toasts bottom="bottom-[calc(104px+env(safe-area-inset-bottom))]" />
     </div>
   )
 }
@@ -172,6 +173,8 @@ function Main() {
     if (!item) return
     const c = verify(useGuide.getState().index!, item.loc, normalize(text))
     setCheck(c)
+    scrollTo({ top: 0, behavior: 'smooth' }) // 결과는 화면 맨 위에 뜬다. 아래 단추에 가리지 않게
+    if (c.kind === 'unknown') return void vibrate([60, 80, 60])
     signal(c.kind !== 'wrong')
     if (c.kind !== 'wrong') markDone(item.loc.barcode)
   }
@@ -202,7 +205,7 @@ function Main() {
         {item ? <Detail key={item.loc.barcode} item={item} check={check} shelves={room.shelves} /> : <List items={items} />}
       </main>
 
-      <div className="sticky bottom-0 p-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-gradient-to-t from-white via-white to-white/0">
+      <div className="sticky bottom-0 p-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#dff1ff] via-[#dff1ff]/90 to-transparent">
         {item ? (
           item.loc.kind === 'none' ? (
             <button className="btn-ghost w-full h-14 text-lg rounded-2xl" onClick={() => openItem(null)}>
@@ -237,6 +240,8 @@ function placeText(loc: Item['loc']) {
   return '칸 안 아무 곳에나 꽂아 주세요'
 }
 
+const group = (it?: Item) => (!it ? '' : it.loc.kind === 'none' ? '자리를 못 찾은 책' : `${it.loc.cell.shelf}번 서가`)
+
 function List({ items }: { items: Item[] }) {
   if (!items.length)
     return (
@@ -257,6 +262,8 @@ function List({ items }: { items: Item[] }) {
       <ul className="flex flex-col gap-2.5 stagger">
         {items.map((it, i) => (
           <li key={it.loc.barcode} style={nth(i)}>
+            {/* 서가가 바뀌는 곳에 머리글: 한 서가씩 돌며 꽂으면 된다 */}
+            {group(it) !== group(items[i - 1]) && <p className={cx('text-sm font-bold text-ink px-1 mb-2', i > 0 && 'mt-3')}>{group(it)}</p>}
             <button onClick={() => openItem(it.loc.barcode)} className={cx('w-full text-left tile p-4 flex items-center gap-3 active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
               <span className={cx('w-10 h-10 rounded-xl grid place-items-center font-bold shrink-0 transition-colors duration-500', it.done ? 'bg-ok text-white' : it.loc.kind === 'none' ? 'bg-bad-bg text-bad' : 'bg-white text-primary')}>
                 {it.done ? <Icon name="check" className="animate-pop-in" /> : it.loc.kind === 'none' ? <Icon name="help" /> : i + 1}
@@ -295,8 +302,9 @@ function Detail({ item, check, shelves }: { item: Item; check: Check | null; she
   const c = loc.cell
   const shelf = shelves.find((s) => s.no === c.shelf)
   return (
-    <div className="p-5 flex flex-col gap-5">
-      <div className="animate-rise">
+    <div className="p-5 flex flex-col gap-4">
+      {check && <CheckBanner check={check} />}
+      <div className="card p-5 animate-rise">
         <p className="text-sm text-ink-2 truncate">
           '{titleOf(loc.barcode)}' <span className="mono">{callOf(loc.barcode)}</span>
         </p>
@@ -309,35 +317,36 @@ function Detail({ item, check, shelves }: { item: Item; check: Check | null; she
           <br />
           왼쪽에서 <span className="text-primary">{c.col}번째</span> 칸
         </p>
+        {/* 어느 책 옆인지가 가장 중요하니 칸 그림보다 먼저, 아래 단추에 가리지 않는 곳에 둔다 */}
+        <div className="border-t border-line mt-4 pt-4">
+          <p className="text-lg font-bold leading-7">{placeText(loc)}</p>
+          {loc.alt && <AltText alt={loc.alt} right={loc.right} />}
+        </div>
       </div>
 
       {shelf && <MiniShelf rows={shelf.rows} cols={shelf.cols} cell={c} />}
 
-      <div className="tile p-4 animate-fade-up" style={{ animationDelay: '200ms' }}>
-        <p className="text-lg font-bold leading-7">{placeText(loc)}</p>
-        {loc.alt && <AltText alt={loc.alt} right={loc.right} />}
-      </div>
 
-      {check && (
-        <div
-          role="status"
-          className={cx(
-            'rounded-2xl p-4 flex items-center gap-3 animate-banner-in',
-            check.kind === 'right' ? 'bg-ok-bg text-ok' : check.kind === 'near' ? 'bg-mis-bg text-mis' : 'bg-bad-bg text-bad',
-          )}
-        >
-          <Icon name={check.kind === 'right' ? 'check_circle' : check.kind === 'near' ? 'error' : 'cancel'} fill className={cx('!text-[32px] animate-pop-in', check.kind === 'wrong' && 'animate-nudge')} />
-          <p className="font-bold text-lg leading-6">
-            {check.kind === 'right'
-              ? '맞는 자리예요!'
-              : check.kind === 'near'
-                ? '맞는 것 같아요. 양옆을 한 번 확인해 주세요'
-                : check.distance !== null
-                  ? `자리가 달라요. 찍은 책과 ${check.distance}권쯤 떨어져 있어요`
-                  : '자리가 달라요. 위 칸을 다시 확인해 주세요'}
-          </p>
-        </div>
-      )}
+    </div>
+  )
+}
+
+function CheckBanner({ check }: { check: Check }) {
+  const [tone, icon, title, sub] =
+    check.kind === 'right'
+      ? ['bg-ok-bg text-ok', 'check_circle', '맞는 자리예요!', '']
+      : check.kind === 'near'
+        ? ['bg-mis-bg text-mis', 'error', '맞는 것 같아요', '같은 칸이에요. 양옆 책을 한 번만 더 봐 주세요.']
+        : check.kind === 'unknown'
+          ? ['bg-mis-bg text-mis', 'help', '이 옆 책은 확인할 수 없어요', '위치 DB에 없는 책이에요. 반대쪽 옆 책을 찍어 주세요.']
+          : ['bg-bad-bg text-bad', 'cancel', '자리가 달라요', `찍은 옆 책은 ${check.at.shelf}번 서가 ${faceName(check.at.face)} ${check.at.row}단 ${check.at.col}칸 책이에요. 아래 안내한 자리로 옮겨 꽂아 주세요.`]
+  return (
+    <div role="status" className={cx('rounded-2xl p-4 flex items-center gap-3 animate-banner-in shadow-sm', tone)}>
+      <Icon name={icon} fill className={cx('!text-[32px] shrink-0 animate-pop-in', check.kind === 'wrong' && 'animate-nudge')} />
+      <div>
+        <p className="font-bold text-lg leading-6">{title}</p>
+        {sub && <p className="text-sm font-medium mt-0.5 opacity-90">{sub}</p>}
+      </div>
     </div>
   )
 }
