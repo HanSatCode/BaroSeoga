@@ -162,7 +162,9 @@ export async function createRoom(name: string, type: RoomType) {
 export async function selectRoom(roomId: string, lastCellId?: string) {
   const [shelves, cells] = await Promise.all([db.shelves.where('roomId').equals(roomId).toArray(), db.cells.where('roomId').equals(roomId).toArray()])
   shelves.sort((a, b) => a.no - b.no)
-  const current = lastCellId && shelves.some((s) => lastCellId.startsWith(s.id + ':')) ? parseCellId(lastCellId) : shelves[0] ? { shelfId: shelves[0].id, face: 'A' as const, row: 1, col: 1 } : null
+  // 마지막 위치가 없으면(복원 직후·다른 기기) 가장 최근에 찍은 칸에서 이어간다
+  const latest = cells.filter((c) => shelves.some((s) => s.id === c.shelfId)).reduce<Cell | undefined>((a, c) => (!a || c.updatedAt > a.updatedAt ? c : a), undefined)
+  const current = lastCellId && shelves.some((s) => lastCellId.startsWith(s.id + ':')) ? parseCellId(lastCellId) : latest ? parseCellId(latest.id) : shelves[0] ? { shelfId: shelves[0].id, face: 'A' as const, row: 1, col: 1 } : null
   set({ roomId, shelves, cells: new Map(cells.map((c) => [c.id, c])), current, result: null, lastScan: null, deletedShelf: null })
   rejudge()
   await savePosition()
