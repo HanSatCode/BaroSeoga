@@ -1,0 +1,65 @@
+import type { CellRef, Face, Settings, Shelf } from '../types'
+
+type Layout = Pick<Settings, 'skipBottomRow' | 'faceOrder'>
+
+export const cellId = (r: CellRef) => `${r.shelfId}:${r.face}:${r.row}:${r.col}`
+
+export function parseCellId(id: string): CellRef {
+  const [shelfId, face, row, col] = id.split(':')
+  return { shelfId, face: face as Face, row: Number(row), col: Number(col) }
+}
+
+/** 맨 아랫단 비움이 켜져 있으면 스캔하는 단은 하나 적다 (FR-405). */
+export const usableRows = (s: Shelf, l: Layout) => (l.skipBottomRow && s.rows > 1 ? s.rows - 1 : s.rows)
+
+/** 면이 이어지는 순서. AB-next: 1A 1B 2A 2B…, A-all-then-B: 1A 2A … 1B 2B … */
+export function faceSequence(shelves: Shelf[], l: Layout): { shelf: Shelf; face: Face }[] {
+  const sorted = [...shelves].sort((a, b) => a.no - b.no)
+  const faces = (s: Shelf): Face[] => (s.faces === 2 ? ['A', 'B'] : ['A'])
+  if (l.faceOrder === 'A-all-then-B') {
+    return [
+      ...sorted.map((shelf) => ({ shelf, face: 'A' as Face })),
+      ...sorted.filter((s) => s.faces === 2).map((shelf) => ({ shelf, face: 'B' as Face })),
+    ]
+  }
+  return sorted.flatMap((shelf) => faces(shelf).map((face) => ({ shelf, face })))
+}
+
+/** 자료실 안 칸 순서 번호. 서가 크기·설정이 바뀌어도 맞도록 저장하지 않고 그때그때 계산한다. 범위 밖 칸은 null. */
+export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | null {
+  const offset = new Map<string, number>()
+  let acc = 0
+  for (const { shelf, face } of faceSequence(shelves, l)) {
+    offset.set(shelf.id + face, acc)
+    acc += usableRows(shelf, l) * shelf.cols
+  }
+  const byId = new Map(shelves.map((s) => [s.id, s]))
+  return (r) => {
+    const s = byId.get(r.shelfId)
+    const o = offset.get(r.shelfId + r.face)
+    if (!s || o === undefined || r.row > usableRows(s, l) || r.col > s.cols) return null
+    return o + (r.row - 1) * s.cols + (r.col - 1)
+  }
+}
+
+/** 다음 칸. 마지막 면의 끝이면 null → 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412). */
+export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
+  const s = shelves.find((x) => x.id === r.shelfId)
+  if (!s) return null
+  if (r.col < s.cols) return { ...r, col: r.col + 1 }
+  if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1, col: 1 }
+  const seq = faceSequence(shelves, l)
+  const i = seq.findIndex((f) => f.shelf.id === r.shelfId && f.face === r.face)
+  const n = seq[i + 1]
+  return n ? { shelfId: n.shelf.id, face: n.face, row: 1, col: 1 } : null
+}
+
+/** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */
+export const faceName = (f: Face) => (f === 'A' ? '앞면' : '뒷면')
+
+export function describeCell(r: CellRef, shelves: Shelf[], long = false): string {
+  const no = shelves.find((x) => x.id === r.shelfId)?.no ?? '?'
+  return long
+    ? `${no}번 서가, ${faceName(r.face)}, 위에서 ${r.row}번째 단, 왼쪽에서 ${r.col}번째 칸`
+    : `${no}번 서가 ${faceName(r.face)} ${r.row}단 ${r.col}칸`
+}
