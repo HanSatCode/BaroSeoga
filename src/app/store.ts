@@ -350,7 +350,7 @@ export async function scan(raw: string) {
   for (const c of s.cells.values()) {
     if (!c.barcodes.includes(barcode)) continue
     return showResult(
-      { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: `이미 ${describeCell(c, s.shelves)}에서 찍은 책이에요`, at: c.id },
+      { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: s.current && c.id === cellId(s.current) ? '이 칸에서 이미 찍은 책이에요' : `이미 ${describeCell(c, s.shelves)}에서 찍은 책이에요`, at: c.id },
       'duplicate',
     )
   }
