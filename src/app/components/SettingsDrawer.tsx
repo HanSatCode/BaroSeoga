@@ -5,6 +5,7 @@ import { TONE } from '../pages/ScanPage'
 import { beep, unlockAudio, type Tone } from '../../shared/feedback'
 import { benchmark, syntheticBooks, type BenchStep } from '../../core/bench'
 import { kvGet, kvSet } from '../../db/schema'
+import { usePwa, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
 import { backupFolderName, canPickFolder, pickBackupFolder } from '../../db/backup'
 import { DEFAULT_SETTINGS, type Settings } from '../../core/types'
 import { download, today } from '../../shared/download'
@@ -127,6 +128,10 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
 
         <Group icon="speed" title="성능 테스트" i={i++}>
           <Bench />
+        </Group>
+
+        <Group icon="system_update" title="앱 버전" i={i++}>
+          <Version />
         </Group>
 
         <Group icon="settings_backup_restore" title="설정 파일" i={i++}>
@@ -350,5 +355,51 @@ function Scale({ ms }: { ms: number }) {
         </div>
       </div>
     </div>
+  )
+}
+
+function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60_000)
+  if (m < 1) return '방금'
+  if (m < 60) return `${m}분 전`
+  if (m < 60 * 24) return `${Math.round(m / 60)}시간 전`
+  return `${Math.round(m / 60 / 24)}일 전`
+}
+
+/** 지금 버전·마지막 확인 시각과 자동 업데이트 켜기. 오프라인이면 확인을 미루고 다시 연결될 때 저절로 확인한다 */
+function Version() {
+  const autoUpdate = useApp((x) => x.settings.autoUpdate)
+  const { lastCheck, needRefresh, check } = usePwa()
+  const [checking, setChecking] = useState(false)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000) // "n분 전"을 새로 그린다
+    return () => clearInterval(t)
+  }, [])
+
+  async function checkNow() {
+    setChecking(true)
+    const r = await check()
+    setChecking(false)
+    if (r === 'offline') toast('오프라인이에요. 인터넷에 연결되면 저절로 확인할게요')
+    else if (r === 'latest') toast('최신 버전이에요', 'ok')
+    else if (r === 'new') toast(autoUpdate ? '새 버전을 받는 중이에요. 잠시 손을 멈추면 바꿀게요' : '새 버전을 받는 중이에요', 'ok')
+    else toast('확인하지 못했어요. 잠시 뒤 다시 해 주세요', 'bad')
+  }
+
+  return (
+    <>
+      <Row
+        label={`버전 ${APP_VERSION}`}
+        sub={[BUILD_TIME && `${new Date(BUILD_TIME).toLocaleDateString('ko-KR')} 빌드`, needRefresh ? '새 버전이 준비됐어요' : lastCheck ? `마지막 확인 ${ago(lastCheck)}` : '아직 확인하지 않았어요'].filter(Boolean).join(' · ')}
+      >
+        <button className="btn-ghost h-9 px-3 text-xs shrink-0" disabled={checking} onClick={() => void checkNow()}>
+          {checking ? <Spinner /> : <Icon name="refresh" className="!text-[16px]" />} 지금 확인
+        </button>
+      </Row>
+      <Row label="자동 업데이트" sub="새 버전이 나오면 1분 동안 아무것도 누르지 않을 때 저절로 바꿔요. 도서 목록을 불러오는 중에는 끝날 때까지 기다려요. 찍은 기록은 그대로 남아요.">
+        <Switch label="자동 업데이트" checked={autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
+      </Row>
+    </>
   )
 }
