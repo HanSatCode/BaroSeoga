@@ -6,10 +6,11 @@ import { compare } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, describeCell, makeSeq, nextCell, parseCellId } from '../core/layout/traverse'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
+import { diffById } from '../core/diff'
 import { applyMove, cellMoves, type Move } from '../core/judge/cell'
 import { bookName, moveText } from '../core/judge/text'
 import { hangul2eng, hasHangul } from '../core/input/hangul2eng'
-import { beep, type Tone } from '../shared/feedback'
+import { beep, type Sound, type Tone } from '../shared/feedback'
 import { toast } from '../shared/ui'
 
 export type Page = 'start' | 'scan' | 'results'
@@ -37,8 +38,6 @@ interface State {
   current: CellRef | null
   judgement: Judgement
   result: ScanResult | null
-  lastScan: { cellId: string; barcode: string } | null
-  deletedShelf: { roomId: string; shelf: Shelf; cells: Cell[]; adjustments: Adjustment[]; current: CellRef | null } | null // Ctrl+Z로 되살릴 방금 지운 서가
   pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
   busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
   dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
@@ -60,8 +59,6 @@ export const useApp = create<State>(() => ({
   current: null,
   judgement: EMPTY_J,
   result: null,
-  lastScan: null,
-  deletedShelf: null,
   pendingUnknown: null,
   busy: null,
   dirty: false,
@@ -109,9 +106,54 @@ async function saveCells(...list: Cell[]) {
   rejudge()
 }
 
-function showResult(r: Omit<ScanResult, 'id'>, tone?: Tone) {
+function showResult(r: Omit<ScanResult, 'id'>, tone?: Sound) {
   set({ result: { ...r, id: ++resultSeq } })
   if (tone) beep(tone, get().settings.volume)
+}
+
+// ───── 되돌리기 ─────
+interface Undo extends Pick<State, 'shelves' | 'cells' | 'current'> {
+  label: string
+  title?: string // 책을 다룬 동작이면 그 책
+  addAdj?: Adjustment[] // 되돌릴 때 다시 넣을 경계 조정 기록
+  delAdj?: string[] // 되돌릴 때 지울 경계 조정 기록
+}
+// 새로고침하거나 자료실을 바꾸면 비운다. shortcut: 최근 50번까지만, 더 멀리 되돌려야 하면 늘린다
+let undos: Undo[] = []
+
+/**
+ * 동작이 저장된 뒤에 부른다. before는 동작 전 상태(get()).
+ * 되돌리기는 서가·칸을 통째로 before로 맞추므로, 서가나 칸을 바꾸는 동작은 빠짐없이 남겨야 한다.
+ */
+function remember(label: string, { shelves, cells, current }: State, more?: Pick<Undo, 'title' | 'addAdj' | 'delAdj'>) {
+  undos = [...undos, { label, shelves, cells, current, ...more }].slice(-50)
+}
+
+/** Ctrl+Z: 스캔·칸 이동·책 옮기기·서가 삭제 등 마지막 동작을 하나씩 되돌린다 */
+export async function undo() {
+  const u = undos.at(-1)
+  if (!u) return toast('되돌릴 동작이 없어요')
+  const s = get()
+  const cells = diffById(s.cells.values(), u.cells.values())
+  const shelves = diffById(s.shelves, u.shelves)
+  try {
+    await db.transaction('rw', db.shelves, db.cells, db.adjustments, async () => {
+      await db.shelves.bulkDelete(shelves.del)
+      await db.shelves.bulkPut(shelves.put)
+      await db.cells.bulkDelete(cells.del)
+      await db.cells.bulkPut(cells.put)
+      await db.adjustments.bulkDelete(u.delAdj ?? [])
+      await db.adjustments.bulkPut(u.addAdj ?? [])
+    })
+  } catch {
+    return toast('되돌리지 못했어요. 저장 공간을 확인해 주세요', 'bad')
+  }
+  undos = undos.slice(0, -1)
+  set({ shelves: u.shelves, cells: u.cells, current: u.current, dirty: true })
+  rejudge()
+  await savePosition()
+  const at = u.current ? describeCell(u.current, u.shelves) : ''
+  showResult({ kind: 'info', label: `${u.label} 되돌리기`, title: u.title ?? at, message: u.title ? at : '' }, 'undo')
 }
 
 async function savePosition() {
@@ -170,7 +212,8 @@ export async function selectRoom(roomId: string, lastCellId?: string) {
   // 마지막 위치가 없으면(복원 직후·다른 기기) 가장 최근에 찍은 칸에서 이어간다
   const latest = cells.filter((c) => shelves.some((s) => s.id === c.shelfId)).reduce<Cell | undefined>((a, c) => (!a || c.updatedAt > a.updatedAt ? c : a), undefined)
   const current = lastCellId && shelves.some((s) => lastCellId.startsWith(s.id + ':')) ? parseCellId(lastCellId) : latest ? parseCellId(latest.id) : shelves[0] ? { shelfId: shelves[0].id, face: 'A' as const, row: 1, col: 1 } : null
-  set({ roomId, shelves, cells: new Map(cells.map((c) => [c.id, c])), current, result: null, lastScan: null, deletedShelf: null })
+  set({ roomId, shelves, cells: new Map(cells.map((c) => [c.id, c])), current, result: null })
+  undos = []
   rejudge()
   await savePosition()
 }
@@ -194,7 +237,8 @@ export async function deleteRoom(roomId: string) {
   set({ rooms, books: new Map([...get().books].filter(([, b]) => !(b.source === 'list' && b.roomId === roomId))) })
   if (get().roomId !== roomId) return
   if (rooms[0]) return selectRoom(rooms[0].id)
-  set({ roomId: null, shelves: [], cells: new Map(), current: null, result: null, lastScan: null, deletedShelf: null })
+  set({ roomId: null, shelves: [], cells: new Map(), current: null, result: null })
+  undos = []
   rejudge()
   await kvSet('lastPosition', null)
 }
@@ -264,23 +308,31 @@ export async function startScan(size?: { rows: number; cols: number }) {
   const s = get()
   if (!s.roomId) return
   if (size) await saveSettings({ defaultShelfSize: size }) // 마지막 크기가 다음 작업 기본값 (FR-412)
-  if (!get().shelves.length) await addShelf()
+  if (!get().shelves.length) await createShelf()
   set({ page: 'scan' })
 }
 
-export async function addShelf(size: { rows: number; cols: number } = get().settings.defaultShelfSize) {
+async function createShelf(size: { rows: number; cols: number } = get().settings.defaultShelfSize) {
   const { shelves, roomId } = get()
   const shelf: Shelf = { id: uid(), roomId: roomId!, no: Math.max(0, ...shelves.map((s) => s.no)) + 1, rows: size.rows, cols: size.cols, faces: 2 }
   await db.shelves.add(shelf)
-  set({ shelves: [...shelves, shelf], current: { shelfId: shelf.id, face: 'A', row: 1, col: 1 }, deletedShelf: null })
+  set({ shelves: [...shelves, shelf], current: { shelfId: shelf.id, face: 'A', row: 1, col: 1 } })
   rejudge()
   await savePosition()
   return shelf
 }
 
+export async function addShelf() {
+  const before = get()
+  const shelf = await createShelf()
+  remember(`${shelf.no}번 서가 추가`, before)
+}
+
 /** 서가 크기를 고쳐도 찍은 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413). */
 export async function updateShelf(shelf: Shelf) {
+  const before = get()
   await db.shelves.put(shelf)
+  remember(`${shelf.no}번 서가 고치기`, before)
   set({ shelves: get().shelves.map((s) => (s.id === shelf.id ? shelf : s)).sort((a, b) => a.no - b.no) })
   const { current } = get()
   if (current?.shelfId === shelf.id && (current.row > shelf.rows || current.col > shelf.cols || (current.face === 'B' && shelf.faces === 1)))
@@ -292,7 +344,8 @@ export async function updateShelf(shelf: Shelf) {
 export async function deleteShelf(shelfId: string) {
   const prefix = shelfId + ':'
   const touches = (a: Adjustment) => a.fromCellId.startsWith(prefix) || a.toCellId.startsWith(prefix)
-  const { shelves, cells, current, lastScan, roomId } = get()
+  const before = get()
+  const { shelves, cells, current, roomId } = before
   const shelf = shelves.find((s) => s.id === shelfId)
   if (!shelf || !roomId) return
   let removed: Adjustment[] = []
@@ -309,35 +362,12 @@ export async function deleteShelf(shelfId: string) {
     shelves: rest,
     cells: new Map([...cells].filter(([id]) => !id.startsWith(prefix))),
     current: current?.shelfId === shelfId ? (rest[0] ? { shelfId: rest[0].id, face: 'A', row: 1, col: 1 } : null) : current,
-    lastScan: lastScan?.cellId.startsWith(prefix) ? null : lastScan,
-    deletedShelf: { roomId, shelf, cells: [...cells.values()].filter((c) => c.id.startsWith(prefix)), adjustments: removed, current },
     dirty: true,
   })
+  remember(`${shelf.no}번 서가 삭제`, before, { addAdj: removed })
   rejudge()
   await savePosition()
 }
-
-/** 방금 지운 서가를 칸 기록·경계 조정 기록까지 그대로 되살린다 */
-async function restoreShelf() {
-  const d = get().deletedShelf
-  if (!d || d.roomId !== get().roomId) return
-  // 지울 때 당긴 번호를 다시 민다
-  const shifted = get().shelves.map((s) => (s.no >= d.shelf.no ? { ...s, no: s.no + 1 } : s))
-  await db.transaction('rw', db.shelves, db.cells, db.adjustments, async () => {
-    await db.shelves.bulkPut([...shifted.filter((s) => s.no > d.shelf.no), d.shelf])
-    await db.cells.bulkPut(d.cells)
-    await db.adjustments.bulkPut(d.adjustments)
-  })
-  const cells = new Map(get().cells)
-  for (const c of d.cells) cells.set(c.id, c)
-  set({ shelves: [...shifted, d.shelf].sort((a, b) => a.no - b.no), cells, current: d.current ?? get().current, deletedShelf: null, dirty: true })
-  rejudge()
-  await savePosition()
-  showResult({ kind: 'info', label: '서가 되살림', title: `${d.shelf.no}번 서가`, message: `찍은 책 ${d.cells.reduce((n, c) => n + c.barcodes.length, 0)}권의 기록도 돌아왔어요` })
-}
-
-/** Ctrl+Z: 방금 서가를 지웠으면 되살리고, 아니면 마지막 스캔을 취소한다 */
-export const undo = () => (get().deletedShelf ? restoreShelf() : undoScan())
 
 export async function scan(raw: string) {
   const s = get()
@@ -364,7 +394,7 @@ export async function scan(raw: string) {
   const before = s.judgement.verdicts
   const next: Cell = { ...cell, barcodes: [...cell.barcodes, barcode], status: cell.status === 'empty' ? 'scanning' : cell.status, updatedAt: Date.now() }
   await saveCells(next)
-  set({ lastScan: { cellId: next.id, barcode }, deletedShelf: null })
+  remember('스캔', s, { title: bookName(s.books, barcode) })
   await savePosition()
   // 목록에 없어도 추가 창을 저절로 열지 않는다. 열면 입력 칸을 빼앗겨 바로 다음 스캔이 청구기호 칸에 들어간다
   announce(barcode)
@@ -375,14 +405,14 @@ export async function scan(raw: string) {
 }
 
 /** 방금 찍은 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602). */
-export function announce(barcode: string) {
+export function announce(barcode: string, quietOk = false) {
   const s = get()
   const book = s.books.get(barcode)
   const v = s.judgement.verdicts.get(barcode)
   if (!book || !v || v.kind === 'unknown')
     return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '목록에 없는 바코드예요. 칸을 다 찍은 뒤 F7이나 옮길 책 목록의 "추가"로 등록해 주세요.' }, 'unknown')
   const base = { title: `'${book.title || book.barcode}'`, code: book.callNumber }
-  if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, 'ok')
+  if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, quietOk ? undefined : 'ok')
   if (v.kind === 'free') return showResult({ ...base, kind: 'free', label: '정렬 제외 칸', message: '이 칸은 순서를 보지 않고 기록만 해요' }, 'ok')
   const cell = currentCell()!
   const move = cellMoves(cell, s.judgement, s.books, compare).find((m) => m.barcode === barcode)
@@ -398,11 +428,12 @@ export async function nextCellAction() {
   await saveCells({ ...cell, status: cell.barcodes.length ? 'done' : 'empty', updatedAt: Date.now() })
   const n = nextCell(s.current, s.shelves, s.settings)
   // 마지막 서가의 마지막 칸이면 지금 서가와 같은 크기로 새 서가를 만든다
-  const made = n ? null : await addShelf(s.shelves.find((x) => x.id === s.current!.shelfId) ?? undefined)
+  const made = n ? null : await createShelf(s.shelves.find((x) => x.id === s.current!.shelfId) ?? undefined)
   if (n) set({ current: n })
+  remember('다음 칸', s)
   await savePosition()
   const cur = get().current!
-  showResult({ kind: 'info', label: made ? '새 서가' : '다음 칸', title: describeCell(cur, get().shelves), message: made ? `${made.no}번 서가를 새로 만들었어요` : '' })
+  showResult({ kind: 'info', label: made ? '새 서가' : '다음 칸', title: describeCell(cur, get().shelves), message: made ? `${made.no}번 서가를 새로 만들었어요` : '' }, 'next')
   if (s.settings.autoBackup.enabled && s.settings.autoBackup.interval === 'cell') void autoBackup()
 }
 
@@ -411,29 +442,20 @@ export async function markEmpty() {
   await nextCellAction()
 }
 
-export async function undoScan() {
-  const { lastScan, cells } = get()
-  const cell = (lastScan && cells.get(lastScan.cellId)) || currentCell()
-  if (!cell?.barcodes.length) return toast('취소할 스캔이 없어요')
-  const barcode = lastScan?.cellId === cell.id ? lastScan.barcode : cell.barcodes[cell.barcodes.length - 1]
-  const i = cell.barcodes.lastIndexOf(barcode)
-  await saveCells({ ...cell, barcodes: cell.barcodes.filter((_, k) => k !== i), updatedAt: Date.now() })
-  set({ lastScan: null })
-  showResult({ kind: 'info', label: '스캔 취소', title: bookName(get().books, barcode) || barcode, message: '마지막으로 찍은 책을 지웠어요' })
-}
-
 /** 지금 칸에서 책 한 권을 뺀다. 잘못 찍은 책을 마지막 것이 아니어도 지울 수 있게. */
 export async function removeFromCell(index: number) {
+  const before = get()
   const cell = currentCell()
   const barcode = cell?.barcodes[index]
   if (!cell || !barcode) return
   await saveCells({ ...cell, barcodes: cell.barcodes.filter((_, k) => k !== index), updatedAt: Date.now() })
-  if (get().lastScan?.barcode === barcode) set({ lastScan: null })
+  remember('책 빼기', before, { title: bookName(before.books, barcode) })
   showResult({ kind: 'info', label: '책 빼기', title: bookName(get().books, barcode) || barcode, message: '이 칸 기록에서 뺐어요' })
 }
 
 /** 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다. */
 export async function completeMove(m: Move) {
+  const before = get()
   const cell = currentCell()
   if (!cell?.barcodes.includes(m.barcode)) return
   const now = Date.now()
@@ -444,7 +466,7 @@ export async function completeMove(m: Move) {
     const r = applyMove(cell.barcodes, m, target.barcodes)
     await saveCells({ ...cell, barcodes: r.from, updatedAt: now }, { ...target, barcodes: r.to, updatedAt: now })
   }
-  if (get().lastScan?.barcode === m.barcode) set({ lastScan: null })
+  remember('책 옮기기', before, { title: bookName(before.books, m.barcode) })
   beep('ok', get().settings.volume)
 }
 
@@ -470,19 +492,24 @@ export async function moveBook(barcode: string, toCellId: string, index?: number
   const now = Date.now()
   if (same) await saveCells({ ...from, barcodes: list, updatedAt: now })
   else await saveCells({ ...from, barcodes: from.barcodes.filter((b) => b !== barcode), updatedAt: now }, { ...target, barcodes: list, updatedAt: now })
+  remember('책 옮기기', s, { title: bookName(s.books, barcode) })
   if (!same) showResult({ kind: 'info', label: '책 옮김', title: bookName(s.books, barcode) || barcode, message: `${describeCell(parseCellId(toCellId), s.shelves)}으로 옮겼어요` })
 }
 
 export async function gotoCell(ref: CellRef) {
+  const before = get()
   set({ current: ref })
+  if (!before.current || cellId(before.current) !== cellId(ref)) remember('칸 이동', before)
   await savePosition()
   showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
 }
 
 export async function rescanCell() {
+  const before = get()
   const cell = currentCell()
   if (!cell) return
   await saveCells({ ...cell, barcodes: [], status: 'scanning', updatedAt: Date.now() })
+  remember('칸 다시 찍기', before)
   showResult({ kind: 'info', label: '다시 찍기', title: describeCell(cell, get().shelves), message: '이 칸 기록을 비웠어요' })
 }
 
@@ -491,6 +518,7 @@ export async function toggleExclude() {
   if (!s.current) return
   const cell = currentCell() ?? blankCell(s.current)
   await saveCells({ ...cell, excludeSort: !cell.excludeSort, updatedAt: Date.now() })
+  remember(cell.excludeSort ? '정렬 제외 풀기' : '정렬 제외', s)
   toast(cell.excludeSort ? '정렬 판정을 다시 켰어요' : '정렬 제외 칸으로 표시했어요 (신착·전시)')
 }
 
@@ -513,11 +541,13 @@ export async function adjustBoundary(n: number, toNext: boolean) {
     await db.adjustments.add(adj)
     await saveCells({ ...from, barcodes: rest, updatedAt: now }, { ...to, barcodes: recv, updatedAt: now })
   })
+  remember('칸 경계 조정', s, { delAdj: [adj.id] })
   toast(`${moved.length}권을 ${toNext ? '다음 칸으로' : '이 칸으로'} 옮겼어요`, 'ok')
 }
 
 export async function undoAdjustment(adj: Adjustment) {
-  const { cells } = get()
+  const before = get()
+  const { cells } = before
   const from = cells.get(adj.fromCellId)
   const to = cells.get(adj.toCellId)
   if (!from || !to || !adj.barcodes.every((b) => to.barcodes.includes(b))) return toast('그 사이 칸이 바뀌어 되돌릴 수 없어요', 'bad')
@@ -528,6 +558,7 @@ export async function undoAdjustment(adj: Adjustment) {
     await db.adjustments.delete(adj.id)
     await saveCells({ ...to, barcodes: back, updatedAt: now }, { ...from, barcodes: restored, updatedAt: now })
   })
+  remember('경계 조정 취소', before, { addAdj: [adj] })
   toast('경계 조정을 되돌렸어요', 'ok')
 }
 
@@ -541,7 +572,35 @@ export async function moveOrphanHere(orphan: Cell) {
   const cells = new Map(get().cells)
   cells.delete(orphan.id)
   set({ cells })
+  remember('크기 밖 책 옮기기', s)
   rejudge()
+}
+
+// ───── 성능 테스트 ─────
+/** 화면 상태만 빈 가상 자료실로 바꾼다. DB에는 쓰지 않는다. 돌려준 함수를 부르면 보던 화면으로 돌아간다 */
+export function enterBench() {
+  const { page, rooms, roomId, books, shelves, cells, current, judgement, settings } = get()
+  const room: Room = { id: 'bench', name: '성능 테스트', type: 'domestic', createdAt: 0 }
+  // busy: 머리글 조작과 자동 업데이트를 막는다
+  set({ page: 'scan', rooms: [...rooms, room], roomId: room.id, result: null, busy: '성능 테스트 중이에요', settings: { ...settings, skipBottomRow: false } })
+  return () => set({ page, rooms, roomId, books, shelves, cells, current, judgement, settings, result: null, busy: null })
+}
+
+export function benchShow(s: Pick<State, 'shelves' | 'cells' | 'current'> & Partial<Pick<State, 'books' | 'result'>>) {
+  set(s)
+  rejudge()
+}
+
+/** scan()에서 저장만 뺀 것. 여러 칸을 한 번에 채울 수 있고, 마지막 칸의 barcode를 방금 찍은 책으로 알린다. prefer가 있으면 그 칸에서 그렇게 판정된 책을 대신 알린다 */
+export function benchScan(filled: Cell[], barcode: string, prefer: 'misordered' | 'otherCell' | null) {
+  const cells = new Map(get().cells)
+  for (const c of filled) cells.set(c.id, c)
+  const last = filled[filled.length - 1]
+  set({ cells, current: last })
+  rejudge()
+  const { verdicts } = get().judgement
+  const wrong = prefer && last.barcodes.find((b) => verdicts.get(b)?.kind === prefer)
+  announce(wrong || barcode, true) // 정상 소리는 1초에 수십 번 울려 틀린 소리를 덮으므로 끈다
 }
 
 // ───── 백업 ─────
@@ -573,7 +632,8 @@ export async function newInspection() {
     await db.inspections.where('roomId').equals(roomId).filter((i) => !i.archivedAt).modify({ archivedAt: Date.now() })
     await db.inspections.add({ id: uid(), roomId, startedAt: Date.now() })
   })
-  set({ cells: new Map(), current: shelves[0] ? { shelfId: shelves[0].id, face: 'A', row: 1, col: 1 } : null, result: null, lastScan: null, deletedShelf: null })
+  set({ cells: new Map(), current: shelves[0] ? { shelfId: shelves[0].id, face: 'A', row: 1, col: 1 } : null, result: null })
+  undos = []
   rejudge()
   await savePosition()
   toast('새 점검을 시작했어요', 'ok')

@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConfirmDialog, Drawer, Icon, Segmented, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
-import { useApp, saveSettings, backupNow, newInspection, currentRoom } from '../store'
-import { compare } from '../../core/callnumber/compare'
+import { useApp, saveSettings, backupNow, newInspection, currentRoom, lastListFile } from '../store'
 import { applyDark } from '../../shared/theme'
 import { TONE } from '../pages/ScanPage'
-import { beep, unlockAudio, type Tone } from '../../shared/feedback'
-import { benchmark, syntheticBooks, type BenchStep } from '../../core/bench'
+import { beep, unlockAudio, type Sound } from '../../shared/feedback'
+import { benchHistory, fmtMs } from './BenchPanel'
 import { db } from '../../db/schema'
 import { usePwa, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
 import { backupFolderName, canPickFolder, pickBackupFolder, restore } from '../../db/backup'
 import { DEFAULT_SETTINGS, type Settings } from '../../core/types'
 import { download, today } from '../../shared/download'
 
-export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onClose: () => void; onBench: (file: File) => void }) {
   const s = useApp((x) => x.settings)
   const persisted = useApp((x) => x.persisted)
   const [folder, setFolder] = useState<string | null>(null)
@@ -78,7 +77,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
           <Row stack label="알림음 들어보기" sub="지금 크기로 들어 봐요.">
             <div className="grid grid-cols-3 gap-1.5">
               {SOUNDS.map(([tone, label]) => {
-                const look = tone === 'shifted' ? { fg: 'text-primary', icon: 'notifications_active' } : TONE[tone]
+                const look = tone in EXTRA_ICON ? { fg: 'text-primary', icon: EXTRA_ICON[tone as keyof typeof EXTRA_ICON] } : TONE[tone as keyof typeof TONE]
                 return (
                   <button
                     key={tone}
@@ -168,7 +167,7 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
         )}
 
         <Group icon="speed" title="성능 테스트" i={i++}>
-          <Bench />
+          <Bench onStart={onBench} />
         </Group>
 
         <Group icon="system_update" title="앱 버전" i={i++}>
@@ -249,165 +248,50 @@ function Row({ label, sub, children, stack }: { label: string; sub?: string; chi
   )
 }
 
-const SOUNDS: [Tone, string][] = [
+const EXTRA_ICON = { shifted: 'notifications_active', next: 'arrow_forward', undo: 'undo' } // 화면 판정이 없는 소리
+const SOUNDS: [Exclude<Sound, 'soundOn'>, string][] = [
   ['ok', '정상'],
   ['misordered', '순서 틀림'],
   ['otherCell', '다른 칸'],
   ['unknown', '목록에 없음'],
   ['duplicate', '중복'],
   ['shifted', '판정 바뀜'],
+  ['next', '다음 칸'],
+  ['undo', '되돌리기'],
 ]
 
-const REF_BOOKS = 50_000
-interface BenchRecord {
-  at: number
-  refMs: number // 기준 작업(가상 5만 권, 다 찬 자료실) 판정 한 번
-  device: string
-}
-// 측정 기록은 새로고침하면 사라진다. 설정 창을 닫았다 열어도 남도록 화면 밖에 둔다
-let sessionHistory: BenchRecord[] = []
 void db.kv.delete('benchHistory') // 예전 버전이 저장해 둔 기록 정리
-const fmt = (ms: number) => (ms < 10 ? ms.toFixed(1) : Math.round(ms).toLocaleString())
-function deviceName() {
-  const n = navigator as Navigator & { deviceMemory?: number; userAgentData?: { platform: string } }
-  const os = n.userAgentData?.platform || navigator.platform
-  return [os, `${navigator.hardwareConcurrency}코어`, n.deviceMemory && `${n.deviceMemory}GB`].filter(Boolean).join(' · ')
-}
 
-/**
- * 한 번 찍을 때 계산이 얼마나 걸리는지 잰다. 저장된 기록은 건드리지 않는다.
- * 지금 목록 결과와 함께, 목록과 상관없이 늘 같은 가상 5만 권으로 잰 기준 점수를 남겨 기기·버전끼리 비교한다.
- */
-function Bench() {
-  const books = useApp((x) => x.books)
-  const settings = useApp((x) => x.settings)
-  const [steps, setSteps] = useState<BenchStep[] | null>(null)
-  const [ref, setRef] = useState<number | null>(null)
-  const [history, setHistory] = useState(sessionHistory)
-  const [running, setRunning] = useState(false)
-  const list = [...books.values()]
-  const useList = list.length >= 1000
-
-  async function run() {
-    setRunning(true)
-    setSteps([])
-    setRef(null)
-    await new Promise((r) => setTimeout(r, 30)) // 스피너가 먼저 그려지게
-    try {
-      // 기준 작업을 먼저 잰다. 큰 목록을 먼저 돌리면 남은 메모리 정리에 끼여 기준 점수가 흔들린다
-      let refMs = 0
-      await benchmark(syntheticBooks(REF_BOOKS), compare, (st) => {
-        refMs = st.ms // 마지막 단계 = 다 찬 자료실
-        if (!useList) setSteps((p) => [...(p ?? []), st])
-      })
-      if (useList) await benchmark(list, compare, (st) => setSteps((p) => [...(p ?? []), st]))
-      setRef(refMs)
-      const next = [{ at: Date.now(), refMs, device: deviceName() }, ...history].slice(0, 6)
-      setHistory((sessionHistory = next))
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  const full = !running && steps?.length === 4 ? steps[3] : null
-  const prev = ref !== null ? history[1] : undefined
-  const diff = prev && ref !== null ? Math.round(((prev.refMs - ref) / prev.refMs) * 100) : 0
+/** 도서 목록에 넣은 파일로 스캔 화면에서 성능 테스트를 돌린다 */
+function Bench({ onStart }: { onStart: (file: File) => void }) {
+  const [file, setFile] = useState<File>()
+  const roomId = useApp((x) => x.roomId)
+  useEffect(() => void lastListFile().then(setFile), [roomId])
   return (
     <>
-      <Row stack label="스캔 계산 속도" sub={`${useList ? `지금 목록 ${list.length.toLocaleString()}권` : `목록이 적어서 가상의 책 ${REF_BOOKS.toLocaleString()}권`}으로 재요. 기록은 그대로예요.`}>
-        <button className="btn-ghost h-9 text-xs" disabled={running} onClick={() => void run()}>
-          {running ? <Spinner /> : <Icon name="play_arrow" className="!text-[16px]" />}
-          {running ? '재는 중이에요' : steps ? '다시 재기' : '측정하기'}
+      <Row stack label="도서 목록 처리 속도" sub={file ? `도서 목록에 넣은 ${file.name} 파일을 불러와 스캔 화면에서 직접 찍어 봐요. 지금 목록과 스캔 기록은 그대로예요.` : '시작하기 화면에서 이 자료실의 도서 목록을 먼저 불러와 주세요. 그 파일로 재요.'}>
+        <button className="btn-ghost h-9 text-xs" disabled={!file} onClick={() => file && onStart(file)}>
+          <Icon name="play_arrow" className="!text-[16px]" />이 목록으로 재기
         </button>
-        {steps && steps.length > 0 && (
-          <div className="flex flex-col gap-1 animate-grow-in">
-            {steps.map((st) => (
-              <div key={st.label} className="flex items-center justify-between text-xs animate-fade-in">
-                <span className="text-ink-2">
-                  {st.label} <span className="text-muted">· {st.books.toLocaleString()}권</span>
+      </Row>
+      {benchHistory.length > 0 && (
+        <Row stack label="측정 기록" sub="같은 파일로 다시 재면 비교할 수 있어요. 20~30% 차이는 오차예요.">
+          <div className="flex flex-col text-xs divide-y divide-line-2/70">
+            {benchHistory.map((h) => (
+              <div key={h.at} className="flex items-center gap-2 py-1.5">
+                <span className="text-ink-2 shrink-0 mono">{new Date(h.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                <span className="text-muted truncate flex-1" title={h.file}>
+                  {h.file} · {h.books.toLocaleString()}권
                 </span>
-                <span className="mono font-semibold">{fmt(st.ms)} ms</span>
+                <span className="shrink-0">
+                  불러오기 <b className="mono">{fmtMs(h.loadMs)}</b> · 스캔 <b className="mono">{fmtMs(h.scanMs)}</b>
+                </span>
               </div>
             ))}
           </div>
-        )}
-        {full && (
-          <div className="flex flex-col gap-3 animate-fade-in">
-            <Scale ms={full.ms} />
-            <div className="grid grid-cols-3 gap-1.5">
-              <Metric label="한 권 찍을 때" value={`${fmt(full.ms)} ms`} />
-              <Metric label="초당 최대" value={`${Math.floor(1000 / Math.max(full.ms, 1)).toLocaleString()}권`} />
-              <Metric label="1만 권당 계산" value={`${fmt((full.ms / full.books) * 10_000)} ms`} />
-            </div>
-            <p className="text-[11px] text-muted leading-4">저장 시간은 뺀 값이에요. 눈금은 Nielsen 기준이에요.</p>
-          </div>
-        )}
-      </Row>
-      {(ref !== null || history.length > 0) && (
-        <Row stack label="기준 점수" sub={`늘 같은 가상 ${REF_BOOKS.toLocaleString()}권으로 재요. 낮을수록 빠르고, 20~30% 차이는 오차예요.`}>
-          {ref !== null && (
-            <div className="flex items-baseline gap-2 animate-fade-in">
-              <span className="text-2xl font-bold mono">{fmt(ref)}</span>
-              <span className="text-sm text-ink-2">ms</span>
-              {prev && (
-                <span className={cx('text-xs font-semibold ml-auto', Math.abs(diff) < 25 ? 'text-ink-2' : diff > 0 ? 'text-ok' : 'text-mis')}>
-                  {Math.abs(diff) < 25 ? '지난번과 비슷해요' : `지난번보다 ${Math.abs(diff)}% ${diff > 0 ? '빨라요' : '느려요'}`}
-                </span>
-              )}
-            </div>
-          )}
-          {history.length > 0 && (
-            <div className="flex flex-col text-xs divide-y divide-line-2/70">
-              {history.map((h, k) => (
-                <div key={h.at} className={cx('flex items-center gap-2 py-1.5', k === 0 && ref !== null && 'font-semibold')}>
-                  <span className="text-ink-2 w-24 shrink-0 mono">{new Date(h.at).toLocaleDateString('ko-KR', { month: '2-digit', day: '2-digit' })} {new Date(h.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
-                  <span className="text-muted truncate flex-1">{h.device}</span>
-                  <span className="mono">{fmt(h.refMs)} ms</span>
-                </div>
-              ))}
-            </div>
-          )}
         </Row>
       )}
     </>
-  )
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-surface ring-1 ring-line-2/70 px-2.5 py-2">
-      <div className="text-[11px] text-ink-2">{label}</div>
-      <div className="text-sm font-bold mono">{value}</div>
-    </div>
-  )
-}
-
-/** 1 ms~3초 로그 눈금 위에 잰 값을 찍고, 알려진 기준선을 함께 그린다 */
-function Scale({ ms }: { ms: number }) {
-  const pos = (v: number) => `${Math.min(100, Math.max(0, (Math.log10(Math.max(v, 1)) / Math.log10(3000)) * 100))}%`
-  const marks: [number, string][] = [
-    [16, '한 프레임'],
-    [100, '즉시 반응'],
-    [1000, '흐름 유지'],
-  ]
-  const tone = ms < 100 ? 'bg-ok' : ms < 1000 ? 'bg-mis' : 'bg-bad'
-  return (
-    <div className="pt-5 pb-4">
-      <div className="relative h-2 rounded-full bg-gradient-to-r from-ok/25 via-mis/25 to-bad/30">
-        {marks.map(([v, l]) => (
-          <div key={v} className="absolute top-0 h-2" style={{ left: pos(v) }}>
-            <div className="absolute -top-1 h-4 w-px bg-ink-2/40" />
-            <div className="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[10px] text-muted">
-              {l} {v >= 1000 ? `${v / 1000}초` : `${v} ms`}
-            </div>
-          </div>
-        ))}
-        <div className={cx('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-4 w-4 rounded-full ring-2 ring-surface shadow transition-[left] duration-500', tone)} style={{ left: pos(ms) }} />
-        <div className="absolute -top-5 -translate-x-1/2 text-[11px] font-bold mono whitespace-nowrap" style={{ left: pos(ms) }}>
-          {fmt(ms)} ms
-        </div>
-      </div>
-    </div>
   )
 }
 

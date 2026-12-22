@@ -241,7 +241,7 @@ export function useCountUp(target: number, ms = 700) {
     const a = from.current
     let raf = 0
     const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / ms)
+      const k = Math.min(1, Math.max(0, t - start) / ms) // 프레임 시각 t가 start보다 이를 수 있다. 음수가 되면 숫자가 거꾸로 튄다
       const cur = a + (target - a) * (1 - Math.pow(1 - k, 3))
       from.current = cur
       setV(cur)
@@ -283,12 +283,12 @@ export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
         <div
           key={t.id}
           className={cx(
-            'flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg',
+            'flex items-center gap-2.5 rounded-2xl px-6 py-4 text-[17px] leading-6 font-semibold shadow-lg',
             t.tone === 'bad' ? 'bg-bad text-white' : 'bg-ink text-page',
             t.leaving ? 'animate-toast-out' : 'animate-toast-in',
           )}
         >
-          <Icon name={t.tone === 'bad' ? 'error' : t.tone === 'ok' ? 'check_circle' : 'info'} className="text-[18px]" />
+          <Icon name={t.tone === 'bad' ? 'error' : t.tone === 'ok' ? 'check_circle' : 'info'} className="!text-[24px] shrink-0" />
           {t.text}
         </div>
       ))}

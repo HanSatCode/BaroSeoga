@@ -7,6 +7,7 @@ import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { SettingsDrawer } from './components/SettingsDrawer'
+import { BenchPanel } from './components/BenchPanel'
 
 export function App() {
   const ready = useApp((s) => s.ready)
@@ -17,6 +18,7 @@ export function App() {
   const busy = useApp((s) => s.busy)
   const { needRefresh, update } = usePwa()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [bench, setBench] = useState<File | null>(null) // 성능 테스트에 쓰는 목록 파일
 
   // 10·30·60분 주기 자동 백업 (FR-805). 바뀐 것이 없으면 건너뛴다.
   useEffect(() => {
@@ -140,7 +142,7 @@ export function App() {
         </div>
       )}
 
-      <main className="flex-1 w-full px-6 py-4 lg:min-h-0">
+      <main inert={!!bench} className="flex-1 w-full px-6 py-4 lg:min-h-0">
         {!ready ? (
           <div className="h-[60vh] grid place-items-center text-primary animate-fade-in">
             <Spinner className="w-8 h-8" />
@@ -153,8 +155,9 @@ export function App() {
           </div>
         )}
       </main>
+      {bench && <BenchPanel file={bench} onClose={() => setBench(null)} />}
 
-      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} onBench={(f) => (setSettingsOpen(false), setBench(f))} />
       <Toasts />
     </div>
   )

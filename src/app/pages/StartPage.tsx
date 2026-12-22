@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
 import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom } from '../store'
-import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
+import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
 import { cellId, describeCell, faceName, faceSequence, makeSeq, usableRows } from '../../core/layout/traverse'
@@ -64,6 +64,7 @@ export function StartPage() {
     }
   }
   const [adding, setAdding] = useState(rooms.length === 0)
+  const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
   const presetId = SIZES.find((s) => s.rows === def.rows && s.cols === def.cols)?.id ?? 'custom'
   const [sizeId, setSizeId] = useState<string>(presetId)
@@ -92,7 +93,7 @@ export function StartPage() {
           <div className="flex items-center justify-between">
             <Heading icon="meeting_room" title="자료실" />
             {!adding && (
-              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setAdding(true)}>
+              <button className="btn-text h-8 px-2.5 text-xs animate-fade-in" onClick={() => setAdding(true)}>
                 <Icon name="add" className="!text-[16px]" />새 자료실
               </button>
             )}
@@ -173,9 +174,10 @@ export function StartPage() {
                 )
               })}
             </ul>
-            {adding && (
+            {form.mounted && (
               <form
-                className={cx('tile p-3 flex flex-col gap-2.5 animate-grow-in', rooms.length > 0 && 'mt-2')}
+                inert={form.leaving}
+                className={cx('tile p-3 flex flex-col gap-2.5', form.leaving ? 'animate-grow-out' : 'animate-grow-in', rooms.length > 0 && 'mt-2')}
                 onSubmit={(e) => {
                   e.preventDefault()
                   void add()

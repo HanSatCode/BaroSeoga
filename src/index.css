@@ -40,9 +40,11 @@
 
   --animate-rise: rise 0.5s var(--ease-out) backwards;
   --animate-grow-in: grow-in 0.38s var(--ease-out) backwards;
+  --animate-grow-out: grow-out 0.24s var(--ease-out) both;
   --animate-fade-up: fade-up 0.4s var(--ease-out) backwards;
   --animate-fade-in: fade-in 0.3s ease backwards;
   --animate-pop-in: pop-in 0.35s var(--ease-spring) backwards;
+  --animate-flip-in: flip-in 0.5s cubic-bezier(0.45, 0, 0.25, 1) backwards;
   --animate-spine-in: spine-in 0.5s var(--ease-spring) backwards;
   --animate-banner-in: banner-in 0.42s var(--ease-out) backwards;
   --animate-nudge: nudge 0.42s var(--ease-out);
@@ -68,6 +70,7 @@
   @keyframes fade-in { from { opacity: 0; } }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.85); } }
   /* 책이 위에서 서가로 내려앉는다 */
+  @keyframes flip-in { from { transform: perspective(500px) rotateY(var(--flip)); } to { transform: perspective(500px) rotateY(0deg); } }
   @keyframes spine-in { from { opacity: 0; transform: translateY(-22px) scaleY(0.94); } }
   @keyframes banner-in { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
   @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
@@ -226,11 +229,19 @@ body.sky::after {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
+/* 성능 테스트 중에는 화면이 1초에 여러 번 바뀐다. 나타나는 애니메이션이 매번 처음부터 다시 돌면 깜빡여서 끈다 */
+main[inert] * { animation: none !important; }
+
 /* height: auto 로도 크기가 부드럽게 바뀌게 (지원 안 하는 브라우저는 그냥 바로 바뀜) */
 :root { interpolate-size: allow-keywords; }
 /* 새로 나타나는 줄이 아래 요소를 툭 밀지 않고 높이가 0에서 자라나게 */
 @keyframes grow-in {
   from { height: 0; padding-block: 0; margin-block: 0; opacity: 0; overflow: hidden; }
+}
+/* 사라질 때는 반대로 높이가 0으로 접힌다 */
+@keyframes grow-out {
+  from { overflow: hidden; }
+  to { height: 0; padding-block: 0; margin-block: 0; opacity: 0; overflow: hidden; }
 }
 
 /* 스크롤 막대는 숨기고 스크롤은 그대로 (휠·터치·키보드) */

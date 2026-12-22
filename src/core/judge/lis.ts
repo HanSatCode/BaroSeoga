@@ -5,6 +5,8 @@ export function lisIndices<T>(items: T[], cmp: (a: T, b: T) => number): number[]
   for (let i = 0; i < items.length; i++) {
     let lo = 0
     let hi = tails.length
+    // 서가는 거의 순서대로라 대부분 맨 뒤에 붙는다. 먼저 확인하면 비교 횟수가 십수 번에서 한 번으로 준다
+    if (hi && cmp(items[tails[hi - 1]], items[i]) <= 0) lo = hi
     while (lo < hi) {
       const mid = (lo + hi) >> 1
       if (cmp(items[tails[mid]], items[i]) <= 0) lo = mid + 1

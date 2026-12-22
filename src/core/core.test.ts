@@ -9,7 +9,8 @@ import { parseCsv } from './input/readTable'
 import { makeSeq, nextCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf } from './types'
 import { buildLocationDb } from './export/locationDb'
-import { benchmark, syntheticBooks } from './bench'
+import { benchRoom } from './bench'
+import { diffById } from './diff'
 import { fitColumns } from '../app/pages/mapFit'
 
 const cmp = compare
@@ -139,15 +140,29 @@ it('옮길 책 완료: 칸 기록에 반영', () => {
   expect(applyMove(['m'], { barcode: 'm', kind: 'otherCell', targetCellId: 't', before: 'z' }, ['p', 'q']).to).toEqual(['p', 'q', 'm'])
 })
 
+/** 가상의 책. 시드가 같으면 늘 같은 책이 나온다 */
+function syntheticBooks(n: number): Book[] {
+  let s = 7
+  const r = (m: number) => ((s = (s * 16807) % 2147483647), s % m)
+  const heads = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'
+  return Array.from({ length: n }, (_, i) => {
+    const callNumber = `${100 + r(900)}.${r(1000)} ${heads[r(14)]}${10 + r(990)}${heads[r(14)]}`
+    return { barcode: `BENCH${String(i).padStart(7, '0')}`, callNumber, title: '', key: parseCallNumber(callNumber)!, source: 'list' }
+  })
+}
+
+it('되돌리기: 바뀐 것만 다시 쓰고 새로 생긴 것은 지운다', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id }))
+  expect(diffById([a, { id: 'b' }, { id: 'd' }], [a, b, c])).toEqual({ put: [b, c], del: ['d'] })
+})
+
 describe('성능 테스트', () => {
-  it('가상 자료실을 만들어도 책이 빠지거나 겹치지 않고 네 단계를 잰다', async () => {
-    const books = syntheticBooks(600)
-    const steps: string[] = []
-    const cells = await benchmark(books, cmp, (s) => steps.push(s.label))
-    expect(steps).toHaveLength(4)
+  it('가상 자료실에 책이 빠지거나 겹치지 않고, 칸이 순서대로 이어진다', () => {
+    const { shelves, cells } = benchRoom(syntheticBooks(2000), cmp, { rows: 3, cols: 5 })
     const all = cells.flatMap((c) => c.barcodes)
-    expect(new Set(all).size).toBe(600)
-    expect(all).toHaveLength(600)
+    expect(all).toHaveLength(2000)
+    expect(new Set(all).size).toBe(2000)
+    expect(cells.map(makeSeq(shelves, { skipBottomRow: false }))).toEqual(cells.map((_, i) => i))
   })
 })
 

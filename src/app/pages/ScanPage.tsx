@@ -59,6 +59,9 @@ export function ScanPage() {
       tints.current = prev.map(({ el, now }) => el.animate([{ backgroundColor: now }, { backgroundColor: surface }], { duration: 600, easing: 'ease-out' }))
       return
     }
+    // 목록에 없는 책은 결과 알림과 바코드 입력 칸을 살짝 흔든다
+    if (result.kind === 'unknown')
+      for (const el of [page.current.querySelector('[role=status]'), inputRef.current?.parentElement]) el?.animate({ transform: [0, -6, 5, -4, 2, 0].map((x) => `translateX(${x}px)`) }, { duration: 420, easing: 'ease-out' })
     const color = getComputedStyle(page.current).getPropertyValue(`--color-${tint}-bg`)
     const HOLD = 5000
     const FADE = 1200
@@ -260,7 +263,8 @@ export function ScanPage() {
           </section>
         )}
 
-        <section className="tile p-3 flex flex-col gap-2">
+        {/* 성능 테스트 중(main이 inert)에는 아래 창에 자리를 내준다. 낮은 화면에서만 요약을 숨긴다 */}
+        <section className="tile p-3 flex flex-col gap-2 [@media(max-height:820px)]:in-[[inert]]:hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold">점검 요약</span>
             <span className="mono text-xs text-primary font-bold">{Math.round((stats.done / stats.total) * 100)}%</span>
@@ -362,11 +366,11 @@ export function ScanPage() {
           <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
         </section>
 
-      <footer className="hidden lg:flex lg:col-span-3 items-center gap-x-4 px-1 text-xs text-ink-2 whitespace-nowrap overflow-hidden no-print">
+      <footer className="hidden lg:flex in-[[inert]]:!hidden lg:col-span-3 items-center gap-x-4 px-1 text-xs text-ink-2 whitespace-nowrap overflow-hidden no-print">
         {[
           ['Enter', '다음 칸'],
           ['F2', '빈 칸'],
-          ['Ctrl+Z', '취소'],
+          ['Ctrl+Z', '되돌리기'],
           ['F3', '칸 고르기'],
           ['F4', '경계 조정'],
           ['F6', '검색'],
@@ -642,10 +646,56 @@ interface MapProps {
   onAdd: () => void
 }
 
+const CELL = 'flex flex-col items-center justify-center rounded-[9px]'
+
 /** 서가 크기에 맞게 그린 칸 그림 (FR-406) */
 function ShelfMap(p: MapProps) {
   const curId = cellId(p.current)
   const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
+  // 같은 서가에서 면만 바뀌면 칸을 하나씩 뒤집고, 서가가 바뀌면 칸이 차례로 나타난다
+  const [shown, setShown] = useState({ ...p.view, flip: false })
+  if (shown.shelfId !== p.view.shelfId || shown.face !== p.view.face) setShown({ ...p.view, flip: shown.shelfId === p.view.shelfId })
+  /** 한 칸의 모양과 내용. 뒤집을 때는 이전 면도 같이 그린다 */
+  const tile = (ref: CellRef) => {
+    const id = cellId(ref)
+    const c = p.cells.get(id)
+    const skipped = ref.row > p.usable
+    const isCur = id === curId
+    const bad = p.issues(c)
+    const problem = p.problem(c)
+    const look = isCur
+      ? 'bg-primary text-white shadow-md scale-[1.04]'
+      : skipped
+        ? 'bg-[repeating-linear-gradient(135deg,#F6F7FB_0_6px,#ECEEF4_6px_12px)] text-muted'
+        : c?.excludeSort || c?.status === 'empty'
+          ? 'bg-beige/80 text-ink-2'
+          : problem
+            ? PROBLEM_LOOK[problem]
+            : c?.status === 'done'
+              ? 'bg-ok-bg text-ok'
+              : c?.barcodes.length
+                ? 'bg-surface border border-dashed border-primary/50 text-ink'
+                : 'bg-surface border border-line text-muted hover:bg-tile'
+    const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '찍는 중' : ''
+    const body = (
+      <>
+        {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
+        <span className="mono text-[11px] leading-tight opacity-80">
+          {ref.row}-{ref.col}
+        </span>
+        <span className="text-[11px] leading-tight font-semibold inline-flex items-center gap-0.5">
+          {c?.status === 'done' && !isCur && !bad && <Icon name="check" className="!text-[12px]" />}
+          {label}
+        </span>
+        {bad > 0 && !isCur && (
+          <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white grid place-items-center animate-pop-in bg-bad" title={`옮길 책 ${bad}권`}>
+            {bad}
+          </span>
+        )}
+      </>
+    )
+    return { id, skipped, isCur, look, label, body }
+  }
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
       <header className="flex items-center justify-between gap-2">
@@ -678,72 +728,51 @@ function ShelfMap(p: MapProps) {
 
       {/* 칸이 정사각형에 가깝게: 그림 전체를 칸 수 비율(cols:rows)로 두고, 넓은 화면에서는 남는 상자에 맞게 줄여 가운데 놓는다 */}
       <div className="grid place-items-center lg:flex-1 lg:min-h-[160px] lg:max-h-[420px] lg:[container-type:size]">
-      <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 w-full lg:w-[min(100cqw,calc(100cqh*var(--ar)))]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))`, aspectRatio: `${p.cols} / ${p.rows}`, '--ar': p.cols / p.rows } as CSSProperties}>
+      <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 w-full lg:w-[min(100cqw,calc(100cqh*var(--ar)))]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))`, aspectRatio: `${p.cols} / ${p.rows}`, '--ar': p.cols / p.rows, '--flip': p.view.face === 'B' ? '180deg' : '-180deg' } as CSSProperties}>
         {Array.from({ length: p.rows * p.cols }, (_, i) => {
           const ref: CellRef = { shelfId: p.view.shelfId, face: p.view.face, row: Math.floor(i / p.cols) + 1, col: (i % p.cols) + 1 }
-          const id = cellId(ref)
-          const c = p.cells.get(id)
-          const skipped = ref.row > p.usable
-          const isCur = id === curId
+          const { id, skipped, isCur, look, label, body } = tile(ref)
           const isPick = p.pick && cellId(p.pick) === id
-          const bad = p.issues(c)
-          const problem = p.problem(c)
-          const look = isCur
-            ? 'bg-primary text-white shadow-md scale-[1.04]'
-            : skipped
-              ? 'bg-[repeating-linear-gradient(135deg,#F6F7FB_0_6px,#ECEEF4_6px_12px)] text-muted'
-              : c?.excludeSort || c?.status === 'empty'
-                ? 'bg-beige/80 text-ink-2'
-                : problem
-                  ? PROBLEM_LOOK[problem]
-                  : c?.status === 'done'
-                    ? 'bg-ok-bg text-ok'
-                    : c?.barcodes.length
-                      ? 'bg-surface border border-dashed border-primary/50 text-ink'
-                      : 'bg-surface border border-line text-muted hover:bg-tile'
-          const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '찍는 중' : ''
+          const delay = { animationDelay: `${(ref.row + ref.col) * 22}ms` }
+          const back = shown.flip && tile({ ...ref, face: ref.face === 'A' ? 'B' : 'A' })
           return (
-            <button
-              key={id}
-              role="gridcell"
-              disabled={skipped}
-              aria-selected={isCur}
-              aria-label={`${ref.row}단 ${ref.col}칸 ${label}`}
-              onClick={() => p.onPick(ref)}
-              onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes(DRAG)) return
-                e.preventDefault()
-                setDropId(id)
-              }}
-              onDragLeave={() => setDropId(null)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDropId(null)
-                const b = e.dataTransfer.getData(DRAG)
-                if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
-              }}
-              style={{ animationDelay: `${(ref.row + ref.col) * 22}ms` }}
-              className={cx(
-                'relative flex flex-col items-center justify-center h-11 lg:h-auto lg:min-h-0 rounded-[9px] animate-pop-in transition-[background-color,color,transform,translate,scale,box-shadow] duration-300 ease-[var(--ease-spring)]',
-                look,
-                isPick && 'outline-2 outline-offset-2 outline-sky',
-                dropId === id && 'outline-2 outline-offset-2 outline-primary scale-[1.06]',
+            <div key={id} style={delay} className={cx('relative grid grid-cols-1 grid-rows-1 h-11 lg:h-auto lg:min-h-0', back && 'transform-3d animate-flip-in')}>
+              <button
+                role="gridcell"
+                disabled={skipped}
+                aria-selected={isCur}
+                aria-label={`${ref.row}단 ${ref.col}칸 ${label}`}
+                onClick={() => p.onPick(ref)}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(DRAG)) return
+                  e.preventDefault()
+                  setDropId(id)
+                }}
+                onDragLeave={() => setDropId(null)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDropId(null)
+                  const b = e.dataTransfer.getData(DRAG)
+                  if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
+                }}
+                style={delay}
+                className={cx(
+                  CELL,
+                  'relative transition-[background-color,color,transform,translate,scale,box-shadow] duration-300 ease-[var(--ease-spring)]',
+                  back ? 'backface-hidden' : 'animate-pop-in',
+                  look,
+                  isPick && 'outline-2 outline-offset-2 outline-sky',
+                  dropId === id && 'outline-2 outline-offset-2 outline-primary scale-[1.06]',
+                )}
+              >
+                {body}
+              </button>
+              {back && (
+                <div aria-hidden="true" className={cx(CELL, 'absolute inset-0 rotate-y-180 backface-hidden pointer-events-none [&_*]:!animate-none', back.look)}>
+                  {back.body}
+                </div>
               )}
-            >
-              {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
-              <span className="mono text-[11px] leading-tight opacity-80">
-                {ref.row}-{ref.col}
-              </span>
-              <span className="text-[11px] leading-tight font-semibold inline-flex items-center gap-0.5">
-                {c?.status === 'done' && !isCur && !bad && <Icon name="check" className="!text-[12px]" />}
-                {label}
-              </span>
-              {bad > 0 && !isCur && (
-                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white grid place-items-center animate-pop-in bg-bad" title={`옮길 책 ${bad}권`}>
-                  {bad}
-                </span>
-              )}
-            </button>
+            </div>
           )
         })}
       </div>

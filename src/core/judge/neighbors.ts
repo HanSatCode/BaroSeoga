@@ -15,6 +15,8 @@ export interface Judgement {
   ranges: Map<string, [string, string]> // 칸별 순서가 맞는 책의 첫·마지막 바코드
 }
 
+const OK: Verdict = { kind: 'ok' } // 수만 권이 같은 값이라 하나를 나눠 쓴다
+
 /**
  * 자료실 전체를 칸 순서(seq)대로 이은 배열에서 최장 비감소 부분수열을 구한다.
  * 거기 든 책은 제자리, 빠진 책은 부분수열 안에서 들어갈 자리를 이분 탐색으로 찾는다.
@@ -48,7 +50,7 @@ export function judgeRoom(cellsInOrder: Cell[], books: Map<string, Book>, cmp: C
 
   const incoming = new Map<string, number>()
   seq.forEach((x, i) => {
-    if (inLis[i]) return verdicts.set(x.b, { kind: 'ok' })
+    if (inLis[i]) return verdicts.set(x.b, OK)
     let lo = 0
     let hi = lis.length
     while (lo < hi) {

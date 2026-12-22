@@ -16,9 +16,10 @@ export const db = new Dexie('baroseoga') as Dexie & {
   kv: EntityTable<KV, 'key'>
 }
 
+const BOOKS = 'barcode, source'
 db.version(1).stores({
   rooms: 'id',
-  books: 'barcode, source',
+  books: BOOKS,
   shelves: 'id, roomId',
   cells: 'id, roomId',
   adjustments: 'id, roomId, at',
@@ -30,3 +31,26 @@ export const kvGet = async <T>(key: string): Promise<T | undefined> => (await db
 export const kvSet = (key: string, value: unknown) => db.kv.put({ key, value })
 
 export const uid = () => crypto.randomUUID().slice(0, 8)
+
+/** 불러올 때처럼 책을 저장하고 다시 읽는 데 걸리는 시간(ms). 진짜 기록과 섞이지 않게 임시 DB에 쓰고 지운다 */
+export async function timeBookSave(books: Book[], onProgress: (saved: number) => void) {
+  const name = 'baroseoga-bench'
+  await Dexie.delete(name) // 재다가 창을 닫아 남은 것
+  const tmp = new Dexie(name)
+  tmp.version(1).stores({ books: BOOKS })
+  try {
+    await tmp.open()
+    const t = performance.now()
+    // 진행을 보여 주려고 나눠 넣는다. 실제 불러오기처럼 트랜잭션은 하나다
+    await tmp.transaction('rw', 'books', async () => {
+      for (let i = 0; i < books.length; i += 1000) {
+        await tmp.table('books').bulkPut(books.slice(i, i + 1000))
+        onProgress(Math.min(i + 1000, books.length))
+      }
+    })
+    await tmp.table('books').toArray()
+    return performance.now() - t
+  } finally {
+    await tmp.delete()
+  }
+}
