@@ -48,6 +48,17 @@ export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | nul
   return n ? { shelfId: n.shelf.id, face: n.face, row: 1, col: 1 } : null
 }
 
+/**
+ * 크기 밖이나 건너뛰는 단에 서 있으면 찍어도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
+ * 건너뛰는 단이면 이어서 찍을 다음 면, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
+ */
+export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
+  const s = shelves.find((x) => x.id === r.shelfId)
+  if (!s || makeSeq(shelves, l)(r) !== null) return r
+  const skipped = r.row <= s.rows && r.col <= s.cols && (r.face === 'A' || s.faces === 2)
+  return (skipped && nextCell({ ...r, row: usableRows(s, l), col: s.cols }, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
+}
+
 /** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */
 export const faceName = (f: Face) => (f === 'A' ? '앞면' : '뒷면')
 

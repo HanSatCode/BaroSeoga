@@ -20,6 +20,7 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
   const room = useApp(currentRoom)
   const scanned = useApp((x) => [...x.cells.values()].reduce((n, c) => n + c.barcodes.length, 0))
   const [confirming, setConfirming] = useState(false) // 새 점검 확인 창. 실수로 지우지 않게 3초 꾹 눌러야 한다
+  const [restoring, setRestoring] = useState<File | null>(null) // 복원 확인 창에 올린 백업 파일
   async function onRestore(file: File) {
     try {
       await restore(JSON.parse(await file.text()))
@@ -148,7 +149,7 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
                 <Icon name="settings_backup_restore" className="!text-[16px]" /> 백업으로 복원
               </button>
             </div>
-            <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => (e.target.files?.[0] && void onRestore(e.target.files[0]), (e.target.value = ''))} />
+            <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => (setRestoring(e.target.files?.[0] ?? null), (e.target.value = ''))} />
           </Row>
           <p className="py-3 text-xs text-ink-2 flex items-start gap-1.5">
             <Icon name={persisted ? 'verified_user' : 'info'} className={persisted ? 'text-ok !text-[16px]' : 'text-mis !text-[16px]'} />
@@ -206,7 +207,15 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
         </Group>
       </div>
     </Drawer>
-    {/* 새 점검 확인 창은 설정 창 위에 뜨도록 바깥에 둔다 */}
+    {/* 확인 창은 설정 창 위에 뜨도록 바깥에 둔다 */}
+    <ConfirmDialog
+      open={!!restoring}
+      title="백업으로 복원할까요?"
+      message={`지금 있는 자료실, 도서 목록, 스캔 기록을 모두 지우고 '${restoring?.name ?? ''}' 파일의 내용으로 바꿔요. 되돌릴 수 없으니 필요하면 먼저 "지금 백업"을 눌러 주세요.`}
+      action={{ label: '복원', icon: 'settings_backup_restore' }}
+      onConfirm={() => onRestore(restoring!)}
+      onClose={() => setRestoring(null)}
+    />
     {room && (
       <ConfirmDialog
         open={confirming}

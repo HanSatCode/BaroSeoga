@@ -1,6 +1,16 @@
 @import 'pretendard/dist/web/variable/pretendardvariable.css';
 @import 'tailwindcss';
 
+/* 첫 접속 뒤 바로 오프라인이 돼도 아이콘이 보이게 앱에 넣는다. 쓰는 아이콘만 담아서, 새 아이콘을 쓰면 아래 목록에 더해 다시 받아야 한다.
+   https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,add_circle,arrow_back,arrow_downward,arrow_forward,backup,bar_chart,barcode_reader,barcode_scanner,check,check_circle,chevron_left,chevron_right,close,content_copy,contrast,dark_mode,dataset,delete,delete_sweep,download,drive_file_move,edit,error,event_available,file_download,file_upload,folder_open,format_list_numbered,grid_on,grid_view,help,info,inventory,ios_share,keyboard,library_add,library_books,light_mode,list_alt,meeting_room,menu_book,move_down,near_me,notifications_active,percent,play_arrow,print,radio_button_checked,radio_button_unchecked,refresh,replay,restart_alt,search,search_off,settings,settings_backup_restore,shelves,smartphone,south,speed,star,star_outline,swap_horiz,swap_vert,system_update,table_view,task_alt,tune,undo,upload_file,verified_user,volume_off,volume_up,warning */
+@font-face {
+  font-family: 'Material Symbols Outlined'; font-style: normal; font-weight: 100 700; font-display: block;
+  src: url('./assets/material-symbols.woff2') format('woff2');
+}
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined'; font-weight: normal; font-size: 24px; letter-spacing: normal; text-transform: none;
+}
+
 /* 스티치 디자인 시스템(바로서가) 토큰 */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
@@ -101,7 +111,7 @@
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   .material-symbols-outlined {
     display: inline-block; width: 1em; height: 1em; line-height: 1; overflow: hidden;
-    white-space: nowrap; direction: ltr; vertical-align: middle; font-size: 18px;
+    white-space: nowrap; direction: ltr; vertical-align: middle;
     font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
   }
 }

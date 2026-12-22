@@ -3,12 +3,14 @@ import { parseCallNumber } from './callnumber/parse'
 import { compare } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
-import { applyMove, applyMoves, cellMoves } from './judge/cell'
-import { hangul2eng } from './input/hangul2eng'
-import { parseCsv } from './input/readTable'
-import { makeSeq, nextCell } from './layout/traverse'
+import { applyMove, applyMoves, cellMoves, roomMoves } from './judge/cell'
+import { hangul2eng, normalize } from './input/hangul2eng'
+import { parseCsv, readXlsx } from './input/readTable'
+import { zipSync, strToU8 } from 'fflate'
+import { makeSeq, nextCell, usableCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf } from './types'
 import { buildLocationDb } from './export/locationDb'
+import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
 import { benchRoom } from './bench'
 import { diffById } from './diff'
 import { fitColumns } from '../app/pages/mapFit'
@@ -45,6 +47,13 @@ describe('청구기호', () => {
     expect(sortCalls(['R 500 ㄱ1ㅅ', '500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ'])).toEqual(['500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ', 'R 500 ㄱ1ㅅ'])
   })
 
+  it('연도 뒤에 붙은 글자를 떼어 읽는다', () => {
+    expect(key('523.4 ㄴ77ㅍ -2002v.1')).toMatchObject({ year: 2002, volume: '1' })
+    expect(sortCalls(['523.4 ㄴ77ㅍ -2002v.1', '523.4 ㄴ77ㅍ -1992'])).toEqual(['523.4 ㄴ77ㅍ -1992', '523.4 ㄴ77ㅍ -2002v.1'])
+    expect(key('500 ㄱ1ㅅ -1992-2').year).toBe(1992)
+    expect(key('500 ㄱ1ㅅ -2009a').year).toBe(2009)
+  })
+
   it('한글 저자기호 숫자도 소수로 본다 (리재철 표: ㄱ=1, ㄴ=19, ㄷ=2)', () => {
     expect(sortCalls(['500 김47ㅅ', '500 김462ㅅ'])).toEqual(['500 김462ㅅ', '500 김47ㅅ'])
     expect(sortCalls(['500 이22ㅅ', '500 이192ㅅ', '500 이12ㅅ'])).toEqual(['500 이12ㅅ', '500 이192ㅅ', '500 이22ㅅ'])
@@ -74,6 +83,44 @@ describe('판정', () => {
     expect(moves.find((m) => m.barcode === 'd')).toMatchObject({ steps: 2, dir: '뒤', after: 'c' })
   })
 
+  it('작업지시서를 위에서부터 그대로 따라 하면 여러 칸에서 온 책도 순서대로 꽂힌다', () => {
+    const many = Array.from({ length: 60 }, (_, i) => book(`n${i}`, `${100 + i} ㄱ1`))
+    const map = new Map(many.map((b) => [b.barcode, b]))
+    let s = 3
+    const r = (m: number) => ((s = (s * 16807) % 2147483647), s % m)
+    for (let round = 0; round < 200; round++) {
+      const rows = Array.from({ length: 6 }, (_, c) => many.slice(c * 10, c * 10 + 10).map((b) => b.barcode))
+      for (let k = 0; k < 12; k++) {
+        const from = rows[r(6)]
+        const [b] = from.splice(r(from.length || 1), 1)
+        const to = rows[r(6)]
+        if (b) to.splice(r(to.length + 1), 0, b)
+      }
+      const cells = rows.map((bs, i) => cell(String(i + 1), bs))
+      const shelf = new Map(cells.map((c) => [c.id, [...c.barcodes]]))
+      for (const [id, moves] of roomMoves(cells, judgeRoom(cells, map, cmp), map, cmp))
+        for (const m of moves) {
+          const src = shelf.get(id)!
+          const at = src.indexOf(m.barcode)
+          src.splice(at, 1)
+          const dst = shelf.get(m.targetCellId ?? id)!
+          const to = m.after ? dst.indexOf(m.after) + 1 : m.before && m.kind === 'otherCell' ? dst.indexOf(m.before) : 0
+          if (m.after) expect(dst).toContain(m.after) // 안내하는 기준 책은 그때 그 칸에 있어야 한다
+          if (m.steps !== undefined) expect(at + (m.dir === '뒤' ? m.steps : -m.steps)).toBe(to)
+          dst.splice(to, 0, m.barcode)
+        }
+      expect([...shelf.values()].flat()).toEqual(many.map((b) => b.barcode))
+    }
+  })
+
+  it('화면의 칸 목록: 같은 책 다음에 여러 권이 가면 뒤 책부터 안내한다', () => {
+    const c1 = cell('1', ['c', 'd', 'e', 'f', 'g', 'h'])
+    const c0 = cell('0', ['a', 'b'])
+    const j = judgeRoom([c1, c0], books, cmp)
+    const to = cellMoves(c0, j, books, cmp).reduce((list, m) => applyMove([m.barcode], m, list).to, c1.barcodes)
+    expect(to).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  })
+
   it('칸 경계에 걸친 책은 어느 칸에 있어도 오류가 아니다', () => {
     const j = judgeRoom([cell('1', ['a', 'b', 'c']), cell('2', ['d', 'e', 'f'])], books, cmp)
     expect([...j.verdicts.values()].every((v) => v.kind === 'ok')).toBe(true)
@@ -87,15 +134,56 @@ describe('판정', () => {
     const db = buildLocationDb(data, books, DEFAULT_SETTINGS, '2026-12-21')
     expect(db.rooms[0].cells.map((c) => c.books)).toEqual([['a', 'b', 'c', 'e'], ['f', 'h']])
   })
+
+  it('위치 DB: 사이에 안 찍은 칸이 있으면 표시하고, 빈 칸으로 확인한 칸은 표시하지 않는다', () => {
+    const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 3, faces: 1 }
+    const gapOf = (cells: Cell[]) => buildLocationDb([{ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }], books, DEFAULT_SETTINGS, '2026-12-21').rooms[0].cells.map((c) => !!c.gap)
+    const [c1, c3] = [cell('1', ['a', 'b']), cell('3', ['f'])]
+    expect(gapOf([c1, c3])).toEqual([false, true])
+    expect(gapOf([c1, { ...cell('2', []), status: 'empty' }, c3])).toEqual([false, false])
+  })
+
+  it('확인 안 됨: 크기 밖 칸에서 찍은 책과 다른 자료실 책은 세지 않는다', () => {
+    const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 2, faces: 1 }
+    const list = new Map([...books].map(([k, b]) => [k, { ...b, roomIds: [k === 'c' ? 'other' : 'r'] }]))
+    const cells = [cell('1', ['a', 'd']), cell('2', ['e', 'h']), cell('9', ['b'])]
+    const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }, list, DEFAULT_SETTINGS)
+    expect(r.missing.map((b) => b.barcode)).toEqual(['f', 'g'])
+  })
+
+  it('같은 목록을 두 자료실에 넣어도 한쪽을 바꾸거나 지울 때 다른 쪽이 남는다', () => {
+    const list = [book('a', '100 ㄱ1'), book('b', '100 ㄱ2')]
+    const manual: Book = { ...book('m', '100 ㄱ3'), source: 'manual', roomIds: ['r1'] }
+    const both = replaceList(replaceList(new Map([['m', manual]]), list, 'r1'), list, 'r2')
+    const n = (m: Map<string, Book>, room: string) => [...m.values()].filter((b) => inRoom(b, room)).length
+    expect([n(both, 'r1'), n(both, 'r2')]).toEqual([3, 2])
+    expect(n(leaveRoom(both, 'r2'), 'r1')).toBe(3)
+    const cut = replaceList(both, [list[0]], 'r1')
+    expect([n(cut, 'r1'), n(cut, 'r2')]).toEqual([2, 2])
+    // 예전 버전이 저장한 책(roomId 하나)도 똑같이 다룬다
+    const old = new Map<string, Book>([['a', { ...list[0], roomId: 'r1' }]])
+    expect(replaceList(old, list, 'r2').get('a')!.roomIds).toEqual(['r1', 'r2'])
+  })
 })
 
 describe('입력', () => {
   it('한글 상태로 깨진 바코드를 되돌린다', () => {
     expect(hangul2eng('ㅛ0060259')).toBe('Y0060259')
     expect(hangul2eng('뮤12')).toBe('AB12')
+    expect([normalize(' ㅛ0060259 '), normalize(' y12 '), normalize('')]).toEqual(['Y0060259', 'Y12', ''])
   })
   it('CSV 따옴표와 줄바꿈', () => {
     expect(parseCsv('a,"b,c","d""e"\r\n1,2,3')).toEqual([['a', 'b,c', 'd"e'], ['1', '2', '3']])
+    expect(parseCsv('1,24" 모니터,x\n2,"b",y')).toEqual([['1', '24" 모니터', 'x'], ['2', 'b', 'y']])
+  })
+  it('엑셀: 빈 문자열 항목이 있어도 밀리지 않고, 없는 행은 빈 행으로 채운다', () => {
+    const f = {
+      'xl/workbook.xml': '<sheets><sheet name="1" r:id="rId1"/></sheets>',
+      'xl/_rels/workbook.xml.rels': '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>',
+      'xl/sharedStrings.xml': '<sst><si><t>가</t></si><si/><si><t>나</t></si></sst>',
+      'xl/worksheets/sheet1.xml': '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"/><row r="4"><c r="A4"><v>7</v></c></row><row r="1048576"/></sheetData>',
+    }
+    expect(readXlsx(zipSync(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, strToU8(v)]))))).toEqual([['가', '', '나'], [], [], ['7']])
   })
 })
 
@@ -111,6 +199,14 @@ describe('칸 순회', () => {
   it('맨 아랫단 비움', () => {
     const S = { ...L, skipBottomRow: true }
     expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, S)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
+  })
+  it('쓸 수 없는 칸에 서 있으면 쓸 수 있는 칸으로 옮긴다', () => {
+    const at = (row: number, col: number, face: 'A' | 'B' = 'A') => ({ shelfId: 's1', face, row, col })
+    const S = { ...L, skipBottomRow: true }
+    expect(usableCell(at(1, 2), shelves, S)).toEqual(at(1, 2))
+    expect(usableCell(at(2, 1), shelves, S)).toEqual(at(1, 1, 'B')) // 건너뛰는 단 → 다음 면
+    expect(usableCell(at(2, 1, 'B'), shelves, S)).toEqual(at(1, 1)) // 다음 면이 없으면 첫 칸
+    expect(usableCell(at(5, 1), shelves, L)).toEqual(at(1, 1)) // 줄인 서가 밖
   })
 })
 
@@ -128,6 +224,8 @@ describe('반납 가이드', async () => {
     const c = locate(idx, 'c')
     expect(c).toMatchObject({ kind: 'insert', left: 'b', right: 'd', cell: { col: 1 }, alt: { col: 2 } })
     expect(locate(idx, 'x').kind).toBe('none')
+    const cells = db.rooms[0].cells.map((x, i) => (i ? { ...x, seq: 4, gap: true } : x))
+    expect(locate(indexRoom({ ...db, rooms: [{ ...db.rooms[0], cells }] } as never, 'r')!, 'c')).toMatchObject({ kind: 'insert', gap: true })
   })
 })
 

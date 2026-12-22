@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, RESUME_PAGE, type Page } from './store'
 import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
+import { askFolder } from '../db/backup'
 import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
@@ -11,6 +12,7 @@ import { BenchPanel } from './components/BenchPanel'
 
 export function App() {
   const ready = useApp((s) => s.ready)
+  const otherTab = useApp((s) => s.otherTab)
   const page = useApp((s) => s.page)
   const room = useApp(currentRoom)
   const volume = useApp((s) => s.settings.volume)
@@ -26,6 +28,14 @@ export function App() {
     const t = setInterval(() => void autoBackup(), autoCfg.interval * 60_000)
     return () => clearInterval(t)
   }, [autoCfg.enabled, autoCfg.interval])
+
+  // 브라우저를 다시 열면 백업 폴더 권한이 풀린다. 권한 창은 클릭 안에서만 뜨므로 첫 클릭 때 다시 묻는다 (설계 8.2)
+  useEffect(() => {
+    if (!ready || !autoCfg.enabled) return
+    const ask = () => void askFolder().catch(() => {})
+    window.addEventListener('click', ask, { once: true })
+    return () => window.removeEventListener('click', ask)
+  }, [ready, autoCfg.enabled])
 
   // 자동 업데이트: 새 버전이 준비되면 조용한 순간(목록 작업 중이 아니고 1분 동안 입력이 없거나 탭이 안 보일 때)에 적용한다.
   // 스캔은 찍을 때마다 저장되므로 새로고침해도 잃는 것이 없고, 보던 화면으로 돌아온다
@@ -77,7 +87,7 @@ export function App() {
 
   return (
     <div className="app-shell min-h-dvh flex flex-col lg:h-dvh lg:overflow-hidden">
-      <header inert={!!busy} className={cx('sticky top-0 z-30 bg-surface border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
+      <header inert={!!busy || !ready} className={cx('sticky top-0 z-30 bg-surface border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <button onClick={() => setPage('start')} className="justify-self-start flex items-center gap-2.5 rounded-xl group">
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] bg-primary text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:rotate-[-8deg] group-hover:scale-105">
@@ -143,7 +153,12 @@ export function App() {
       )}
 
       <main inert={!!bench} className="flex-1 w-full px-6 py-4 lg:min-h-0">
-        {!ready ? (
+        {otherTab ? (
+          <div className="h-[60vh] flex flex-col items-center justify-center gap-2 text-center animate-fade-in">
+            <p className="text-lg font-bold">바로서가가 다른 탭이나 창에 열려 있어요</p>
+            <p className="text-sm text-ink-2">두 곳에서 같이 찍으면 기록이 지워질 수 있어요. 그쪽을 닫으면 여기서 바로 열려요.</p>
+          </div>
+        ) : !ready ? (
           <div className="h-[60vh] grid place-items-center text-primary animate-fade-in">
             <Spinner className="w-8 h-8" />
           </div>

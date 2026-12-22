@@ -1,0 +1,131 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+// 알림음과 화면 알림은 브라우저가 필요하다
+vi.mock('../shared/feedback', () => ({ beep: () => {} }))
+const toasts: string[] = []
+vi.mock('../shared/ui', () => ({ toast: (m: string) => void toasts.push(m) }))
+
+import { db } from '../db/schema'
+import * as app from './store'
+import type { Book } from '../core/types'
+import { parseCallNumber } from '../core/callnumber/parse'
+
+const S = () => app.useApp.getState()
+const book = (barcode: string, no: number): Book => ({ barcode, callNumber: `${no} ㄱ1`, title: barcode, key: parseCallNumber(`${no} ㄱ1`)!, source: 'list' })
+const LIST = ['A', 'B', 'C', 'D'].map((b, i) => book(b, 100 + i))
+const listed = () => [...S().books.keys()].sort().join('')
+
+/** 백업 폴더 흉내. 폴더 손잡이는 가짜 저장소에 넣을 수 없어 읽을 때 끼워 넣는다 */
+function fakeFolder() {
+  const files = new Map<string, string>()
+  const dir = {
+    permission: 'granted',
+    queryPermission: async () => dir.permission,
+    getFileHandle: async (n: string) => ({ createWritable: async () => ({ write: async (s: string) => void files.set(n, s), close: async () => {} }) }),
+    removeEntry: async (n: string) => void files.delete(n),
+    async *values() { for (const name of [...files.keys()]) yield { kind: 'file', name } },
+  }
+  const real = db.kv.get.bind(db.kv)
+  vi.spyOn(db.kv, 'get').mockImplementation(((k: string) => (k === 'backupDir' ? Promise.resolve({ key: k, value: dir }) : real(k))) as never)
+  return { files, dir }
+}
+
+beforeEach(async () => {
+  vi.restoreAllMocks()
+  toasts.length = 0
+  await Promise.all(db.tables.map((t) => t.clear()))
+  app.useApp.setState({ rooms: [], roomId: null, books: new Map(), shelves: [], cells: new Map(), current: null, dirty: false, busy: null })
+  await app.saveSettings({ defaultShelfSize: { rows: 2, cols: 2 }, skipBottomRow: false })
+  await app.createRoom('1실')
+  await app.importBooks(LIST)
+  await app.startScan()
+})
+
+it('두 자료실에 같은 목록을 넣고 하나를 지워도 다른 자료실 책은 그대로다', async () => {
+  const first = S().roomId!
+  await app.scan('A')
+  await app.createRoom('2실')
+  await app.importBooks(LIST)
+  await app.deleteRoom(S().roomId!)
+  expect(S().roomId).toBe(first)
+  expect(listed()).toBe('ABCD')
+  expect((await db.books.toArray()).map((b) => b.barcode).sort().join('')).toBe('ABCD')
+  expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
+  await app.importBooks([])
+  expect(await db.books.count()).toBe(0)
+})
+
+it('설정이나 서가 크기가 바뀌어 지금 칸이 없어지면 쓸 수 있는 칸으로 옮긴다', async () => {
+  const shelf = S().shelves[0]
+  await app.gotoCell({ shelfId: shelf.id, face: 'A', row: 2, col: 1 })
+  await app.saveSettings({ skipBottomRow: true })
+  expect(S().current).toMatchObject({ face: 'B', row: 1, col: 1 })
+  await app.scan('A')
+  expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
+  await app.gotoCell({ shelfId: shelf.id, face: 'B', row: 1, col: 2 })
+  await app.updateShelf({ ...shelf, cols: 1 })
+  expect(S().current).toMatchObject({ face: 'A', row: 1, col: 1 })
+  await app.selectRoom(S().roomId!, `${shelf.id}:B:1:2`) // 새로고침해도 없는 칸으로 돌아가지 않는다
+  expect(S().current).toMatchObject({ face: 'A', row: 1, col: 1 })
+})
+
+it('서가 번호는 겹칠 수 없고, 단면 서가 다음에는 단면 서가가 생긴다', async () => {
+  const one = { ...S().shelves[0], rows: 1, cols: 1, faces: 1 as const }
+  await app.updateShelf(one)
+  await app.nextCellAction()
+  expect(S().shelves.map((s) => [s.no, s.faces])).toEqual([[1, 1], [2, 1]])
+  await expect(app.updateShelf({ ...S().shelves[1], no: 1 })).rejects.toThrow('이미 있어요')
+  expect(S().shelves.map((s) => s.no)).toEqual([1, 2])
+})
+
+it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
+  await app.scan('A')
+  await app.nextCellAction()
+  const empty = S().current!
+  await app.markEmpty()
+  const id = `${empty.shelfId}:${empty.face}:${empty.row}:${empty.col}`
+  expect(S().cells.get(id)!.status).toBe('empty')
+  await app.moveBook('A', id)
+  expect(S().cells.get(id)).toMatchObject({ status: 'done', barcodes: ['A'] })
+})
+
+it('직접 추가: 한글 상태로 찍은 바코드를 되돌리고, 지운 임시 번호를 다시 쓰지 않는다', async () => {
+  expect((await app.addManualBook({ barcode: 'ㅛ0060259', callNumber: '100 ㄱ1', title: 'x' })).barcode).toBe('Y0060259')
+  const t = await app.addManualBook({ callNumber: '100 ㄱ1', title: '첫 책' })
+  await app.scan(t.barcode)
+  await app.deleteManualBook(t.barcode)
+  expect((await app.addManualBook({ callNumber: '100 ㄱ1', title: '새 책' })).barcode).toBe('TMP-0002')
+})
+
+it('새 점검 전 백업은 뒤이은 자동 백업에 밀려 지워지지 않는다', async () => {
+  const { files } = fakeFolder()
+  await app.scan('A')
+  await app.newInspection()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  for (let i = 1; i <= 12; i++) {
+    vi.setSystemTime(new Date(2030, 0, 1, 9, i))
+    app.useApp.setState({ dirty: true })
+    await app.autoBackup()
+  }
+  vi.useRealTimers()
+  const names = [...files.keys()]
+  expect(names.filter((n) => n.startsWith('shelf-backup-'))).toHaveLength(10)
+  const kept = JSON.parse(files.get(names.find((n) => n.startsWith('shelf-inspection-'))!)!)
+  expect(kept.cells[0].barcodes).toEqual(['A'])
+  expect(kept.books).toHaveLength(4)
+})
+
+it('폴더 권한이 풀려 자동 백업을 못 하면 알리고, 다음에 다시 시도한다', async () => {
+  const { files, dir } = fakeFolder()
+  dir.permission = 'prompt'
+  await app.scan('A')
+  await app.autoBackup()
+  expect(files.size).toBe(0)
+  expect(toasts.at(-1)).toContain('자동 백업을 못 했어요')
+  expect(S().dirty).toBe(true)
+  dir.permission = 'granted'
+  await app.autoBackup()
+  expect(files.size).toBe(1)
+  expect(S().dirty).toBe(false)
+})

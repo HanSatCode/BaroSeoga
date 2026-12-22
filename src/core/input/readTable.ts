@@ -33,14 +33,14 @@ export function readXlsx(data: Uint8Array): string[][] {
   const sheetPath = target ? 'xl/' + target.replace(/^\/?xl\//, '') : Object.keys(files).find((f) => f.startsWith('xl/worksheets/'))
   if (!sheetPath || !files[sheetPath]) throw new Error('시트를 찾지 못했어요')
 
-  const shared = [...str('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
-    texts(m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')),
+  const shared = [...str('xl/sharedStrings.xml').matchAll(/<si\s*\/>|<si>([\s\S]*?)<\/si>/g)].map((m) =>
+    texts((m[1] ?? '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')),
   )
 
   const rows: string[][] = []
-  for (const rm of str(sheetPath).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+  for (const rm of str(sheetPath).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const row: string[] = []
-    for (const cm of rm[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const cm of (rm[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1]
       const body = cm[2] ?? ''
       const ref = attrs.match(/\br="([A-Z]+)\d+"/)?.[1]
@@ -52,9 +52,12 @@ export function readXlsx(data: Uint8Array): string[][] {
       else if (v !== undefined) val = unescape(v)
       row[ref ? colIndex(ref) : row.length] = val
     }
-    rows.push(Array.from(row, (x) => x ?? ''))
+    if (!row.length) continue
+    // 빈 행은 파일에 없을 수 있다. 오류 안내의 행 번호가 엑셀과 맞도록 적힌 자리에 넣는다
+    const no = Number(rm[1].match(/\br="(\d+)"/)?.[1] ?? rows.length + 1)
+    rows[no - 1] = Array.from(row, (x) => x ?? '')
   }
-  return rows
+  return Array.from(rows, (r) => r ?? [])
 }
 
 /** CSV: UTF-8로 먼저 읽고 깨지면 EUC-KR로 읽는다 (FR-101). */
@@ -77,7 +80,7 @@ export function parseCsv(text: string): string[][] {
       if (ch === '"' && text[i + 1] === '"') (cell += '"'), i++
       else if (ch === '"') q = false
       else cell += ch
-    } else if (ch === '"') q = true
+    } else if (ch === '"' && !cell.trim()) q = true // 칸 중간의 따옴표(24" 모니터)는 글자다
     else if (ch === ',') row.push(cell), (cell = '')
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++

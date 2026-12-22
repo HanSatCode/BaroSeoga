@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Icon, Modal, cx, nth, toast } from '../../shared/ui'
 import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf } from '../store'
 import { parseCallNumber } from '../../core/callnumber/parse'
+import { normalize } from '../../core/input/hangul2eng'
 import { cellId, describeCell, nextCell, parseCellId } from '../../core/layout/traverse'
 import { db } from '../../db/schema'
 import type { Adjustment, Shelf } from '../../core/types'
@@ -20,7 +21,7 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
   }, [open, barcode])
   const key = call.trim() ? parseCallNumber(call) : null
   const books = useApp((s) => s.books)
-  const exists = !barcode && code.trim() && books.has(code.trim().toUpperCase())
+  const exists = !barcode && books.has(normalize(code))
 
   async function save() {
     try {
@@ -45,7 +46,7 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
           <button className="btn-text h-10 px-4 text-sm" onClick={onClose}>
             {barcode ? '추가하지 않고 닫기' : '닫기'}
           </button>
-          <button className="btn-primary h-10 px-5 text-sm" disabled={!key || !title.trim() || !!exists} onClick={save}>
+          <button className="btn-primary h-10 px-5 text-sm" disabled={!key || !title.trim() || exists} onClick={save}>
             추가하고 판정하기
           </button>
         </>
@@ -237,9 +238,13 @@ export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Sh
         <button
           className="btn-primary h-10 px-5 text-sm"
           onClick={async () => {
-            await updateShelf(draft)
-            toast('서가 크기를 고쳤어요', 'ok')
-            onClose()
+            try {
+              await updateShelf(draft)
+              toast('서가를 고쳤어요', 'ok')
+              onClose()
+            } catch (e) {
+              toast(e instanceof Error ? e.message : String(e), 'bad')
+            }
           }}
         >
           저장

@@ -145,7 +145,7 @@ export function ScanPage() {
       }
       const k = e.key
       if (k === 'F2') e.preventDefault(), queue(markEmpty)
-      else if (k === 'F3') e.preventDefault(), setPick(pick ? null : current)
+      else if (k === 'F3') e.preventDefault(), setPick(pick ? null : current), current && setView({ shelfId: current.shelfId, face: current.face }) // 다른 서가를 보고 있었으면 지금 서가로 돌아와 고른다
       else if (k === 'F4') e.preventDefault(), setDialog('boundary')
       else if (k === 'F6') e.preventDefault(), setDialog('search')
       else if (k === 'F7') {
@@ -170,7 +170,8 @@ export function ScanPage() {
   const onEnter = () => {
     const v = value
     setValue('')
-    if (pick) return
+    if (pick && !v.trim()) return
+    setPick(null)
     // 빈 입력창에서 Enter = 다음 칸. 스캐너는 값 뒤에 Enter를 보내므로 섞이지 않는다 (설계 6.3)
     queue(v.trim() ? () => scan(v) : nextCellAction)
   }
@@ -293,6 +294,8 @@ export function ScanPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault()
+                      if (e.repeat) return // 누르고 있으면 빈 칸이 줄줄이 생긴다
+                      if (value.trim()) e.stopPropagation() // 칸 고르기 중에 책을 찍으면 칸을 옮기지 않고 그 책을 기록한다
                       onEnter()
                     }
                   }}

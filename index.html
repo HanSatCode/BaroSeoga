@@ -11,9 +11,6 @@
       (() => { const m = matchMedia('(prefers-color-scheme: dark)'), set = () => { const t = localStorage.getItem('app-theme'), d = t ? t === 'dark' : m.matches; document.documentElement.classList.toggle('dark', d); document.querySelector('meta[name=theme-color]').content = d ? '#121419' : '#053584' }; set(); m.addEventListener('change', set) })()
     </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet" />
     <title>바로서가</title>
   </head>
   <body>

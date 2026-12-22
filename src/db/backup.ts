@@ -1,5 +1,5 @@
-import { db, kvGet, kvSet } from './schema'
-import { DEFAULT_SETTINGS, type Settings } from '../core/types'
+import { db, kvGet, kvSet, uid } from './schema'
+import { DEFAULT_SETTINGS, type Book, type Settings } from '../core/types'
 import { download, stamp } from '../shared/download'
 
 const PREFIX = 'shelf-backup-'
@@ -14,14 +14,15 @@ type Dir = FileSystemDirectoryHandle & {
 
 export const canPickFolder = () => 'showDirectoryPicker' in window
 
-export async function snapshot() {
+/** books: 수만 권을 저장소에서 다시 읽으면 그동안 스캔 저장이 밀려 몇 초씩 멈춘다. 화면이 들고 있는 목록을 받는다 */
+export async function snapshot(books: Book[]) {
   return {
     app: 'shelf-arranger',
     kind: 'backup',
     schemaVersion: 1,
     createdAt: new Date().toISOString(),
     rooms: await db.rooms.toArray(),
-    books: await db.books.toArray(),
+    books,
     shelves: await db.shelves.toArray(),
     cells: await db.cells.toArray(),
     adjustments: await db.adjustments.toArray(),
@@ -68,12 +69,17 @@ export async function backupFolderName() {
   return (await kvGet<Dir>('backupDir'))?.name ?? null
 }
 
+/** 자동 백업 폴더 권한이 풀렸으면(브라우저를 다시 열면 풀린다) 다시 묻는다. 클릭 안에서 불러야 한다 */
+export const askFolder = () => folder(true)
+
+/** 새 점검 전 백업 이름. 최근 10개만 남기는 정리에 걸리지 않게 앞 글자가 다르다 */
+export const inspectionName = () => `shelf-inspection-${stamp()}-${uid()}.json`
+
 /** 백업 폴더가 있으면 거기에 쓰고 최근 10개만 남긴다(FR-807). 없으면 내려받는다. */
-export async function writeBackup(interactive: boolean): Promise<'folder' | 'download' | 'skipped'> {
+export async function writeBackup(books: Book[], interactive: boolean, name = `${PREFIX}${stamp()}.json`): Promise<'folder' | 'download' | 'skipped'> {
   const dir = await folder(interactive)
   if (!dir && !interactive) return 'skipped'
-  const json = JSON.stringify(await snapshot())
-  const name = `${PREFIX}${stamp()}.json`
+  const json = JSON.stringify(await snapshot(books))
   if (!dir) {
     download(name, json)
     return 'download'

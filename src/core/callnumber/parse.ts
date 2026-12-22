@@ -2,6 +2,8 @@ import type { SortKey } from '../types'
 import { parseAuthor } from './author'
 
 const YEAR = /^-(\d{4})$/
+/** 공백으로 나눈다. 연도에 붙은 글자도 떼어 낸다: "-2002v.1" → -2002, v.1 */
+const split = (s: string) => s.replace(/(^|\s)(-\d{4})(?!\d),?(?=\S)/g, '$1$2 ').split(/\s+/).filter(Boolean)
 
 /**
  * 청구기호 + VOLCOPY + 별치기호 → 정렬 키. 분류번호가 없으면 null (FR-104).
@@ -11,7 +13,7 @@ export function parseCallNumber(call: string, volcopy = '', prefix = ''): SortKe
   const m = call.trim().match(/^(\D*?)\s*(\d+(?:\.\d+)?)(.*)$/)
   if (!m) return null
   const raw = [prefix, call, volcopy].map((s) => s.trim()).filter(Boolean).join(' ')
-  const tokens = m[3].trim().split(/\s+/).filter(Boolean)
+  const tokens = split(m[3])
 
   let authorTok = ''
   if (tokens.length && !YEAR.test(tokens[0])) authorTok = tokens.shift()!.replace(/^-/, '')
@@ -22,8 +24,8 @@ export function parseCallNumber(call: string, volcopy = '', prefix = ''): SortKe
   let volume = ''
   let copy = 0
   const extra: string[] = []
-  for (const t of [...tokens, ...volcopy.split(/\s+/)]) {
-    if (!t || t === '.') continue
+  for (const t of [...tokens, ...split(volcopy)]) {
+    if (t === '.') continue
     let v: RegExpMatchArray | null
     if (!year && (v = t.match(YEAR))) year = Number(v[1])
     else if (!volume && (v = t.match(/^[Vv]\.?(.+)$/))) volume = v[1]

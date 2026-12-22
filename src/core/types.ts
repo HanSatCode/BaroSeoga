@@ -33,7 +33,8 @@ export interface Book {
   key: SortKey
   source: 'list' | 'manual'
   addedAt?: number
-  roomId?: string // 도서 목록 책: 어느 자료실 목록으로 불러왔는지. 다시 불러올 때 그 자료실 목록만 바꾼다
+  roomIds?: string[] // 어느 자료실 목록으로 불러왔는지(같은 목록을 여러 자료실이 쓸 수 있다). 직접 추가한 책은 추가한 자료실
+  roomId?: string // 예전 버전이 저장한 값. roomsOf()로 읽는다
 }
 
 export interface Shelf {

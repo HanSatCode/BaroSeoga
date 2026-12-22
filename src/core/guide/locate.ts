@@ -36,7 +36,7 @@ export function indexRoom(db: LocationDb, roomId: string): RoomIndex | null {
 }
 
 export type Located =
-  | { kind: 'found' | 'insert'; barcode: string; cell: DbCell; left?: string; right?: string; alt?: DbCell; rank: number }
+  | { kind: 'found' | 'insert'; barcode: string; cell: DbCell; left?: string; right?: string; alt?: DbCell; gap?: boolean; rank: number }
   | { kind: 'none'; barcode: string } // 이 자료실에서 찍힌 적 없는 책 (FR-711)
 
 const upperBound = (idx: RoomIndex, key: SortKey) => {
@@ -66,6 +66,6 @@ export function locate(idx: RoomIndex, barcode: string): Located {
   // 자료실에 찍힌 범위 밖이면 다른 자료실 책으로 본다
   if (!pred || !succ) return { kind: 'none', barcode }
   if (pred.cell === succ.cell) return { kind: 'insert', barcode, cell: pred.cell, left: pred.barcode, right: succ.barcode, rank: p }
-  // 앞뒤 책이 다른 칸이면 앞 책 칸 끝이나 뒤 책 칸 맨 앞, 둘 다 괜찮다
-  return { kind: 'insert', barcode, cell: pred.cell, left: pred.barcode, alt: succ.cell, right: succ.barcode, rank: p }
+  // 앞뒤 책이 다른 칸이면 앞 책 칸 끝이나 뒤 책 칸 맨 앞, 둘 다 괜찮다. 단 사이에 안 찍은 칸이 있으면(gap) 그 칸 자리일 수 있다
+  return { kind: 'insert', barcode, cell: pred.cell, left: pred.barcode, alt: succ.cell, right: succ.barcode, gap: succ.cell.gap, rank: p }
 }

@@ -87,7 +87,9 @@ export function ResultsPage() {
     download(`바로서가-${room!.name}-점검결과-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   async function exportLocation() {
-    const json = JSON.stringify(buildLocationDb(data!, books, settings, today()))
+    // 기준 날짜는 내보낸 날이 아니라 마지막으로 찍은 날
+    const last = data!.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
+    const json = JSON.stringify(buildLocationDb(data!, books, settings, today(last ? new Date(last) : undefined)))
     download(`location-db-${today()}.json`, json)
     toast('위치 DB를 내보냈어요. 휴대폰 가이드에서 불러와 주세요', 'ok')
   }

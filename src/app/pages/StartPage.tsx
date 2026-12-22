@@ -59,6 +59,8 @@ export function StartPage() {
     try {
       await importBooks(list)
       toast(`${list.length.toLocaleString()}권을 불러왔어요${skipped ? ` (문제 있는 ${skipped.toLocaleString()}행은 뺐어요)` : ''}`, 'ok')
+    } catch (e) {
+      toast(`목록을 저장하지 못했어요. 저장 공간을 확인해 주세요: ${e instanceof Error ? e.message : e}`, 'bad')
     } finally {
       setLoading(null)
     }
@@ -70,6 +72,13 @@ export function StartPage() {
   const [sizeId, setSizeId] = useState<string>(presetId)
   const [custom, setCustom] = useState(def)
   const size = sizeId === 'custom' ? custom : SIZES.find((s) => s.id === sizeId)!
+  // 어느 버튼으로 시작해도 고른 크기로 만들도록 고르는 순간 저장한다 (FR-412)
+  const saveSize = ({ rows, cols }: { rows: number; cols: number }) => void saveSettings({ defaultShelfSize: { rows, cols } })
+  const editCustom = (patch: Partial<typeof custom>) => {
+    const next = { ...custom, ...patch }
+    setCustom(next)
+    saveSize(next)
+  }
 
   const [removing, setRemoving] = useState<Room | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
@@ -206,7 +215,7 @@ export function StartPage() {
             {[...SIZES, { id: 'custom', rows: custom.rows, cols: custom.cols }].map((s) => {
               const on = sizeId === s.id
               return (
-                <button key={s.id} onClick={() => setSizeId(s.id)} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
+                <button key={s.id} onClick={() => (setSizeId(s.id), saveSize(s))} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
                   <MiniGrid rows={Math.min(s.rows, 8)} cols={Math.min(s.cols, 8)} on={on} />
                   <span className="text-sm font-bold">{s.id === 'custom' ? '직접 입력' : `${s.rows}단 × ${s.cols}칸`}</span>
                 </button>
@@ -219,11 +228,11 @@ export function StartPage() {
               <div className="grid grid-cols-2 gap-2.5 p-1">
                 <label className="flex flex-col gap-1">
                   <span className="label">단 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.rows} onChange={(e) => setCustom({ ...custom, rows: Math.max(1, Number(e.target.value)) })} />
+                  <input className="field" type="number" min={1} max={20} value={custom.rows} onChange={(e) => editCustom({ rows: Math.max(1, Number(e.target.value)) })} />
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="label">칸 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.cols} onChange={(e) => setCustom({ ...custom, cols: Math.max(1, Number(e.target.value)) })} />
+                  <input className="field" type="number" min={1} max={20} value={custom.cols} onChange={(e) => editCustom({ cols: Math.max(1, Number(e.target.value)) })} />
                 </label>
               </div>
             </div>
@@ -334,7 +343,7 @@ export function StartPage() {
               <span className="text-ink-2">1번 서가 앞면 1단 1칸부터 시작해요.</span>
             )}
           </div>
-          <button className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => startScan(size)}>
+          <button className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
             {shelves.length ? '이어서 스캔하기' : '스캔 시작하기'}
             <Icon name="arrow_forward" className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>

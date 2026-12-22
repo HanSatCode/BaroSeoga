@@ -14,7 +14,7 @@ export interface LocationDb {
     name: string
     type: RoomType
     shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[]
-    cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[] }[]
+    cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 안 찍은 칸이 있다
   }[]
   books: Record<string, [string, string]> // 바코드 → [청구기호, 서명]. 이용자 정보는 넣지 않는다 (NFR-08)
 }
@@ -32,6 +32,11 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, set
       // 제자리에 있는 책만 기준으로 보낸다. 잘못 꽂힌 책 옆으로 반납 책을 안내하지 않게
       const ordered = cells.flatMap((c) => (seq(c) === null ? [] : [{ ...c, seq: seq(c)! }])).sort((a, b) => a.seq - b.seq)
       const j = judgeRoom(ordered, books, compare)
+      const known = new Set(ordered.filter((c) => c.barcodes.length || c.status === 'empty').map((c) => c.seq))
+      const gap = (from: number, to: number) => {
+        for (let s = from + 1; s < to; s++) if (!known.has(s)) return true
+        return false
+      }
       return {
         id: room.id,
         name: room.name,
@@ -40,7 +45,8 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, set
         cells: cells
           .map((c) => ({ shelf: no.get(c.shelfId)!, face: c.face, row: c.row, col: c.col, seq: seq(c) ?? -1, books: c.barcodes.filter((b) => j.verdicts.get(b)?.kind === 'ok') }))
           .filter((c) => c.seq >= 0 && c.books.length)
-          .sort((a, b) => a.seq - b.seq),
+          .sort((a, b) => a.seq - b.seq)
+          .map((c, i, all) => (i && gap(all[i - 1].seq, c.seq) ? { ...c, gap: true } : c)),
       }
     }),
     books: Object.fromEntries([...books.values()].map((b) => [b.barcode, [b.callNumber, b.title]])),

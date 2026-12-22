@@ -56,7 +56,7 @@ const count = (vals: string[]) =>
 
 export function columnValues(rows: string[][], headerRow: number, col: number): [string, number][] {
   if (col < 0) return []
-  return count(rows.slice(headerRow + 1).map((r) => (r[col] ?? '').trim()))
+  return count(rows.slice(headerRow + 1).filter((r) => r.some((c) => c.trim())).map((r) => (r[col] ?? '').trim()))
 }
 
 export function analyze(

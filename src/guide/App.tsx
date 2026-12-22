@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, titleOf, callOf, normalize, type Item } from './store'
+import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
+import { normalize } from '../core/input/hangul2eng'
 import { Camera } from './Camera'
 import { HOLD_MS, HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
 import { vibrate } from '../shared/feedback'
@@ -194,6 +195,7 @@ function Main() {
     const it = addBook(text)
     if (!it) {
       const b = normalize(text)
+      if (isIsbn(b)) return toast('책 뒤의 ISBN이에요. 도서관 바코드를 찍어 주세요')
       if (b && useGuide.getState().items.some((i) => i.loc.barcode === b)) toast(`${tag(b)}은(는) 이미 담았어요`)
       return
     }
@@ -382,7 +384,8 @@ function List({ items }: { items: Item[] }) {
           <li key={it.loc.barcode} style={nth(i)}>
             {/* 서가가 바뀌는 곳에 머리글: 한 서가씩 돌며 꽂으면 된다 */}
             {group(it) !== group(items[i - 1]) && <p className={cx('text-sm font-bold text-ink px-1 mb-2', i > 0 && 'mt-3')}>{group(it)}</p>}
-            <button disabled={it.loc.kind === 'none'} onClick={() => openItem(it.loc.barcode)} className={cx('w-full text-left tile p-4 flex items-center gap-3 enabled:active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
+            <div className="flex items-center gap-1">
+            <button disabled={it.loc.kind === 'none'} onClick={() => openItem(it.loc.barcode)} className={cx('flex-1 min-w-0 text-left tile p-4 flex items-center gap-3 enabled:active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
               <span className={cx('w-10 h-10 rounded-xl grid place-items-center font-bold shrink-0 transition-colors duration-500', it.done ? 'bg-ok text-white' : it.loc.kind === 'none' ? 'bg-bad-bg text-bad' : 'bg-surface text-primary')}>
                 {it.done ? <Icon name="check" className="animate-pop-in" /> : it.loc.kind === 'none' ? <Icon name="help" /> : i + 1}
               </span>
@@ -401,6 +404,10 @@ function List({ items }: { items: Item[] }) {
               </span>
               {it.loc.kind !== 'none' && <Icon name="chevron_right" className="text-muted" />}
             </button>
+            <button className="w-11 h-11 -mr-2 rounded-full grid place-items-center text-ink-2 active:bg-tile shrink-0" onClick={() => removeItem(it.loc.barcode)} aria-label={`'${titleOf(it.loc.barcode)}' 목록에서 빼기`}>
+              <Icon name="close" className="!text-[20px]" />
+            </button>
+            </div>
           </li>
         ))}
       </ul>
@@ -459,8 +466,8 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
 
 /** 어디에 꽂을지: 서가에서 눈으로 찾는 건 책등의 청구기호라서 청구기호를 크게, 제목은 짧게 덧붙인다 */
 function Place({ loc }: { loc: Extract<Item['loc'], { cell: DbCell }> }) {
-  const { left, right, alt } = loc
-  const head = alt ? '이 책 뒤, 칸 맨 끝에 꽂아 주세요' : left && right ? '이 두 책 사이에 꽂아 주세요' : left ? '이 책 바로 오른쪽에 꽂아 주세요' : right ? '이 책 바로 왼쪽에 꽂아 주세요' : '칸 안 아무 곳에나 꽂아 주세요'
+  const { left, right, alt, gap } = loc
+  const head = gap ? '이 책 뒤에서 맞는 자리를 찾아 주세요' : alt ? '이 책 뒤, 칸 맨 끝에 꽂아 주세요' : left && right ? '이 두 책 사이에 꽂아 주세요' : left ? '이 책 바로 오른쪽에 꽂아 주세요' : right ? '이 책 바로 왼쪽에 꽂아 주세요' : '칸 안 아무 곳에나 꽂아 주세요'
   const here = (
     <div className="flex items-center gap-2 px-1 text-primary font-bold text-sm">
       <Icon name="south" className="!text-[18px]" /> 여기에 꽂기
@@ -470,9 +477,14 @@ function Place({ loc }: { loc: Extract<Item['loc'], { cell: DbCell }> }) {
     <div className="flex flex-col gap-1.5">
       <p className="font-bold">{head}</p>
       {left && <BookTag barcode={left} />}
-      {(left || right) && here}
+      {(left || right) && !gap && here}
       {right && !alt && <BookTag barcode={right} />}
-      {alt && right && (
+      {gap && alt && right && (
+        <p className="text-sm text-ink-2 mt-1">
+          여기와 {alt.shelf}번 서가 {faceName(alt.face)} {alt.row}단 {alt.col}칸(<b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b>) 사이에 아직 안 찍은 칸이 있어 자리를 정확히 몰라요. 청구기호 순서를 보고 꽂아 주세요.
+        </p>
+      )}
+      {alt && right && !gap && (
         <p className="text-sm text-ink-2 mt-1">
           또는 {alt.shelf}번 서가 {faceName(alt.face)} {alt.row}단 {alt.col}칸 맨 앞, <b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b> 왼쪽도 괜찮아요.
         </p>

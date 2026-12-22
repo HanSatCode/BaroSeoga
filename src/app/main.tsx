@@ -1,12 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import '../index.css'
 import { App } from './App'
-import { init } from './store'
+import { init, onlyTab } from './store'
 import { setupPwa } from '../shared/pwa'
 import { unlockAudio } from '../shared/feedback'
 
 setupPwa()
-void init()
+void onlyTab().then(init)
 // 소리는 첫 클릭·키 입력 뒤에만 낼 수 있다
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlockAudio, { once: true })
 

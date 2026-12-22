@@ -50,6 +50,7 @@ export function usePresence(show: boolean, ms = 180) {
 export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }: { onHold: () => unknown; ms?: number; className?: string; children: ReactNode; label: string }) {
   const [held, setHeld] = useState(false)
   const timer = useRef<number>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), []) // 누르던 중 Esc로 창이 닫히면 버튼이 사라져 손을 떼도 stop이 안 불린다
   const start = () => {
     setHeld(true)
     timer.current = window.setTimeout(async () => {
