@@ -19,7 +19,7 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
   const restoreRef = useRef<HTMLInputElement>(null)
   const room = useApp(currentRoom)
   const scanned = useApp((x) => [...x.cells.values()].reduce((n, c) => n + c.barcodes.length, 0))
-  const [confirming, setConfirming] = useState(false) // 새 점검 확인 창. 실수로 지우지 않게 5초 꾹 눌러야 한다
+  const [confirming, setConfirming] = useState(false) // 새 점검 확인 창. 실수로 지우지 않게 3초 꾹 눌러야 한다
   async function onRestore(file: File) {
     try {
       await restore(JSON.parse(await file.text()))

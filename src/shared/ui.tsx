@@ -94,8 +94,8 @@ export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }:
 
 /** 삭제 경고 창. 내용을 읽고 "삭제"를 꾹 눌러야 지워진다. */
 /** 꾹 눌러야 실행되는 확인 창. action은 버튼 글자·아이콘(기본: 삭제) */
-/** 꾹 눌러 지우는 버튼은 모두 5초 */
-export const HOLD_MS = 5000
+/** 꾹 눌러 지우는 버튼은 모두 3초 */
+export const HOLD_MS = 3000
 
 export function ConfirmDialog(p: { open: boolean; title: string; message: ReactNode; onConfirm: () => unknown; onClose: () => void; holdMs?: number; action?: { label: string; icon: string } }) {
   const action = p.action ?? { label: '삭제', icon: 'delete' }

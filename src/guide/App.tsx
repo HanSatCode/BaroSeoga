@@ -4,7 +4,7 @@ import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, 
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
 import { Camera } from './Camera'
-import { HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
+import { HOLD_MS, HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
 import { vibrate } from '../shared/feedback'
 import { useWakeLock } from '../shared/wakeLock'
 import { applyDark } from '../shared/theme'
@@ -343,7 +343,7 @@ function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: n
         <p className="text-ink-2 mt-2 leading-relaxed">스캔한 {count}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
         <div className="flex flex-col gap-2.5 mt-6">
           <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label="지우기" onHold={() => (onClear(), onClose())}>
-            <Icon name="delete" /> 5초 동안 눌러서 지우기
+            <Icon name="delete" /> {HOLD_MS / 1000}초 동안 눌러서 지우기
           </HoldButton>
           <button className="btn-ghost w-full h-16 text-lg rounded-2xl" onClick={onClose}>
             그만두기
