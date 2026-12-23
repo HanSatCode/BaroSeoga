@@ -202,7 +202,7 @@ function Main() {
     vibrate(30)
     const loc = it.loc
     if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 찍힌 적 없는 책이에요`, 'bad')
-    else toast(`${tag(loc.barcode)} 담았어요 → ${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.row}단 ${loc.cell.col}칸`, 'ok')
+    else toast(`${tag(loc.barcode)} 담았어요 → ${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.col}칸 ${loc.cell.row}단`, 'ok')
   }
 
 
@@ -397,7 +397,7 @@ function List({ items }: { items: Item[] }) {
                   <>
                     <span className="block mono font-bold truncate">{callOf(it.loc.barcode)}</span>
                     <span className="block text-sm text-ink-2 truncate">
-                      {it.loc.cell.shelf}번 서가 {faceName(it.loc.cell.face)} {it.loc.cell.row}단 {it.loc.cell.col}칸
+                      {it.loc.cell.shelf}번 서가 {faceName(it.loc.cell.face)} {it.loc.cell.col}칸 {it.loc.cell.row}단
                     </span>
                   </>
                 )}
@@ -481,12 +481,12 @@ function Place({ loc }: { loc: Extract<Item['loc'], { cell: DbCell }> }) {
       {right && !alt && <BookTag barcode={right} />}
       {gap && alt && right && (
         <p className="text-sm text-ink-2 mt-1">
-          여기와 {alt.shelf}번 서가 {faceName(alt.face)} {alt.row}단 {alt.col}칸(<b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b>) 사이에 아직 안 찍은 칸이 있어 자리를 정확히 몰라요. 청구기호 순서를 보고 꽂아 주세요.
+          여기와 {alt.shelf}번 서가 {faceName(alt.face)} {alt.col}칸 {alt.row}단(<b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b>) 사이에 아직 안 찍은 칸이 있어 자리를 정확히 몰라요. 청구기호 순서를 보고 꽂아 주세요.
         </p>
       )}
       {alt && right && !gap && (
         <p className="text-sm text-ink-2 mt-1">
-          또는 {alt.shelf}번 서가 {faceName(alt.face)} {alt.row}단 {alt.col}칸 맨 앞, <b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b> 왼쪽도 괜찮아요.
+          또는 {alt.shelf}번 서가 {faceName(alt.face)} {alt.col}칸 {alt.row}단 맨 앞, <b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b> 왼쪽도 괜찮아요.
         </p>
       )}
     </div>

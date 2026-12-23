@@ -347,7 +347,7 @@ export function StartPage() {
                 <div className="font-bold mt-0.5">{describeCell(current, shelves)}</div>
               </>
             ) : (
-              <span className="text-ink-2">1번 서가 앞면 1단 1칸부터 시작해요.</span>
+              <span className="text-ink-2">1번 서가 앞면 1칸 1단부터 시작해요.</span>
             )}
           </div>
           <button className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
@@ -592,7 +592,7 @@ function RoomMap() {
                           : 'bg-line'
                         const delay = { transitionDelay: `${(i % s.cols) * 20}ms` }
                         return (
-                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${row}단 ${(i % s.cols) + 1}칸${c ? ` · ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
+                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${(i % s.cols) + 1}칸 ${row}단${c ? ` · ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
                             <Hatch on={skip} style={delay} />
                           </span>
                         )

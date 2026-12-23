@@ -75,9 +75,10 @@ export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
 /** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */
 export const faceName = (f: Face) => (f === 'A' ? '앞면' : '뒷면')
 
+/** 칸 → 단 순으로 적는다. 찍는 방향(위 → 아래)으로 번호가 1-1, 1-2로 이어진다 */
 export function describeCell(r: CellRef, shelves: Shelf[], long = false): string {
   const no = shelves.find((x) => x.id === r.shelfId)?.no ?? '?'
   return long
     ? `${no}번 서가, ${faceName(r.face)}, 위에서 ${r.row}번째 단, 왼쪽에서 ${r.col}번째 칸`
-    : `${no}번 서가 ${faceName(r.face)} ${r.row}단 ${r.col}칸`
+    : `${no}번 서가 ${faceName(r.face)} ${r.col}칸 ${r.row}단`
 }

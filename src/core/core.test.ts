@@ -7,7 +7,7 @@ import { applyMove, applyMoves, cellMoves, roomMoves } from './judge/cell'
 import { hangul2eng, normalize } from './input/hangul2eng'
 import { parseCsv, readXlsx } from './input/readTable'
 import { zipSync, strToU8 } from 'fflate'
-import { makeSeq, nextCell, nextScanCell, usableCell } from './layout/traverse'
+import { describeCell, makeSeq, nextCell, nextScanCell, usableCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf, type SortKey } from './types'
 import { buildLocationDb } from './export/locationDb'
 import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
@@ -251,6 +251,8 @@ describe('칸 순회', () => {
     }
     expect(walk(L)).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
     expect(walk({ skipBottomRow: true })).toBe('A11 A12 B11 B12')
+    // 칸 번호는 찍는 방향으로 이어지게 칸 → 단 순으로 적는다
+    expect(describeCell({ shelfId: 's1', face: 'A', row: 2, col: 1 }, shelves)).toMatch(/앞면 1칸 2단$/)
   })
   it('쓸 수 없는 칸에 서 있으면 쓸 수 있는 칸으로 옮긴다', () => {
     const at = (row: number, col: number, face: 'A' | 'B' = 'A') => ({ shelfId: 's1', face, row, col })

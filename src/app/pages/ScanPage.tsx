@@ -195,7 +195,7 @@ export function ScanPage() {
               </span>
             </div>
             <h1 key={cellId(current)} className="text-base leading-6 font-bold tracking-tight animate-fade-up">
-              {shelf.no}번 서가 · {faceName(current.face)} · {current.row}단 {current.col}칸
+              {shelf.no}번 서가 · {faceName(current.face)} · {current.col}칸 {current.row}단
             </h1>
             {range && (
               <p className="text-xs text-ink-2 truncate animate-grow-in">
@@ -684,7 +684,7 @@ function ShelfMap(p: MapProps) {
       <>
         {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
         <span className="mono text-[11px] leading-tight opacity-80">
-          {ref.row}-{ref.col}
+          {ref.col}-{ref.row}
         </span>
         <span className="text-[11px] leading-tight font-semibold inline-flex items-center gap-0.5">
           {c?.status === 'done' && !isCur && !bad && <Icon name="check" className="!text-[12px]" />}
@@ -744,7 +744,7 @@ function ShelfMap(p: MapProps) {
                 role="gridcell"
                 disabled={skipped}
                 aria-selected={isCur}
-                aria-label={`${ref.row}단 ${ref.col}칸 ${label}`}
+                aria-label={`${ref.col}칸 ${ref.row}단 ${label}`}
                 onClick={() => p.onPick(ref)}
                 onDragOver={(e) => {
                   if (!e.dataTransfer.types.includes(DRAG)) return
