@@ -67,7 +67,7 @@ export function App() {
     if (!ready) return
     const prev = localStorage.getItem('appVersion')
     localStorage.setItem('appVersion', APP_VERSION)
-    if (prev && prev !== APP_VERSION) toast(`새 버전(${APP_VERSION})으로 바꿨어요`, 'ok')
+    if (prev && prev !== APP_VERSION) toast(`새 버전(${APP_VERSION})으로 업데이트했어요`, 'ok')
   }, [ready])
 
   // 목록을 읽거나 저장하는 동안 새로고침·창 닫기를 하면 브라우저가 한 번 더 묻게 한다
@@ -146,9 +146,9 @@ export function App() {
         <div className="bg-soft text-primary text-sm font-semibold no-print animate-grow-in">
           <div className="px-6 py-2 flex items-center gap-3">
             <Icon name="system_update" />
-            {autoUpdate ? '새 버전이 있어요. 잠시 손을 멈추면 저절로 바꿀게요.' : '새 버전이 있어요. 작업을 마친 뒤 다시 열어 주세요.'}
+            {autoUpdate ? '새 업데이트가 있어요. 잠시 손을 멈추면 자동으로 업데이트할게요.' : '새 업데이트가 있어요. 작업을 마친 뒤 업데이트해 주세요.'}
             <button className="btn-primary h-8 px-3 text-xs ml-auto" onClick={() => (sessionStorage.setItem(RESUME_PAGE, page), update())}>
-              지금 바꾸기
+              지금 업데이트하기
             </button>
           </div>
         </div>

@@ -329,7 +329,7 @@ function Version() {
     setChecking(false)
     if (r === 'offline') toast('오프라인이에요. 인터넷에 연결되면 저절로 확인할게요')
     else if (r === 'latest') toast('최신 버전이에요', 'ok')
-    else if (r === 'new') toast(autoUpdate ? '새 버전을 받는 중이에요. 잠시 손을 멈추면 바꿀게요' : '새 버전을 받는 중이에요', 'ok')
+    else if (r === 'new') toast(autoUpdate ? '새 업데이트를 받는 중이에요. 잠시 손을 멈추면 자동으로 업데이트할게요' : '새 업데이트를 받는 중이에요', 'ok')
     else toast('확인하지 못했어요. 잠시 뒤 다시 해 주세요', 'bad')
   }
 
@@ -337,13 +337,13 @@ function Version() {
     <>
       <Row
         label={`버전 ${APP_VERSION}`}
-        sub={[BUILD_TIME && `${new Date(BUILD_TIME).toLocaleDateString('ko-KR')} 빌드`, needRefresh ? '새 버전이 준비됐어요' : lastCheck ? `마지막 확인 ${ago(lastCheck)}` : '아직 확인하지 않았어요'].filter(Boolean).join(' · ')}
+        sub={[BUILD_TIME && `${new Date(BUILD_TIME).toLocaleDateString('ko-KR')} 빌드`, needRefresh ? '새 업데이트가 있어요' : lastCheck ? `마지막 확인 ${ago(lastCheck)}` : '아직 확인하지 않았어요'].filter(Boolean).join(' · ')}
       >
         <button className="btn-ghost h-9 px-3 text-xs shrink-0" disabled={checking} onClick={() => void checkNow()}>
           {checking ? <Spinner /> : <Icon name="refresh" className="!text-[16px]" />} 지금 확인
         </button>
       </Row>
-      <Row label="자동 업데이트" sub="1분 동안 손대지 않으면 알아서 바꿔요. 찍은 기록은 남아요.">
+      <Row label="자동 업데이트" sub="1분 동안 손대지 않으면 자동으로 업데이트해요. 찍은 기록은 남아요.">
         <Switch label="자동 업데이트" checked={autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
       </Row>
     </>

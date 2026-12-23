@@ -29,9 +29,9 @@ export function demoBooks(): Book[] {
   return calls.sort((a, b) => compare(a.key, b.key)).map((b, i) => ({ ...b, barcode: `D${String(i + 1).padStart(4, '0')}`, source: 'list' }))
 }
 
-/** 연습용 저장소가 비어 있으면 채운다. 자료실을 지우고 새로고침하면 처음 상태로 다시 채워진다 */
+/** 연습용 저장소가 비어 있으면 채운다. 자료실을 지우고 새로고침하면 처음 상태로 다시 채워진다. 채웠으면 true */
 export async function seedDemo() {
-  if (useApp.getState().rooms.length) return
+  if (useApp.getState().rooms.length) return false
   await createRoom('연습용 자료실')
   const roomId = useApp.getState().roomId!
   const books = demoBooks()
@@ -42,9 +42,11 @@ export async function seedDemo() {
     .map((c, i, all) => ({ ...c, roomId, barcodes: [...c.barcodes], updatedAt: Date.now() - (all.length - i) * 60_000 }))
   for (const n of [10, 40, 90, 130]) cells[n].barcodes.splice(5, 1) // 확인 안 됨
   for (const [n, code] of [[20, 'X0001'], [75, 'X0002']] as const) cells[n].barcodes.push(code) // 목록에 없음
+  cells[100].excludeSort = true
   await importBooks(books)
   await rememberListFile(new File([['등록번호,청구기호,서명', ...books.map((b) => `${b.barcode},${b.callNumber},${b.title}`)].join('\n')], '연습용 목록.csv', { type: 'text/csv' }))
   await db.shelves.bulkPut(room.shelves.map((s) => ({ ...s, roomId })))
   await db.cells.bulkPut(cells)
   await selectRoom(roomId)
+  return true
 }

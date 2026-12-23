@@ -4,9 +4,10 @@ import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberLi
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
-import { cellId, describeCell, faceName, faceSequence, nextScanCell, usableRows } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, faceSequence, nextCell, usableRows } from '../../core/layout/traverse'
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
+import { cellProblem } from '../../core/judge/cell'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
 
@@ -470,13 +471,13 @@ function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean 
   )
 }
 
-/** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextScanCell)을 그대로 따라간다 */
+/** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다 */
 function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
   const layout = { skipBottomRow }
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
   const perFace = usableRows(shelves[0], layout) * cols
   const order = new Map<string, number>() // 칸 → 그 면에서 몇 번째로 찍는지
-  for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextScanCell(r, shelves, layout)) order.set(cellId(r), (order.size % perFace) + 1)
+  for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves, layout)) order.set(cellId(r), (order.size % perFace) + 1)
   const faceNo = new Map(faceSequence(shelves).map((f, i) => [f.shelf.id + f.face, i + 1]))
   const small = cols > 8 || rows > 8
   return (
@@ -528,6 +529,17 @@ function Hatch({ on, style }: { on: boolean; style?: CSSProperties }) {
   return <span aria-hidden="true" style={style} className={cx('absolute inset-0 transition-opacity duration-300', HATCH, on ? 'opacity-100' : 'opacity-0')} />
 }
 
+/** 스캔 화면 칸 그림과 같은 분류. 칸이 작고 글자가 없어 색은 진하게 쓴다 */
+const CELL_LOOK = {
+  done: ['bg-cell-ok', '완료'],
+  misordered: ['bg-cell-mis', '순서'],
+  otherCell: ['bg-cell-other', '다른 칸'],
+  unknown: ['bg-cell-bad', '미등록'],
+  scanning: ['bg-surface border border-dashed border-primary', '찍는 중'],
+  empty: ['bg-cell-empty', '빈칸·제외'],
+  none: ['bg-line', '안 찍음'],
+} as const
+
 /** 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다 */
 function RoomMap() {
   const shelves = useApp((s) => s.shelves)
@@ -578,21 +590,12 @@ function RoomMap() {
                         const row = Math.floor(i / s.cols) + 1
                         const id = cellId({ shelfId: s.id, face, row, col: (i % s.cols) + 1 })
                         const c = cells.get(id)
-                        const bad = c?.barcodes.some((b) => {
-                          const k = verdicts.get(b)?.kind
-                          return k === 'misordered' || k === 'otherCell'
-                        })
                         const skip = row > usableRows(s, layout)
-                        const look =
-                          skip ? 'bg-transparent'
-                          : !c ? 'bg-line'
-                          : c.status === 'empty' ? 'bg-surface ring-1 ring-inset ring-line-2'
-                          : bad ? 'bg-mis'
-                          : c.barcodes.length ? 'bg-primary/70'
-                          : 'bg-line'
+                        const kind = c?.excludeSort || c?.status === 'empty' ? 'empty' : (cellProblem(c, verdicts) ?? (c?.status === 'done' ? 'done' : c?.barcodes.length ? 'scanning' : 'none'))
+                        const [look, name] = CELL_LOOK[kind]
                         const delay = { transitionDelay: `${(i % s.cols) * 20}ms` }
                         return (
-                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${(i % s.cols) + 1}칸 ${row}단${c ? ` · ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
+                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${(i % s.cols) + 1}칸 ${row}단 · ${skip ? '비움' : name}${c?.barcodes.length ? ` ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', skip ? 'bg-transparent' : look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
                             <Hatch on={skip} style={delay} />
                           </span>
                         )
@@ -606,10 +609,9 @@ function RoomMap() {
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-2">
-        <Legend look="bg-primary/70" label="찍음" />
-        <Legend look="bg-mis" label="옮길 책 있음" />
-        <Legend look="bg-surface ring-1 ring-inset ring-line-2" label="빈 칸" />
-        <Legend look="bg-line" label="아직 안 찍음" />
+        {Object.values(CELL_LOOK).map(([look, label]) => (
+          <Legend key={label} look={look} label={label} />
+        ))}
         <Legend look="bg-surface outline-2 outline-sky -outline-offset-2" label="지금 위치" />
         {settings.skipBottomRow && <Legend look={HATCH} label="건너뛰는 단" />}
       </div>

@@ -6,7 +6,7 @@ import {
 import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, makeSeq, parseCellId, usableRows } from '../../core/layout/traverse'
-import { cellMoves, type Move } from '../../core/judge/cell'
+import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
 import { moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
@@ -25,8 +25,7 @@ export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; i
   info: { bg: 'bg-soft', fg: 'text-primary', solid: 'bg-primary', icon: 'arrow_forward', border: 'border-line-2' },
   error: { bg: 'bg-bad-bg', fg: 'text-bad', solid: 'bg-bad', icon: 'error', border: 'border-bad' },
 }
-type Problem = 'otherCell' | 'misordered' | 'unknown'
-const PROBLEM_LOOK: Record<Problem, string> = { otherCell: 'bg-other-bg text-other', misordered: 'bg-mis-bg text-mis', unknown: 'bg-bad-bg text-bad' }
+const PROBLEM_LOOK: Record<Problem, string> = { otherCell: 'cell-other', misordered: 'cell-mis', unknown: 'cell-bad' }
 const ALERT: ResultKind[] = ['misordered', 'otherCell', 'unknown', 'duplicate', 'error']
 /** 경고일 때 카드 바탕을 물들일 색 */
 const TINT: Partial<Record<ResultKind, string>> = { misordered: 'mis', otherCell: 'other', unknown: 'bad', duplicate: 'dup', error: 'bad' }
@@ -82,11 +81,7 @@ export function ScanPage() {
   const seq = useMemo(() => makeSeq(shelves, settings), [shelves, settings])
   const orphans = useMemo(() => [...cells.values()].filter((c) => seq(c) === null && c.barcodes.length), [cells, seq])
   const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
-  /** 칸 그림 색: 문제 종류. 다른 칸 책 > 순서 틀림 > 목록에 없음 순으로 하나만 */
-  const problem = (c?: Cell): Problem | null => {
-    const kinds = new Set(c?.barcodes.map((b) => judgement.verdicts.get(b)?.kind ?? 'unknown'))
-    return (['otherCell', 'misordered', 'unknown'] as const).find((k) => kinds.has(k)) ?? null
-  }
+  const problem = (c?: Cell) => cellProblem(c, judgement.verdicts)
 
   // 진행 현황 (현재 서가)
   const stats = useMemo(() => {
@@ -492,8 +487,9 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
           const book = books.get(b)
           const kind = judgement.verdicts.get(b)?.kind ?? 'unknown'
           const bad = kind === 'misordered' || kind === 'otherCell' || kind === 'unknown'
+          // 테두리는 책마다 다른 색이라, 옮길 책은 바탕색·이름표·튀어나온 높이로 알린다
           const look =
-            kind === 'misordered' ? 'bg-mis-bg ring-2 ring-mis' : kind === 'otherCell' ? 'bg-other-bg ring-2 ring-other' : kind === 'unknown' ? 'bg-bad-bg ring-2 ring-bad' : kind === 'free' ? 'bg-beige/60 ring-1 ring-line-2' : 'bg-surface ring-1 ring-[#05358414] shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
+            kind === 'misordered' ? 'bg-mis-bg' : kind === 'otherCell' ? 'bg-other-bg' : kind === 'unknown' ? 'bg-bad-bg' : kind === 'free' ? 'bg-beige/60' : 'bg-surface shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
           const tag = { misordered: '순서', otherCell: '다른칸', unknown: '미등록' }[kind as string]
           const [cls, ...rest] = (book?.callNumber ?? b).split(' ')
           return (
@@ -518,8 +514,8 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
               )}
               <div
                 title={`${book?.title ?? b}\n${book?.callNumber ?? '목록에 없는 바코드'}`}
-                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] px-1.5 py-2 flex flex-col items-center justify-between gap-1.5 transition-[transform,translate,scale,background-color,box-shadow,height] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5')}
-                style={{ height: `${80 + (hash(b) % 14)}%` }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
+                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 transition-[transform,translate,scale,background-color,box-shadow,height] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5')}
+                style={{ height: `${80 + (hash(b) % 14)}%`, borderColor: spineColor(i) }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
               >
                 <button
                   className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-surface text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
@@ -529,7 +525,6 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
                 >
                   <Icon name="close" className="!text-[14px]" />
                 </button>
-                <span className="absolute inset-x-0 top-0 h-1.5 rounded-t-[9px]" style={{ background: spineColor(i) }} />
                 <span className="flex flex-col items-center gap-1 pt-1">
                   <span className="mono text-[11px] leading-none font-bold" style={{ color: spineColor(i) }}>#{i + 1}</span>
                   {tag && <span className={cx('px-1 py-0.5 rounded-[5px] text-white text-[10px] leading-none font-bold animate-pop-in', TONE[kind as ResultKind].solid)}>{tag}</span>}
@@ -671,11 +666,11 @@ function ShelfMap(p: MapProps) {
       : skipped
         ? 'bg-[repeating-linear-gradient(135deg,#F6F7FB_0_6px,#ECEEF4_6px_12px)] text-muted'
         : c?.excludeSort || c?.status === 'empty'
-          ? 'bg-beige/80 text-ink-2'
+          ? 'cell-empty'
           : problem
             ? PROBLEM_LOOK[problem]
             : c?.status === 'done'
-              ? 'bg-ok-bg text-ok'
+              ? 'cell-ok'
               : c?.barcodes.length
                 ? 'bg-surface border border-dashed border-primary/50 text-ink'
                 : 'bg-surface border border-line text-muted hover:bg-tile'
@@ -783,12 +778,12 @@ function ShelfMap(p: MapProps) {
 
       <div className="flex items-center gap-x-2 text-[11px] text-ink-2 whitespace-nowrap overflow-hidden">
         {[
-          ['bg-ok-bg', '완료'],
+          ['bg-cell-ok', '완료'],
           ['bg-surface border border-line', '안 찍음'],
-          ['bg-mis-bg', '순서'],
-          ['bg-other-bg', '다른 칸'],
-          ['bg-bad-bg', '미등록'],
-          ['bg-beige', '빈칸'],
+          ['bg-cell-mis', '순서'],
+          ['bg-cell-other', '다른 칸'],
+          ['bg-cell-bad', '미등록'],
+          ['bg-cell-empty', '빈칸'],
         ].map(([c, l]) => (
           <span key={l} className="inline-flex items-center gap-1 shrink-0">
             <span className={cx('w-2.5 h-2.5 rounded-sm', c)} />
@@ -830,7 +825,7 @@ function HScrollBar({ target }: { target: RefObject<HTMLDivElement | null> }) {
   return (
     <div
       ref={track}
-      className={cx('group relative h-1.5 hover:h-2.5 mt-3 rounded-full bg-line-2/70 cursor-pointer transition-[height,opacity] duration-200 shrink-0', bar.w >= 1 && 'opacity-0 pointer-events-none')}
+      className={cx('group relative h-3.5 mt-3 rounded-full bg-line-2/70 cursor-pointer transition-opacity duration-200 shrink-0', bar.w >= 1 && 'opacity-0 pointer-events-none')}
       onPointerDown={(e) => {
         const el = target.current
         const r = track.current?.getBoundingClientRect()
@@ -840,7 +835,7 @@ function HScrollBar({ target }: { target: RefObject<HTMLDivElement | null> }) {
       aria-hidden
     >
       <div
-        className="absolute inset-y-0 rounded-full bg-primary/35 group-hover:bg-primary/60 active:bg-primary/80 cursor-grab active:cursor-grabbing transition-colors duration-200"
+        className="absolute inset-y-0 rounded-full bg-primary/60 group-hover:bg-primary/80 active:bg-primary cursor-grab active:cursor-grabbing transition-colors duration-200"
         style={{ left: `${bar.x * 100}%`, width: `${bar.w * 100}%` }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)

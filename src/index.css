@@ -40,6 +40,12 @@
   --color-other-bg: #efe6fb;
   --color-bad: #ba1a1a;
   --color-bad-bg: #ffdad6;
+  /* 칸 그림을 채우는 색. 글자색(ok·mis…)은 읽히게 진해서 넓게 칠하면 탁하다. 두 모드에서 같이 쓴다 */
+  --color-cell-ok: #2fc56f;
+  --color-cell-mis: #ffa733;
+  --color-cell-other: #a47cf5;
+  --color-cell-bad: #fb5f57;
+  --color-cell-empty: #c9b88c;
   --color-dup: #5b5e68;
   --color-dup-bg: #e9eaee;
 
@@ -121,6 +127,8 @@
   border-radius: 20px;
   box-shadow: 0 0 0 1px rgb(5 53 132 / 0.07), 0 1px 2px rgb(5 53 132 / 0.04), 0 10px 24px -18px rgb(5 53 132 / 0.25);
 }
+/* 글자가 들어가는 칸 (cell-ok, cell-mis…). 어두운 화면에서 옅게 칠하면 바탕과 섞여 탁해지므로 --cell-mix로 진하게 */
+@utility cell-* { background-color: color-mix(in srgb, --value(--color-cell-*) var(--cell-mix, 45%), var(--color-surface)); color: #1a1b20; }
 @utility tile { background: var(--color-tile); border-radius: 14px; }
 @utility btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold whitespace-nowrap select-none;
@@ -216,6 +224,7 @@ body.sky::after {
     --color-bad-bg: #3d1816;
     --color-dup: #a0a4ae;
     --color-dup-bg: #2a2d34;
+    --cell-mix: 88%;
   }
   .card { box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -18px rgb(0 0 0 / 0.6); }
   body.sky { --color-primary: #3d8bff; --color-primary-2: #2f7af0; --color-soft: #16294a; --color-soft-2: #1d3560; }

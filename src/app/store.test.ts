@@ -79,17 +79,16 @@ it('서가 번호는 겹칠 수 없고, 단면 서가 다음에는 단면 서가
   expect(S().shelves.map((s) => s.no)).toEqual([1, 2])
 })
 
-it('다음 칸은 아래로 가고, 판정은 책이 이어지는 가로 순서로 한다', async () => {
+it('한 줄을 다 찍고 오른쪽 줄 맨 위로 가도 제자리 책을 다른 칸으로 보지 않는다', async () => {
   const shelf = S().shelves[0]
-  // 가로로 1단에 A B, 2단에 C D가 꽂힌 서가를 세로로 찍는다
-  for (const b of ['A', 'C', 'B', 'D']) {
+  // 책도 찍는 순서처럼 위에서 아래로 꽂혀 있다. 가로로 판정하면 2칸 1단의 C가 1칸 2단보다 앞이라 '다른 칸'이 된다
+  for (const b of ['A', 'B', 'C', 'D']) {
     await app.scan(b)
-    expect(S().judgement.verdicts.get(b)).toEqual({ kind: 'ok' })
     await app.nextCellAction()
   }
   expect([...S().cells.keys()]).toEqual(['1:1', '2:1', '1:2', '2:2'].map((x) => `${shelf.id}:A:${x}`))
   expect(S().current).toMatchObject({ face: 'B', row: 1, col: 1 })
-  expect([...S().judgement.verdicts.values()].every((v) => v.kind === 'ok')).toBe(true)
+  expect([...S().judgement.verdicts.values()].map((v) => v.kind)).toEqual(['ok', 'ok', 'ok', 'ok'])
 })
 
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {

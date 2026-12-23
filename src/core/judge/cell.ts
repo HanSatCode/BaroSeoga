@@ -2,6 +2,13 @@ import type { Book, Cell } from '../types'
 import type { Compare } from '../callnumber/compare'
 import type { Judgement } from './neighbors'
 
+export type Problem = 'otherCell' | 'misordered' | 'unknown'
+/** 칸 색을 정하는 문제 종류. 다른 칸 책 > 순서 틀림 > 목록에 없음 순으로 하나만. 스캔 화면과 시작 화면이 같이 쓴다 */
+export function cellProblem(c: Cell | undefined, verdicts: Judgement['verdicts']): Problem | null {
+  const kinds = new Set(c?.barcodes.map((b) => verdicts.get(b)?.kind ?? 'unknown'))
+  return (['otherCell', 'misordered', 'unknown'] as const).find((k) => kinds.has(k)) ?? null
+}
+
 export interface Move {
   barcode: string
   kind: 'misordered' | 'otherCell'

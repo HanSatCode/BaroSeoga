@@ -3,11 +3,11 @@ import { parseCallNumber } from './callnumber/parse'
 import { compare } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
-import { applyMove, applyMoves, cellMoves, roomMoves } from './judge/cell'
+import { applyMove, applyMoves, cellMoves, cellProblem, roomMoves } from './judge/cell'
 import { hangul2eng, normalize } from './input/hangul2eng'
 import { parseCsv, readXlsx } from './input/readTable'
 import { zipSync, strToU8 } from 'fflate'
-import { describeCell, makeSeq, nextCell, nextScanCell, usableCell } from './layout/traverse'
+import { describeCell, makeSeq, nextCell, usableCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf, type SortKey } from './types'
 import { buildLocationDb } from './export/locationDb'
 import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
@@ -207,6 +207,11 @@ describe('판정', () => {
     const old = new Map<string, Book>([['a', { ...list[0], roomId: 'r1' }]])
     expect(replaceList(old, list, 'r2').get('a')!.roomIds).toEqual(['r1', 'r2'])
   })
+  it('칸 색은 다른 칸 > 순서 > 목록에 없음 순으로 하나만 고른다', () => {
+    const v = new Map([['o', { kind: 'otherCell', targetCellId: '1' }], ['m', { kind: 'misordered' }], ['u', { kind: 'unknown' }], ['ok', { kind: 'ok' }]] as const)
+    const of = (...b: string[]) => cellProblem(cell('1', b), v)
+    expect([of('ok', 'u', 'm', 'o'), of('u', 'm'), of('ok', 'u'), of('ok'), cellProblem(undefined, v)]).toEqual(['otherCell', 'misordered', 'unknown', null, null])
+  })
 })
 
 describe('입력', () => {
@@ -233,20 +238,13 @@ describe('입력', () => {
 describe('칸 순회', () => {
   const shelves: Shelf[] = [{ id: 's1', roomId: 'r', no: 1, rows: 2, cols: 2, faces: 2 }]
   const L = { skipBottomRow: false }
-  it('책 순서는 가로 우선, A면 다음 B면, 끝나면 null', () => {
-    expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'A', row: 2, col: 1 })
-    expect(nextCell({ shelfId: 's1', face: 'A', row: 2, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
-    expect(nextCell({ shelfId: 's1', face: 'B', row: 2, col: 2 }, shelves, L)).toBeNull()
-    expect(makeSeq(shelves, L)({ shelfId: 's1', face: 'B', row: 1, col: 2 })).toBe(5)
-  })
-  it('맨 아랫단 비움', () => {
-    const S = { ...L, skipBottomRow: true }
-    expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, S)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
-  })
-  it('찍을 때는 위에서 아래로, 다음 줄 맨 위, 다음 면으로 간다', () => {
+  it('위에서 아래로, 다음 줄 맨 위, 다음 면으로 가고 순서 번호도 그대로 이어진다', () => {
     const walk = (l: typeof L) => {
       const path: string[] = []
-      for (let r: ReturnType<typeof nextScanCell> = { shelfId: 's1', face: 'A', row: 1, col: 1 }; r; r = nextScanCell(r, shelves, l)) path.push(`${r.face}${r.row}${r.col}`)
+      for (let r: ReturnType<typeof nextCell> = { shelfId: 's1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves, l)) {
+        expect(makeSeq(shelves, l)(r)).toBe(path.length)
+        path.push(`${r.face}${r.row}${r.col}`)
+      }
       return path.join(' ')
     }
     expect(walk(L)).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
@@ -316,8 +314,7 @@ describe('성능 테스트', () => {
     expect(all).toHaveLength(2000)
     expect(new Set(all).size).toBe(2000)
     expect(cells.slice(0, 4).map((c) => `${c.col}-${c.row}`)).toEqual(['1-1', '1-2', '1-3', '2-1'])
-    // 책이 꽂힌 자리는 빈틈없이 이어진다. 덜 찬 마지막 면에서도 빠지는 칸이 없다
-    expect(cells.map((c) => makeSeq(shelves, { skipBottomRow: false })(c)!).sort((a, b) => a - b)).toEqual(cells.map((_, i) => i))
+    expect(cells.map(makeSeq(shelves, { skipBottomRow: false }))).toEqual(cells.map((_, i) => i))
   })
 })
 

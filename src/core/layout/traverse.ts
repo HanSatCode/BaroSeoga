@@ -19,7 +19,7 @@ export function faceSequence(shelves: Shelf[]): { shelf: Shelf; face: Face }[] {
   return sorted.flatMap((shelf) => faces(shelf).map((face) => ({ shelf, face })))
 }
 
-/** 자료실 안 칸 순서 번호. 서가 크기·설정이 바뀌어도 맞도록 저장하지 않고 그때그때 계산한다. 범위 밖 칸은 null. */
+/** 자료실 안 칸 순서 번호. 책은 한 칸 줄을 위에서 아래로 채운 뒤 오른쪽 줄로 이어진다(실제 서가에서 확인). 서가 크기·설정이 바뀌어도 맞도록 저장하지 않고 그때그때 계산한다. 범위 밖 칸은 null. */
 export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | null {
   const offset = new Map<string, number>()
   let acc = 0
@@ -32,29 +32,16 @@ export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | n
     const s = byId.get(r.shelfId)
     const o = offset.get(r.shelfId + r.face)
     if (!s || o === undefined || r.row > usableRows(s, l) || r.col > s.cols) return null
-    return o + (r.row - 1) * s.cols + (r.col - 1)
+    return o + (r.col - 1) * usableRows(s, l) + (r.row - 1)
   }
 }
 
-/** 책이 이어지는 다음 칸(가로 우선, makeSeq와 같은 순서). 경계 조정에 쓴다. 마지막 면의 끝이면 null (FR-507). */
+/** 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 찍는 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 찍을 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507). */
 export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
-  const s = shelves.find((x) => x.id === r.shelfId)
-  if (!s) return null
-  if (r.col < s.cols) return { ...r, col: r.col + 1 }
-  if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1, col: 1 }
-  return nextFace(r, shelves)
-}
-
-/** 찍을 때 넘어가는 다음 칸. 한 자리에 서서 찍게 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 마지막 면의 끝이면 null → 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412). */
-export function nextScanCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s) return null
   if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1 }
   if (r.col < s.cols) return { ...r, row: 1, col: r.col + 1 }
-  return nextFace(r, shelves)
-}
-
-function nextFace(r: CellRef, shelves: Shelf[]): CellRef | null {
   const seq = faceSequence(shelves)
   const i = seq.findIndex((f) => f.shelf.id === r.shelfId && f.face === r.face)
   const n = seq[i + 1]
@@ -69,7 +56,7 @@ export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s || makeSeq(shelves, l)(r) !== null) return r
   const skipped = r.row <= s.rows && r.col <= s.cols && (r.face === 'A' || s.faces === 2)
-  return (skipped && nextScanCell(r, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
+  return (skipped && nextCell(r, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
 }
 
 /** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */
