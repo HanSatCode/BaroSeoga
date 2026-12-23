@@ -19,7 +19,7 @@ export function AutoHeight({ children, pad }: { children: ReactNode; pad?: boole
   )
 }
 
-/** 세 화면이 함께 쓰는 3단 틀: 양쪽 28%씩 같은 폭 · 가운데 나머지. 넓은 화면에서는 창 높이에 맞춘다 */
+/** 스캔 화면의 3단 틀: 양쪽 28%씩 같은 폭 · 가운데 나머지. 넓은 화면에서는 창 높이에 맞춘다 */
 export const PAGE_GRID = 'grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,28%)_minmax(0,1fr)_minmax(320px,28%)]'
 
 /** 차례로 나타나는 목록의 순번 (.stagger 안에서) */

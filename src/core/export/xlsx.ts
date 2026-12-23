@@ -5,7 +5,7 @@ import { moveText } from '../judge/text'
 
 const KIND: Record<string, string> = { ok: '정상', misordered: '순서 틀림', otherCell: '다른 칸 책', unknown: '목록에 없음', free: '정렬 제외 칸' }
 
-/** 결과 엑셀 (설계 5.4). exceljs는 커서 내보낼 때만 불러온다. */
+/** 결과 엑셀 (설계 5.3). exceljs는 커서 내보낼 때만 불러온다. */
 export async function reportXlsx(r: Report, books: Map<string, Book>): Promise<ArrayBuffer> {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()

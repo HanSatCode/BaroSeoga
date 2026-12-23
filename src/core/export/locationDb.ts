@@ -52,22 +52,3 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, set
     books: Object.fromEntries([...books.values()].map((b) => [b.barcode, [b.callNumber, b.title]])),
   }
 }
-
-/** 외부 연동 형식 (요구사항 6.2, FR-907): UTF-8 BOM CSV, 책 한 권이 한 행 */
-export function externalCsv(rooms: RoomData[], books: Map<string, Book>, settings: Settings): string {
-  const esc = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
-  const lines = [['barcode', 'callNumber', 'title', 'room', 'shelf', 'face', 'row', 'col', 'shelfSize', 'order', 'scannedAt'].join(',')]
-  for (const { room, shelves, cells } of rooms) {
-    const seq = makeSeq(shelves, settings)
-    const byId = new Map(shelves.map((s) => [s.id, s]))
-    for (const c of [...cells].sort((a, b) => (seq(a) ?? 0) - (seq(b) ?? 0))) {
-      const s = byId.get(c.shelfId)
-      if (!s || seq(c) === null) continue
-      c.barcodes.forEach((b, i) => {
-        const book = books.get(b)
-        lines.push([b, book?.callNumber ?? '', book?.title ?? '', room.name, s.no, c.face, c.row, c.col, `${s.rows}x${s.cols}`, i + 1, new Date(c.updatedAt).toISOString()].map(esc).join(','))
-      })
-    }
-  }
-  return '\uFEFF' + lines.join('\r\n')
-}
