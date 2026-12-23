@@ -7,8 +7,8 @@ import { applyMove, applyMoves, cellMoves, roomMoves } from './judge/cell'
 import { hangul2eng, normalize } from './input/hangul2eng'
 import { parseCsv, readXlsx } from './input/readTable'
 import { zipSync, strToU8 } from 'fflate'
-import { makeSeq, nextCell, usableCell } from './layout/traverse'
-import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf } from './types'
+import { makeSeq, nextCell, nextScanCell, usableCell } from './layout/traverse'
+import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf, type SortKey } from './types'
 import { buildLocationDb } from './export/locationDb'
 import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
 import { benchRoom } from './bench'
@@ -45,6 +45,49 @@ describe('청구기호', () => {
 
   it('별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순이다', () => {
     expect(sortCalls(['R 500 ㄱ1ㅅ', '500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ'])).toEqual(['500 ㄱ1ㅅ', 'CR 500 ㄱ1ㅅ', 'R 500 ㄱ1ㅅ'])
+  })
+
+  // 실제 목록에서 본 표기를 따랐다
+  const inOrder = (calls: string[]) => {
+    for (let r = 0; r < calls.length; r++) expect(sortCalls([...calls.slice(r), ...calls.slice(0, r)])).toEqual(calls)
+  }
+
+  it('판차: 서명기호 → 판차 → 번역자 순. 판차가 없으면 초판이라 먼저다', () => {
+    expect(key('433 S628p3박').author).toMatchObject({ digits: '628', tail: 'p3박', edition: 3 })
+    inOrder(['433 S628a7분', '433 S628p박', '433 S628p3박', '433 S628p4박', '433 S628p7명', '433 S628p7명ㅅ'])
+    inOrder(['530.1 K92a7김', '530.1 K92a8권', '530.1 K92a10범', '530.1 K92a10서', '530.1 K92as범'])
+    inOrder(['530.07 ㄱ433', '530.07 ㄱ433ㅅ', '530.07 ㄱ433ㅅ2', '530.07 ㄱ433ㅇ'])
+    inOrder(['470 C187-9', '470 C187-10 -2016', '470 C187-12 -2022'])
+    expect(key('469 H913-3김').author.edition).toBe(3)
+    expect(key('430 C517c-2오 -1999').author).toMatchObject({ edition: 2, rest: '오' })
+  })
+
+  it('영문은 대소문자를 섞어 알파벳 순, 서명기호도 한글이 먼저다', () => {
+    inOrder(['420.99 E35임', '420.99 E35B장', '420.99 E35C강 -1998', '420.99 E35j강', '420.99 E35m홍', '420.99 E35N현'])
+    inOrder(['569.3 ㅇ452ㅈ', '569.3 ㅇ452Pa', '569.3 ㅇ452p'])
+    inOrder(['413.7 ㅎ449ㄱ', '413.7 ㅎ449ㅌ', '413.7 ㅎ449p', '413.7 ㅎ449s', '413.7 ㅎ449sㄱ'])
+    inOrder(['556.09 K71a', '556.09 k72v박 -2010', '556.09 K73a', '556.09 Z10a']) // 소문자로 적힌 저자기호
+  })
+
+  it('복본은 권차·부록까지 같은 책끼리만 비교한다', () => {
+    const vc = (s: string) => s.split('|') as [string, string]
+    const list = ['500 ㄱ1ㅅ -2002|', '500 ㄱ1ㅅ -2002|C2', '500 ㄱ1ㅅ -2002|V1', '500 ㄱ1ㅅ -2002|V1 . C2', '500 ㄱ1ㅅ -2002|V2 (2006) . C2', '500 ㄱ1ㅅ -2002|V10', '500 ㄱ1ㅅ -2002|V상', '500 ㄱ1ㅅ -2002|V상 . C3', '500 ㄱ1ㅅ -2002|V하']
+    expect([...list].reverse().sort((a, b) => cmp(key(...vc(a)), key(...vc(b))))).toEqual(list)
+    expect(cmp(key('740.76 ㅇ298ㄱ -2006', 'C4'), key('740.76 ㅇ298ㄱ -2006,부록'))).toBeLessThan(0)
+    expect(cmp(key('612.2 ㅎ247ㅁ -2002A', 'C2'), key('612.2 ㅎ247ㅁ -2002B'))).toBeLessThan(0)
+    expect(key('610.911 ㅎ247ㅎ v.4-5,7-11', 'V5 . C2')).toMatchObject({ volume: '5', copy: 2 })
+    expect(key('531.07 ㅌ72서', 'Pt.2').extra).toBe(key('531.07 ㅌ72서', 'PT.2').extra)
+  })
+
+  it('띄어쓰기·점·쉼표가 어긋난 표기도 같은 책으로 읽는다', () => {
+    const same = (a: SortKey, b: SortKey) => expect({ ...a, raw: '' }).toEqual({ ...b, raw: '' })
+    same(key('513.398 ㄷ52 ㅂ -2010'), key('513.398 ㄷ52ㅂ -2010'))
+    same(key('540,1 ㅅ178ㄱ -1974'), key('540.1 ㅅ178ㄱ -1974'))
+    same(key('530.025. I61-7M -1998'), key('530.025 I61-7M -1998'))
+    same(key('530.1 ㅇ946ㄱ 2001', 'C3'), key('530.1 ㅇ946ㄱ -2001', 'C3'))
+    same(key('542.2 ㅅ616ㄱ -[2008]'), key('542.2 ㅅ616ㄱ -2008'))
+    same(key('004.73 ㅇ832ㅊ -2023.'), key('004.73 ㅇ832ㅊ -2023'))
+    expect(cmp(key('610.8 ㄱ271-도 v.1'), key('610.8 ㄱ271도 v.9'))).toBeLessThan(0)
   })
 
   it('연도 뒤에 붙은 글자를 떼어 읽는다', () => {
@@ -190,7 +233,7 @@ describe('입력', () => {
 describe('칸 순회', () => {
   const shelves: Shelf[] = [{ id: 's1', roomId: 'r', no: 1, rows: 2, cols: 2, faces: 2 }]
   const L = { skipBottomRow: false }
-  it('가로 우선, A면 다음 B면, 끝나면 null', () => {
+  it('책 순서는 가로 우선, A면 다음 B면, 끝나면 null', () => {
     expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'A', row: 2, col: 1 })
     expect(nextCell({ shelfId: 's1', face: 'A', row: 2, col: 2 }, shelves, L)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
     expect(nextCell({ shelfId: 's1', face: 'B', row: 2, col: 2 }, shelves, L)).toBeNull()
@@ -200,12 +243,22 @@ describe('칸 순회', () => {
     const S = { ...L, skipBottomRow: true }
     expect(nextCell({ shelfId: 's1', face: 'A', row: 1, col: 2 }, shelves, S)).toEqual({ shelfId: 's1', face: 'B', row: 1, col: 1 })
   })
+  it('찍을 때는 위에서 아래로, 다음 줄 맨 위, 다음 면으로 간다', () => {
+    const walk = (l: typeof L) => {
+      const path: string[] = []
+      for (let r: ReturnType<typeof nextScanCell> = { shelfId: 's1', face: 'A', row: 1, col: 1 }; r; r = nextScanCell(r, shelves, l)) path.push(`${r.face}${r.row}${r.col}`)
+      return path.join(' ')
+    }
+    expect(walk(L)).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
+    expect(walk({ skipBottomRow: true })).toBe('A11 A12 B11 B12')
+  })
   it('쓸 수 없는 칸에 서 있으면 쓸 수 있는 칸으로 옮긴다', () => {
     const at = (row: number, col: number, face: 'A' | 'B' = 'A') => ({ shelfId: 's1', face, row, col })
     const S = { ...L, skipBottomRow: true }
     expect(usableCell(at(1, 2), shelves, S)).toEqual(at(1, 2))
-    expect(usableCell(at(2, 1), shelves, S)).toEqual(at(1, 1, 'B')) // 건너뛰는 단 → 다음 면
-    expect(usableCell(at(2, 1, 'B'), shelves, S)).toEqual(at(1, 1)) // 다음 면이 없으면 첫 칸
+    expect(usableCell(at(2, 1), shelves, S)).toEqual(at(1, 2)) // 건너뛰는 단 → 오른쪽 칸 맨 위
+    expect(usableCell(at(2, 2), shelves, S)).toEqual(at(1, 1, 'B')) // 마지막 칸이면 다음 면
+    expect(usableCell(at(2, 2, 'B'), shelves, S)).toEqual(at(1, 1)) // 다음 면이 없으면 첫 칸
     expect(usableCell(at(5, 1), shelves, L)).toEqual(at(1, 1)) // 줄인 서가 밖
   })
 })

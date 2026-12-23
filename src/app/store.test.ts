@@ -60,7 +60,7 @@ it('설정이나 서가 크기가 바뀌어 지금 칸이 없어지면 쓸 수 �
   const shelf = S().shelves[0]
   await app.gotoCell({ shelfId: shelf.id, face: 'A', row: 2, col: 1 })
   await app.saveSettings({ skipBottomRow: true })
-  expect(S().current).toMatchObject({ face: 'B', row: 1, col: 1 })
+  expect(S().current).toMatchObject({ face: 'A', row: 1, col: 2 })
   await app.scan('A')
   expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
   await app.gotoCell({ shelfId: shelf.id, face: 'B', row: 1, col: 2 })
@@ -77,6 +77,19 @@ it('서가 번호는 겹칠 수 없고, 단면 서가 다음에는 단면 서가
   expect(S().shelves.map((s) => [s.no, s.faces])).toEqual([[1, 1], [2, 1]])
   await expect(app.updateShelf({ ...S().shelves[1], no: 1 })).rejects.toThrow('이미 있어요')
   expect(S().shelves.map((s) => s.no)).toEqual([1, 2])
+})
+
+it('다음 칸은 아래로 가고, 판정은 책이 이어지는 가로 순서로 한다', async () => {
+  const shelf = S().shelves[0]
+  // 가로로 1단에 A B, 2단에 C D가 꽂힌 서가를 세로로 찍는다
+  for (const b of ['A', 'C', 'B', 'D']) {
+    await app.scan(b)
+    expect(S().judgement.verdicts.get(b)).toEqual({ kind: 'ok' })
+    await app.nextCellAction()
+  }
+  expect([...S().cells.keys()]).toEqual(['1:1', '2:1', '1:2', '2:2'].map((x) => `${shelf.id}:A:${x}`))
+  expect(S().current).toMatchObject({ face: 'B', row: 1, col: 1 })
+  expect([...S().judgement.verdicts.values()].every((v) => v.kind === 'ok')).toBe(true)
 })
 
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
@@ -96,6 +109,14 @@ it('직접 추가: 한글 상태로 찍은 바코드를 되돌리고, 지운 임
   await app.scan(t.barcode)
   await app.deleteManualBook(t.barcode)
   expect((await app.addManualBook({ callNumber: '100 ㄱ1', title: '새 책' })).barcode).toBe('TMP-0002')
+})
+
+it('저장된 정렬 키가 예전 규칙이어도 켤 때 청구기호에서 다시 읽는다', async () => {
+  vi.stubGlobal('sessionStorage', { getItem: () => null, removeItem: () => {} })
+  await db.books.put({ ...book('A', 100), callNumber: '433 S628p3박 C2', key: { ...LIST[0].key, classNo: 1 } })
+  await app.init()
+  vi.unstubAllGlobals()
+  expect(S().books.get('A')!.key).toMatchObject({ classNo: 433, author: { edition: 3 }, copy: 2 })
 })
 
 it('새 점검 전 백업은 뒤이은 자동 백업에 밀려 지워지지 않는다', async () => {

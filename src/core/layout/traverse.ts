@@ -36,12 +36,25 @@ export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | n
   }
 }
 
-/** 다음 칸. 마지막 면의 끝이면 null → 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412). */
+/** 책이 이어지는 다음 칸(가로 우선, makeSeq와 같은 순서). 경계 조정에 쓴다. 마지막 면의 끝이면 null (FR-507). */
 export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s) return null
   if (r.col < s.cols) return { ...r, col: r.col + 1 }
   if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1, col: 1 }
+  return nextFace(r, shelves)
+}
+
+/** 찍을 때 넘어가는 다음 칸. 한 자리에 서서 찍게 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 마지막 면의 끝이면 null → 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412). */
+export function nextScanCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
+  const s = shelves.find((x) => x.id === r.shelfId)
+  if (!s) return null
+  if (r.row < usableRows(s, l)) return { ...r, row: r.row + 1 }
+  if (r.col < s.cols) return { ...r, row: 1, col: r.col + 1 }
+  return nextFace(r, shelves)
+}
+
+function nextFace(r: CellRef, shelves: Shelf[]): CellRef | null {
   const seq = faceSequence(shelves)
   const i = seq.findIndex((f) => f.shelf.id === r.shelfId && f.face === r.face)
   const n = seq[i + 1]
@@ -50,13 +63,13 @@ export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | nul
 
 /**
  * 크기 밖이나 건너뛰는 단에 서 있으면 찍어도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
- * 건너뛰는 단이면 이어서 찍을 다음 면, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
+ * 건너뛰는 단이면 이어서 찍을 다음 칸, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
  */
 export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s || makeSeq(shelves, l)(r) !== null) return r
   const skipped = r.row <= s.rows && r.col <= s.cols && (r.face === 'A' || s.faces === 2)
-  return (skipped && nextCell({ ...r, row: usableRows(s, l), col: s.cols }, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
+  return (skipped && nextScanCell(r, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
 }
 
 /** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */

@@ -28,10 +28,13 @@ function compareAuthor(a: AuthorKey, b: AuthorKey): number {
   const ha = headOrder(a.head)
   const hb = headOrder(b.head)
   if (ha !== hb) return ha < hb ? -1 : 1
-  return decimal(a.digits) - decimal(b.digits) || natural(a.tail, b.tail)
+  const d = decimal(a.digits) - decimal(b.digits)
+  if (d) return d
+  if (a.work !== b.work) return a.work < b.work ? -1 : 1
+  return a.edition - b.edition || natural(a.rest, b.rest)
 }
 
-/** 청구기호 순서. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305) */
+/** 별치기호 → 분류번호 → 저자기호(서명·판차·번역자) → 연도 → 권차 → 부록 등 → 복본. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305) */
 export const compare: Compare = (a, b) =>
     Number(!!a.prefix) - Number(!!b.prefix) ||
     natural(a.prefix, b.prefix) ||
@@ -39,6 +42,6 @@ export const compare: Compare = (a, b) =>
     compareAuthor(a.author, b.author) ||
     a.year - b.year ||
     natural(a.volume, b.volume) ||
-    a.copy - b.copy ||
     natural(a.extra, b.extra) ||
+    a.copy - b.copy ||
     natural(a.raw, b.raw)

@@ -4,7 +4,7 @@ import { inspectionName, writeBackup } from '../db/backup'
 import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type Settings, type Shelf } from '../core/types'
 import { compare } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
-import { cellId, describeCell, makeSeq, nextCell, parseCellId, usableCell } from '../core/layout/traverse'
+import { cellId, describeCell, makeSeq, nextCell, nextScanCell, parseCellId, usableCell } from '../core/layout/traverse'
 import { leaveRoom, replaceList } from '../core/export/report'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
 import { diffById } from '../core/diff'
@@ -197,7 +197,8 @@ export async function init() {
   set({
     settings: { ...DEFAULT_SETTINGS, ...settings },
     rooms: rooms.sort((a, b) => a.createdAt - b.createdAt),
-    books: new Map(books.map((b) => [b.barcode, b])),
+    // 저장된 정렬 키는 예전 규칙으로 만든 것일 수 있어 청구기호에서 다시 읽는다. 백업 복원도 새로고침하며 여기를 지난다
+    books: new Map(books.map((b) => [b.barcode, { ...b, key: parseCallNumber(b.callNumber) ?? b.key }])),
     ready: true,
   })
   if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
@@ -451,7 +452,7 @@ export async function nextCellAction() {
   if (!s.current) return
   const cell = currentCell() ?? blankCell(s.current)
   await saveCells({ ...cell, status: cell.barcodes.length ? 'done' : 'empty', updatedAt: Date.now() })
-  const n = nextCell(s.current, s.shelves, s.settings)
+  const n = nextScanCell(s.current, s.shelves, s.settings)
   // 마지막 서가의 마지막 칸이면 지금 서가와 같은 크기로 새 서가를 만든다
   const made = n ? null : await createShelf(s.shelves.find((x) => x.id === s.current!.shelfId) ?? undefined)
   if (n) set({ current: n })

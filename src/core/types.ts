@@ -10,8 +10,11 @@ export interface Room {
 export interface AuthorKey {
   script: 0 | 1 // 한글 0, 영문 1 → 한글이 먼저 (FR-303)
   head: string // ㅈ / L
-  digits: string // 462 / 478 — 정수·소수 비교는 규칙에 따라 비교할 때 정한다
-  tail: string // ㅅ / w이
+  digits: string // 462 / 478 — 소수로 비교한다
+  tail: string // ㅅ / w이 — 화면용. 비교는 아래 셋으로 나눠 한다
+  work: string // 서명기호 ㅅ / w (rank()로 바꾼 비교용 글자)
+  edition: number // 판차. p3윤 → 3, 없으면 0
+  rest: string // 번역자 등 나머지. 이 (rank()로 바꾼 비교용 글자)
 }
 
 // 설정에 따라 달라지는 값(별치기호 순위, 저자기호 숫자 방식)은 넣지 않는다. 설정을 바꿔도 다시 계산할 필요가 없다.
@@ -21,8 +24,8 @@ export interface SortKey {
   author: AuthorKey
   year: number // 없으면 0
   volume: string // V36, V상 → '36', '상'
+  extra: string // 부록, Pt.1, 연도 뒤 글자(-2002A) 등 권차처럼 책을 가르는 나머지
   copy: number // 없으면 1
-  extra: string
   raw: string
 }
 

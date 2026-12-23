@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
-import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom } from '../store'
+import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, gotoCell, orderedCells, setPage } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
-import { cellId, describeCell, faceName, faceSequence, makeSeq, usableRows } from '../../core/layout/traverse'
-import type { Book, Room, Shelf } from '../../core/types'
+import { cellId, describeCell, faceName, faceSequence, nextScanCell, usableRows } from '../../core/layout/traverse'
+import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
@@ -95,10 +95,10 @@ export function StartPage() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[380px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4 lg:min-h-0">
-        {/* 자료실: 남는 높이를 쓰고 길어지면 스크롤 */}
-        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:flex-1 lg:min-h-0', lock)}>
+    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[576px_minmax(0,1fr)] xl:grid-cols-[696px_minmax(0,1fr)]">
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
+        {/* 자료실: 한 열을 세로로 다 쓰고 길어지면 스크롤 */}
+        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:min-h-0', lock)}>
           <div className="flex items-center justify-between">
             <Heading icon="meeting_room" title="자료실" />
             {!adding && (
@@ -108,14 +108,14 @@ export function StartPage() {
             )}
           </div>
           <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto -m-2 p-2">
-            <ul className="flex flex-col gap-1.5 stagger">
+            <ul className="flex flex-col gap-2 stagger">
               {rooms.map((r, i) => {
                 const on = r.id === room?.id
                 if (renaming?.id === r.id)
                   return (
                     <li key={r.id}>
                       <form
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
+                        className="flex items-center gap-2 rounded-2xl px-4 py-3 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
                         onSubmit={(e) => {
                           e.preventDefault()
                           e.currentTarget.querySelector('input')?.blur()
@@ -153,12 +153,12 @@ export function StartPage() {
                     <button
                       onClick={() => selectRoom(r.id)}
                       aria-pressed={on}
-                      className={cx('lift w-full flex items-center gap-2.5 text-left rounded-xl pl-3 pr-20 py-2.5 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
+                      className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
                     >
-                      <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[20px] transition-colors', on ? 'text-primary' : 'text-muted')} />
+                      <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors', on ? 'text-primary' : 'text-muted')} />
                       <span className="flex-1 min-w-0">
-                        <span key={r.name} className="block font-semibold truncate animate-fade-in">{r.name}</span>
-                        {on && <span className="block text-xs text-ink-2">서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</span>}
+                        <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
+                        {on && <span className="block text-sm text-ink-2">서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</span>}
                       </span>
                     </button>
                     <span className="absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5">
@@ -208,6 +208,7 @@ export function StartPage() {
           </div>
         </section>
 
+        <div className="flex flex-col gap-4 shrink-0 lg:min-h-0 lg:overflow-y-auto lg:-m-1 lg:p-1">
         {/* 서가 설정: 크기 · 맨 아랫단 */}
         <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0', lock)}>
           <Heading icon="grid_view" title="서가 설정" />
@@ -238,7 +239,7 @@ export function StartPage() {
             </div>
           </div>
           <div className="tile px-4 py-1 divide-y divide-line">
-            <Row label="맨 아랫단 비우기" sub="책을 꽂지 않는 맨 아랫단은 건너뛰어요.">
+            <Row label="맨 아랫단 비우기" sub="찍을 때 맨 아랫단은 건너뛰어요.">
               <Switch label="맨 아랫단 비움" checked={settings.skipBottomRow} onChange={(v) => saveSettings({ skipBottomRow: v })} />
             </Row>
           </div>
@@ -294,7 +295,7 @@ export function StartPage() {
           </div>
           <button
             className={cx(
-              'rounded-xl border-2 border-dashed px-4 py-3.5 flex items-center gap-3 text-left transition-[background-color,border-color,color,transform,translate,scale] duration-300 ease-[var(--ease-spring)]',
+              'rounded-xl border-2 border-dashed px-4 py-2.5 flex items-center gap-3 text-left transition-[background-color,border-color,color,transform,translate,scale] duration-300 ease-[var(--ease-spring)]',
               dragging ? 'border-primary bg-soft text-primary scale-[1.02]' : listed ? 'border-line-2 text-ink-2 hover:border-primary hover:text-primary' : 'border-primary/60 bg-soft/50 text-primary hover:border-primary',
             )}
             onClick={() => {
@@ -317,13 +318,19 @@ export function StartPage() {
                 <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[24px] shrink-0', dragging && 'animate-bounce')} />
                 <span className="text-sm leading-5">
                   <span className="block font-semibold">{dragging ? '놓으면 불러와요' : listed ? '새 목록으로 바꾸기' : '목록 불러오기'}</span>
-                  <span className="block text-xs opacity-80">엑셀·CSV 파일을 끌어다 놓거나 눌러서 골라요.</span>
+                  <span className="block text-xs opacity-80">엑셀·CSV를 끌어다 놓아도 돼요.</span>
                 </span>
               </>
             )}
           </button>
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
         </section>
+
+        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0 lg:flex-1 lg:shrink lg:min-h-[150px]', lock)}>
+          <Heading icon="list_alt" title="최근 찍은 칸" />
+          <RecentCells />
+        </section>
+        </div>
       </div>
 
       {/* 스캔: 미리보기(서가가 있으면 칸 상태) · 시작 */}
@@ -406,9 +413,40 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
   )
 }
 
+/** 마지막에 손댄 칸부터. 누르면 그 칸에서 이어 찍는다 */
+function RecentCells() {
+  const shelves = useApp((s) => s.shelves)
+  const cells = useApp((s) => s.cells)
+  const settings = useApp((s) => s.settings)
+  const recent = useMemo(
+    () => orderedCells({ shelves, cells, settings }).filter((c) => c.barcodes.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20),
+    [shelves, cells, settings],
+  )
+  if (!recent.length) return <p className="text-xs text-ink-2">책을 찍으면 여기에 모여요. 누르면 그 칸에서 이어 찍을 수 있어요.</p>
+  const today = new Date().toDateString()
+  return (
+    <ul className="flex flex-col gap-1.5 max-h-60 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
+      {recent.map((c) => {
+        const at = new Date(c.updatedAt)
+        return (
+          <li key={c.id}>
+            <button className="w-full tile px-3 py-2 flex items-center gap-2 text-left hover:bg-soft transition-colors duration-200" onClick={() => void gotoCell(c).then(() => setPage('scan'))}>
+              <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{describeCell(c, shelves)}</span>
+              <span className="mono text-xs text-primary font-bold shrink-0">{c.barcodes.length}권</span>
+              <span className="text-[11px] text-ink-2 shrink-0">
+                {at.toDateString() === today ? at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${at.getMonth() + 1}/${at.getDate()}`}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function Num({ label, value }: { label: string; value: number }) {
   return (
-    <div className="tile px-3.5 py-3">
+    <div className="tile px-3.5 py-2">
       <div className="text-xs text-ink-2">{label}</div>
       <div className="text-xl font-bold mono mt-0.5">
         <CountUp value={value} />
@@ -432,11 +470,13 @@ function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean 
   )
 }
 
-/** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 순서 계산(makeSeq)을 그대로 쓴다 */
+/** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextScanCell)을 그대로 따라간다 */
 function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
   const layout = { skipBottomRow }
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
-  const seq = makeSeq(shelves, layout)
+  const perFace = usableRows(shelves[0], layout) * cols
+  const order = new Map<string, number>() // 칸 → 그 면에서 몇 번째로 찍는지
+  for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextScanCell(r, shelves, layout)) order.set(cellId(r), (order.size % perFace) + 1)
   const faceNo = new Map(faceSequence(shelves).map((f, i) => [f.shelf.id + f.face, i + 1]))
   const small = cols > 8 || rows > 8
   return (
@@ -458,17 +498,16 @@ function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: numbe
                   </span>
                   <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                     {Array.from({ length: rows * cols }, (_, i) => {
-                      const n = seq({ shelfId: s.id, face, row: Math.floor(i / cols) + 1, col: (i % cols) + 1 })
-                      const first = seq({ shelfId: s.id, face, row: 1, col: 1 }) ?? 0
+                      const n = order.get(cellId({ shelfId: s.id, face, row: Math.floor(i / cols) + 1, col: (i % cols) + 1 }))
                       const delay = { transitionDelay: `${(i % cols) * 30}ms` }
                       return (
                         <span
                           key={i}
                           style={delay}
-                          className={cx('relative overflow-hidden aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none transition-colors duration-300', n === null ? 'bg-transparent' : 'bg-soft text-primary')}
+                          className={cx('relative overflow-hidden aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none transition-colors duration-300', !n ? 'bg-transparent' : 'bg-soft text-primary')}
                         >
-                          <Hatch on={n === null} style={delay} />
-                          {n !== null && !small ? n - first + 1 : ''}
+                          <Hatch on={!n} style={delay} />
+                          {small ? '' : n}
                         </span>
                       )
                     })}
