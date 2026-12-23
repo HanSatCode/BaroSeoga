@@ -539,6 +539,8 @@ seq = (서가 순서 오프셋) + (면 인덱스 × rows × cols) + ((row-1) × 
 
 앱을 처음 열 때 `navigator.storage.persist()`로 영구 저장을 요청한다(FR-803). 거절되면 설정 화면에 "백업을 켜 두세요" 안내를 띄운다.
 
+주소에 `?demo`를 붙이면 연습용으로 열린다. IndexedDB 이름(`baroseoga-demo`), 탭 잠금, 백업 파일 이름이 모두 달라 실제 기록과 섞이지 않고, 저장소가 비어 있으면 지어낸 책 3,000권과 스캔 기록을 채운다.
+
 ### 8.2 자동 백업
 
 - 백업 폴더는 File System Access API의 `showDirectoryPicker()`로 고르고, 폴더 핸들을 `settings`에 저장한다(FR-804).

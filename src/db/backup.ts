@@ -1,8 +1,8 @@
-import { db, kvGet, kvSet, uid } from './schema'
+import { DEMO, db, kvGet, kvSet, uid } from './schema'
 import { DEFAULT_SETTINGS, type Book, type Settings } from '../core/types'
 import { download, stamp } from '../shared/download'
 
-const PREFIX = 'shelf-backup-'
+const PREFIX = DEMO ? 'demo-backup-' : 'shelf-backup-' // 같은 폴더를 골라도 실제 백업을 정리하지 않게
 const KEEP = 10
 
 // File System Access API의 권한 메서드는 lib.dom에 아직 없다
@@ -73,7 +73,7 @@ export async function backupFolderName() {
 export const askFolder = () => folder(true)
 
 /** 새 점검 전 백업 이름. 최근 10개만 남기는 정리에 걸리지 않게 앞 글자가 다르다 */
-export const inspectionName = () => `shelf-inspection-${stamp()}-${uid()}.json`
+export const inspectionName = () => `${DEMO ? 'demo' : 'shelf'}-inspection-${stamp()}-${uid()}.json`
 
 /** 백업 폴더가 있으면 거기에 쓰고 최근 10개만 남긴다(FR-807). 없으면 내려받는다. */
 export async function writeBackup(books: Book[], interactive: boolean, name = `${PREFIX}${stamp()}.json`): Promise<'folder' | 'download' | 'skipped'> {

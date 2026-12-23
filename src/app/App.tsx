@@ -3,6 +3,7 @@ import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, curren
 import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
 import { askFolder } from '../db/backup'
+import { DEMO } from '../db/schema'
 import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
@@ -95,6 +96,7 @@ export function App() {
             </span>
             <span className="font-bold tracking-tight">바로서가</span>
             {room && <span className="hidden md:inline text-sm text-muted font-medium animate-fade-in">· {room.name}</span>}
+            {DEMO && <span className="px-2 py-0.5 rounded-full bg-mis-bg text-mis text-xs font-bold whitespace-nowrap">연습용 · 실제 기록 아님</span>}
           </button>
 
           {/* 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다 */}

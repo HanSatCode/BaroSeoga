@@ -6,7 +6,10 @@ export interface KV {
   value: unknown
 }
 
-export const db = new Dexie('baroseoga') as Dexie & {
+/** 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다 */
+export const DEMO = new URLSearchParams(globalThis.location?.search).has('demo')
+
+export const db = new Dexie(DEMO ? 'baroseoga-demo' : 'baroseoga') as Dexie & {
   rooms: EntityTable<Room, 'id'>
   books: EntityTable<Book, 'barcode'>
   shelves: EntityTable<Shelf, 'id'>
