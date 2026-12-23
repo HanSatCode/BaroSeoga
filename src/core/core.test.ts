@@ -310,12 +310,14 @@ it('되돌리기: 바뀐 것만 다시 쓰고 새로 생긴 것은 지운다', (
 })
 
 describe('성능 테스트', () => {
-  it('가상 자료실에 책이 빠지거나 겹치지 않고, 칸이 순서대로 이어진다', () => {
+  it('가상 자료실에 책이 빠지거나 겹치지 않고, 칸을 위에서 아래로 돈다', () => {
     const { shelves, cells } = benchRoom(syntheticBooks(2000), cmp, { rows: 3, cols: 5 })
     const all = cells.flatMap((c) => c.barcodes)
     expect(all).toHaveLength(2000)
     expect(new Set(all).size).toBe(2000)
-    expect(cells.map(makeSeq(shelves, { skipBottomRow: false }))).toEqual(cells.map((_, i) => i))
+    expect(cells.slice(0, 4).map((c) => `${c.col}-${c.row}`)).toEqual(['1-1', '1-2', '1-3', '2-1'])
+    // 책이 꽂힌 자리는 빈틈없이 이어진다. 덜 찬 마지막 면에서도 빠지는 칸이 없다
+    expect(cells.map((c) => makeSeq(shelves, { skipBottomRow: false })(c)!).sort((a, b) => a - b)).toEqual(cells.map((_, i) => i))
   })
 })
 
