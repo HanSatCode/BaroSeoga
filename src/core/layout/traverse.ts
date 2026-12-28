@@ -1,4 +1,4 @@
-import type { CellRef, Face, Settings, Shelf } from '../types'
+import type { Cell, CellRef, Face, Settings, Shelf } from '../types'
 
 type Layout = Pick<Settings, 'skipBottomRow'>
 
@@ -34,6 +34,37 @@ export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | n
     if (!s || o === undefined || r.row > usableRows(s, l) || r.col > s.cols) return null
     return o + (r.col - 1) * usableRows(s, l) + (r.row - 1)
   }
+}
+
+/** 앞 자료실이 끝난 바로 다음 칸부터 뒤 자료실 칸을 이어 붙인다. 서가는 앞에서부터 채우고 끝에 남는 빈 서가는 뺀다. moveId는 원래 칸 id를 받아 옮겨 간 칸 id를 돌려준다 */
+export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layout) {
+  const shelves = rooms.flatMap((r) => r.shelves).map((s, i) => ({ ...s, no: i + 1 }))
+  const slots = faceSequence(shelves).flatMap(({ shelf, face }) => {
+    const rows = usableRows(shelf, l)
+    return Array.from({ length: rows * shelf.cols }, (_, i): CellRef => ({ shelfId: shelf.id, face, row: (i % rows) + 1, col: Math.floor(i / rows) + 1 }))
+  })
+  const out = new Map<string, Cell>()
+  const moved = new Map<string, string>()
+  let start = 0
+  rooms.forEach(({ shelves, cells }, n) => {
+    const seq = makeSeq(shelves, l)
+    const used = cells.filter((c) => c.barcodes.length || c.status !== 'scanning' || c.fixed?.length).flatMap((c) => seq(c) ?? [])
+    const first = n ? Math.min(...used) : 0 // 첫 자료실은 자리를 그대로 두고 뒤 자료실은 앞쪽에 찍지 않은 칸을 건너뛴다
+    const last = Math.max(...used)
+    for (const c of cells) {
+      const s = seq(c)
+      if (s === null ? !c.barcodes.length : s < first || s > last) continue
+      const { shelfId, face, row, col } = s === null ? c : slots[start + s - first] // 서가 크기 밖 칸은 옮길 자리를 알 수 없어 그대로 둔다
+      const id = cellId({ shelfId, face, row, col })
+      moved.set(c.id, id)
+      out.set(id, { ...c, id, shelfId, face, row, col })
+    }
+    if (used.length) start += last - first + 1
+  })
+  const moveId = (id: string) => moved.get(id)
+  const cells = [...out.values()].map((c) => (c.fixed ? { ...c, fixed: c.fixed.map((m) => ({ ...m, targetCellId: m.targetCellId && (moveId(m.targetCellId) ?? m.targetCellId) })) } : c))
+  const end = Math.max(0, ...cells.map((c) => shelves.findIndex((s) => s.id === c.shelfId)))
+  return { shelves: shelves.slice(0, end + 1), cells, moveId }
 }
 
 /** 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 찍는 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 찍을 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507). */

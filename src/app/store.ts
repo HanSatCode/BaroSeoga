@@ -4,7 +4,7 @@ import { inspectionName, writeBackup } from '../db/backup'
 import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type Settings, type Shelf } from '../core/types'
 import { compare } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
-import { cellId, describeCell, makeSeq, nextCell, parseCellId, usableCell } from '../core/layout/traverse'
+import { cellId, chainCells, describeCell, makeSeq, nextCell, parseCellId, usableCell } from '../core/layout/traverse'
 import { joinRooms, leaveRoom, replaceList } from '../core/export/report'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
 import { diffById } from '../core/diff'
@@ -269,29 +269,36 @@ export async function deleteRoom(roomId: string) {
   await kvSet('lastPosition', null)
 }
 
-/** 고른 자료실들을 첫 자료실 하나로 합치고 서가 번호를 고른 순서대로 1번부터 다시 붙인다. 되돌릴 수 없어 백업이 끝난 뒤에만 합친다. */
-export async function mergeRooms(ids: string[]) {
+/** 고른 자료실들을 첫 자료실 하나로 합친다. 서가를 고른 순서대로 잇고 1번부터 번호를 다시 붙인다. byCell이면 앞 자료실이 끝난 바로 다음 칸부터 잇는다. 되돌릴 수 없어 백업이 끝난 뒤에만 합친다. */
+export async function mergeRooms(ids: string[], byCell = false) {
   const [to, ...from] = ids
   if (!from.length) return
+  const parts = await Promise.all(
+    ids.map(async (id) => ({ shelves: (await db.shelves.where('roomId').equals(id).toArray()).sort((a, b) => a.no - b.no), cells: await db.cells.where('roomId').equals(id).toArray() })),
+  )
+  const merged = byCell
+    ? chainCells(parts, get().settings)
+    : { shelves: parts.flatMap((p) => p.shelves).map((s, i) => ({ ...s, no: i + 1 })), cells: parts.flatMap((p) => p.cells), moveId: (id: string): string | undefined => id }
   // 한 자료실에서 책은 한 칸에만 있어야 한다. 어느 칸이 맞는지 앱은 알 수 없으니 합치지 않고 알린다
   const seen = new Set<string>()
-  const twice = (await db.cells.where('roomId').anyOf(ids).toArray()).flatMap((c) => c.barcodes).filter((b) => seen.has(b) || !seen.add(b))
+  const twice = merged.cells.flatMap((c) => c.barcodes).filter((b) => seen.has(b) || !seen.add(b))
   if (twice.length) return toast(`두 번 찍힌 책이 ${twice.length}권 있어요 (${bookName(get().books, twice[0]) || twice[0]}). 한쪽 칸에서 뺀 뒤 합쳐 주세요`, 'bad')
   if (!(await backupNow(inspectionName()))) return
   const { rooms, current } = get()
   const books = joinRooms(get().books, from, to)
-  const shelves = (await db.shelves.where('roomId').anyOf(ids).toArray()).sort((a, b) => ids.indexOf(a.roomId) - ids.indexOf(b.roomId) || a.no - b.no)
   await db.transaction('rw', [db.rooms, db.shelves, db.cells, db.adjustments, db.inspections, db.books], async () => {
-    // 칸 기록은 서가 id로 묶여 있어 서가 번호를 바꿔도 그대로 따라온다
-    await db.shelves.bulkPut(shelves.map((s, i) => ({ ...s, roomId: to, no: i + 1 })))
-    for (const t of ['cells', 'adjustments', 'inspections']) await db.table(t).where('roomId').anyOf(from).modify({ roomId: to })
+    for (const t of ['shelves', 'cells']) await db.table(t).where('roomId').anyOf(ids).delete()
+    await db.shelves.bulkPut(merged.shelves.map((s) => ({ ...s, roomId: to })))
+    await db.cells.bulkPut(merged.cells.map((c) => ({ ...c, roomId: to })))
+    await db.adjustments.where('roomId').anyOf(ids).modify((a) => void Object.assign(a, { roomId: to, fromCellId: merged.moveId(a.fromCellId) ?? a.fromCellId, toCellId: merged.moveId(a.toCellId) ?? a.toCellId }))
+    await db.inspections.where('roomId').anyOf(from).modify({ roomId: to })
     await db.rooms.bulkDelete(from)
     await saveBooks(books)
   })
   // 남겨 둔 목록 파일은 자료실 하나의 것이라, 합친 뒤 다시 적용하면 나머지 책이 목록에서 빠진다
   await db.kv.bulkDelete(ids.map(listFileKey))
   // 판정이 끝난 뒤에 목록에서 뺀다. 같이 하면 화면이 멈춰 접히는 애니메이션이 보이지 않는다
-  await selectRoom(to, current ? cellId(current) : undefined)
+  await selectRoom(to, current ? merged.moveId(cellId(current)) : undefined)
   set({ rooms: rooms.filter((r) => !from.includes(r.id)), books, dirty: true })
   toast(`자료실 ${ids.length}개를 합쳤어요`, 'ok')
 }

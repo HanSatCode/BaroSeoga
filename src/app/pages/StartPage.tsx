@@ -84,6 +84,7 @@ export function StartPage() {
   const [removing, setRemoving] = useState<Room | null>(null)
   const [picks, setPicks] = useState<string[] | null>(null) // 합칠 자료실을 누른 순서대로 담는다. null이면 합치는 중이 아니다
   const [merging, setMerging] = useState({ open: false, names: '' })
+  const [byCell, setByCell] = useState(false)
   const picking = usePresence(!!picks, 240)
   // 합치거나 지운 자료실도 접히는 애니메이션이 끝날 때까지 목록에 남겨 둔다
   const [shown, setShown] = useState(rooms)
@@ -174,13 +175,13 @@ export function StartPage() {
                       className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
                     >
                       {at >= 0 ? (
-                        <span className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold">{at + 1}</span>
+                        <span key={at} className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
                       ) : (
                         <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors', on ? 'text-primary' : 'text-muted')} />
                       )}
                       <span className="flex-1 min-w-0">
                         <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
-                        {at === 0 && <span className="block text-sm text-ink-2">이 자료실로 합쳐요</span>}
+                        {at === 0 && <span className="block text-sm text-ink-2 animate-grow-in">이 자료실로 합쳐요</span>}
                         {on && !picks && <span className="block text-sm text-ink-2">서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</span>}
                       </span>
                     </button>
@@ -406,10 +407,37 @@ export function StartPage() {
       <ConfirmDialog
         open={merging.open}
         title="자료실 합치기"
-        message={`${merging.names} 순서로 합치고 서가 번호를 1번부터 새로 붙여요. 찍은 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.`}
+        message={
+          <>
+            {merging.names} 순서로 합쳐요. 어떻게 이을지 골라 주세요.
+            <span className="relative grid auto-rows-fr gap-2 my-3">
+              {/* 고른 쪽으로 미끄러지는 선택 표시 */}
+              <span aria-hidden className={cx('absolute z-10 inset-x-0 top-0 h-[calc(50%-4px)] rounded-2xl border-2 border-primary bg-primary/10 pointer-events-none transition-transform duration-300 ease-[var(--ease-out)]', byCell && 'translate-y-[calc(100%+8px)]')} />
+              {[
+                { cell: false, label: '서가로 잇기', sub: '다음 자료실을 새 서가부터 시작해요.' },
+                { cell: true, label: '칸으로 잇기', sub: '앞 자료실이 끝난 바로 다음 칸부터 이어요.\n끝에 남는 빈 서가는 지워요.' },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  aria-pressed={byCell === o.cell}
+                  onClick={() => setByCell(o.cell)}
+                  className="rounded-2xl px-4 py-3 flex items-center gap-4 text-left bg-tile hover:bg-soft transition-colors duration-200"
+                >
+                  <MergePreview byCell={o.cell} />
+                  <span>
+                    <span className="block font-bold text-ink">{o.label}</span>
+                    <span className="block text-xs leading-5 whitespace-pre-line">{o.sub}</span>
+                  </span>
+                </button>
+              ))}
+            </span>
+            서가 번호는 1번부터 새로 붙이고 찍은 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.
+          </>
+        }
         action={{ label: '합치기', icon: 'drive_file_move' }}
         onConfirm={async () => {
-          await mergeRooms(picks!)
+          await mergeRooms(picks!, byCell)
           setPicks(null)
           setTable(null) // 합치기 전에 읽은 목록을 다시 적용하면 다른 자료실 책이 빠진다
         }}
@@ -513,6 +541,25 @@ function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean 
           className={cx('rounded-[2px] transition-colors duration-300', on ? 'bg-primary' : 'bg-line-2')}
           style={{ transitionDelay: on ? `${(Math.floor(i / cols) + (i % cols)) * 25}ms` : '0ms' }}
         />
+      ))}
+    </span>
+  )
+}
+
+/** 합치기 방식을 보여 주는 그림. 서가 두 개에서 앞 자료실(파란 칸)이 끝난 뒤 다음 자료실(보라 칸)이 어디부터 차는지 되풀이해 보여 준다 */
+function MergePreview({ byCell }: { byCell: boolean }) {
+  const [used, size, more] = [7, 12, 5]
+  const from = byCell ? used : size
+  return (
+    <span aria-hidden className="flex gap-1.5 shrink-0">
+      {[0, size].map((start) => (
+        <span key={start} className={cx('grid grid-rows-3 grid-flow-col gap-[3px] p-1.5 rounded-lg bg-surface ring-1 ring-line', byCell && start > 0 && 'opacity-40')}>
+          {Array.from({ length: size }, (_, i) => start + i).map((n) => (
+            <span key={n} className={cx('w-2.5 h-2.5 rounded-[3px]', n < used ? 'bg-primary' : 'bg-line-2')}>
+              {n >= from && n < from + more && <span className="block w-full h-full rounded-[3px] bg-cell-other animate-chain" style={{ animationDelay: `${(n - from) * 0.22}s` }} />}
+            </span>
+          ))}
+        </span>
       ))}
     </span>
   )

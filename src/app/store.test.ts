@@ -85,6 +85,37 @@ it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 찍은 �
   expect(JSON.parse([...files.values()][0]).rooms).toHaveLength(3) // 합치기 전 상태가 백업에 남는다
 })
 
+it('칸으로 이어 합치면 앞 자료실이 끝난 바로 다음 칸부터 채운다', async () => {
+  fakeFolder()
+  const first = S().roomId!
+  await app.updateShelf({ ...S().shelves[0], faces: 1 }) // 네 칸짜리 서가
+  const shelf = S().shelves[0].id
+  await app.scan('A')
+  await app.nextCellAction()
+  await app.scan('B')
+  await app.nextCellAction()
+  await app.createRoom('2실')
+  await app.startScan()
+  const other = S().shelves[0].id
+  await app.addShelf()
+  await app.gotoCell({ shelfId: other, face: 'A', row: 2, col: 1 }) // 앞쪽에 찍지 않은 칸은 건너뛰고
+  await app.scan('C')
+  await app.gotoCell({ shelfId: other, face: 'A', row: 2, col: 2 }) // 중간에 비워 둔 칸은 그대로 둔다
+  await app.scan('D')
+  await app.mergeRooms([first, S().roomId!], true)
+
+  expect(S().rooms.map((r) => r.id)).toEqual([first])
+  expect(S().shelves.map((s) => [s.id, s.no, s.roomId])).toEqual([[shelf, 1, first], [other, 2, first]])
+  expect(await db.shelves.count()).toBe(2) // 끝에 남은 빈 서가는 지운다
+  expect((await db.cells.toArray()).map((c) => [c.id, c.roomId, c.barcodes.join('')]).sort((a, b) => (a[2] < b[2] ? -1 : 1))).toEqual([
+    [`${shelf}:A:1:1`, first, 'A'],
+    [`${shelf}:A:2:1`, first, 'B'],
+    [`${shelf}:A:1:2`, first, 'C'],
+    [`${other}:A:1:1`, first, 'D'],
+  ])
+  expect(S().current).toEqual({ shelfId: other, face: 'A', row: 1, col: 1 }) // 보던 칸도 따라간다
+})
+
 it('두 번 찍힌 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
   const { dir } = fakeFolder()
   const first = S().roomId!

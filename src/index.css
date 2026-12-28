@@ -80,6 +80,7 @@
   --animate-sheet-out: sheet-out 0.26s var(--ease-in) both;
   --animate-spin: spin 0.9s linear infinite;
   --animate-scanline: scanline 1.8s ease-in-out infinite alternate;
+  --animate-chain: chain 3.4s var(--ease-out) infinite backwards;
 
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
@@ -104,6 +105,7 @@
   @keyframes sheet-in { from { transform: translateY(100%); } }
   @keyframes sheet-out { to { transform: translateY(100%); } }
   @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes chain { 0%, 100% { opacity: 0; transform: scale(0.4); } 10%, 85% { opacity: 1; transform: none; } }
   @keyframes scanline { from { transform: translateY(-60px); } to { transform: translateY(60px); } }
 }
 
