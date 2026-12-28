@@ -253,7 +253,7 @@ export function ScanPage() {
               await deleteShelf(viewShelf!.id)
               toast(`${no}번 서가를 지웠어요. Ctrl+Z로 되돌릴 수 있어요`, 'ok')
             }}
-            onAdd={() => void addShelf()}
+            onAdd={() => void queue(!next && curCell?.barcodes.length ? nextCellAction : addShelf)} // 마지막 칸을 다 찍고 누르면 그 칸도 완료로 남긴다
           />
         )}
 
@@ -329,6 +329,20 @@ export function ScanPage() {
           </div>
           <AutoHeight pad>
             <ResultBanner result={result} />
+            {/* 마지막 서가의 마지막 칸: Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 눈에 띄게 알린다 */}
+            {!next && (
+              <div className="relative mt-3 rounded-2xl border-2 border-primary bg-soft p-3.5 [@media(max-height:760px)]:py-1.5 flex flex-wrap items-center gap-3 animate-fade-up">
+                <span className="absolute inset-0 rounded-2xl animate-ring [animation-iteration-count:3] [animation-delay:.4s] pointer-events-none" />
+                <Icon name="shelves" className="!text-[26px] text-primary" />
+                <div className="flex-1 min-w-44">
+                  <p className="font-bold text-ink">마지막 칸이에요</p>
+                  <p className="text-sm text-ink-2 [@media(max-height:760px)]:hidden">찍을 서가가 더 있으면 다음 서가를 추가해 주세요.</p>
+                </div>
+                <button className="btn-primary h-11 [@media(max-height:760px)]:h-9 px-4 text-sm" onClick={() => queue(nextCellAction)}>
+                  <Icon name="add" className="!text-[18px]" /> {Math.max(...shelves.map((s) => s.no)) + 1}번 서가 추가 <kbd className="font-mono text-xs opacity-80">Enter</kbd>
+                </button>
+              </div>
+            )}
           </AutoHeight>
         </div>
 
