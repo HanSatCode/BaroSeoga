@@ -6,10 +6,13 @@ export interface KV {
   value: unknown
 }
 
+const params = new URLSearchParams(globalThis.location?.search)
+/** 주소에 ?tutorial을 붙이면 퀘스트로 배우는 연습용. 데모와도 저장소가 달라 열 때마다 비우고 처음부터 시작한다 */
+export const TUTORIAL = params.has('tutorial')
 /** 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다 */
-export const DEMO = new URLSearchParams(globalThis.location?.search).has('demo')
+export const DEMO = TUTORIAL || params.has('demo')
 
-export const db = new Dexie(DEMO ? 'baroseoga-demo2' : 'baroseoga') as Dexie & {
+export const db = new Dexie(TUTORIAL ? 'baroseoga-tutorial' : DEMO ? 'baroseoga-demo2' : 'baroseoga') as Dexie & {
   rooms: EntityTable<Room, 'id'>
   books: EntityTable<Book, 'barcode'>
   shelves: EntityTable<Shelf, 'id'>

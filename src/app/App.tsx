@@ -3,13 +3,14 @@ import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, curren
 import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
 import { askFolder } from '../db/backup'
-import { DEMO } from '../db/schema'
+import { DEMO, TUTORIAL } from '../db/schema'
 import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { BenchPanel } from './components/BenchPanel'
+import { Quests } from './components/Quests'
 
 export function App() {
   const ready = useApp((s) => s.ready)
@@ -111,6 +112,7 @@ export function App() {
               <button
                 key={value}
                 aria-current={page === value ? 'page' : undefined}
+                data-quest={`nav-${value}`}
                 onClick={() => go(value)}
                 className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 hover:bg-tile hover:text-ink')}
               >
@@ -153,6 +155,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      {TUTORIAL && ready && !otherTab && <Quests />}
 
       <main inert={!!bench} className="flex-1 w-full px-6 py-4 lg:min-h-0">
         {otherTab ? (

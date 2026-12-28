@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEMO, db, kvGet, kvSet, uid } from '../db/schema'
+import { db, kvGet, kvSet, uid } from '../db/schema'
 import { inspectionName, writeBackup } from '../db/backup'
 import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Room, type Settings, type Shelf } from '../core/types'
 import { compare } from '../core/callnumber/compare'
@@ -171,7 +171,7 @@ async function savePosition() {
 // ───── 시작 ─────
 export const RESUME_PAGE = 'resumePage'
 
-const TAB_LOCK = DEMO ? 'baroseoga-demo-tab' : 'baroseoga-tab' // 저장소가 다르니 연습용과 실제는 같이 열 수 있다
+const TAB_LOCK = `${db.name}-tab` // 저장소가 다르니 연습용과 실제는 같이 열 수 있다
 /** 탭마다 기록을 따로 들고 있어 둘을 같이 쓰면 서로 덮어쓴다. 먼저 연 탭이 닫힐 때까지 기다린다 */
 export const onlyTab = () =>
   new Promise<void>((resolve) => {

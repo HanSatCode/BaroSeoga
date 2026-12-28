@@ -338,7 +338,7 @@ export function ScanPage() {
                   <p className="font-bold text-ink">마지막 칸이에요</p>
                   <p className="text-sm text-ink-2 [@media(max-height:760px)]:hidden">찍을 서가가 더 있으면 다음 서가를 추가해 주세요.</p>
                 </div>
-                <button className="btn-primary h-11 [@media(max-height:760px)]:h-9 px-4 text-sm" onClick={() => queue(nextCellAction)}>
+                <button data-quest="add-shelf" className="btn-primary h-11 [@media(max-height:760px)]:h-9 px-4 text-sm" onClick={() => queue(nextCellAction)}>
                   <Icon name="add" className="!text-[18px]" /> {Math.max(...shelves.map((s) => s.no)) + 1}번 서가 추가 <kbd className="font-mono text-xs opacity-80">Enter</kbd>
                 </button>
               </div>
@@ -377,7 +377,7 @@ export function ScanPage() {
               <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setPicked(curCell!.barcodes.slice(curCell!.barcodes.indexOf(chosen[0])))}>
                 끝까지 고르기
               </button>
-              <button className="btn-primary h-8 px-3 text-xs" disabled={!next} onClick={() => sendTo(cellId(next!))}>
+              <button data-quest="send" className="btn-primary h-8 px-3 text-xs" disabled={!next} onClick={() => sendTo(cellId(next!))}>
                 다음 칸으로
               </button>
             </div>
@@ -524,7 +524,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
     tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })
   }, [count])
   return (
-    <div className="tile px-1 pb-3 lg:flex-1 lg:min-h-0 flex flex-col">
+    <div data-quest="spines" className="tile px-1 pb-3 lg:flex-1 lg:min-h-0 flex flex-col">
     <div ref={tray} className="overflow-x-auto flex-1 min-h-0 flex flex-col justify-end px-3 pt-5">
       <div
         className="flex items-end gap-2 w-max min-w-full min-h-[176px] lg:flex-1 border-b-[6px] border-beige pr-3" // 책이 많아 넘쳐도 받침대가 끝까지 이어지게
@@ -657,6 +657,7 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
               <div className="text-sm font-semibold text-primary mt-1 leading-5">{moveText(m, books, shelves)}</div>
             </div>
             <button
+              data-quest="done"
               className="self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
               disabled={!!leaving}
               onClick={() => {

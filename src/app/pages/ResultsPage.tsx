@@ -186,7 +186,7 @@ export function ResultsPage() {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <div className="flex flex-wrap items-center gap-3">
             <Heading icon="list_alt" title={all ? '점검 결과' : picked.length === 1 ? `${picked[0].shelf.no}번 서가 점검 결과` : `서가 ${picked.length}개 점검 결과`} />
-            <Segmented value={settings.cumulative ? 'all' : 'now'} onChange={(v) => saveSettings({ cumulative: v === 'all' })} options={[{ value: 'now', label: '현재' }, { value: 'all', label: '누적' }]} />
+            <span data-quest="cumulative"><Segmented value={settings.cumulative ? 'all' : 'now'} onChange={(v) => saveSettings({ cumulative: v === 'all' })} options={[{ value: 'now', label: '현재' }, { value: 'all', label: '누적' }]} /></span>
             <span className="text-xs text-ink-2">{settings.cumulative ? '이미 옮기거나 추가한 책까지 모두 보여줘요' : '아직 처리하지 않은 책만 보여줘요'}</span>
           </div>
           <p className="text-sm text-ink-2">

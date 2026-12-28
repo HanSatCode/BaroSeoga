@@ -8,6 +8,7 @@ import { cellId, describeCell, faceName, faceSequence, nextCell, usableRows } fr
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 import { cellProblem } from '../../core/judge/cell'
+import { TUTORIAL } from '../../db/schema'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
 
@@ -363,6 +364,18 @@ export function StartPage() {
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
         </section>
 
+        {!TUTORIAL && (
+          <a href="?tutorial" inert={!!loading} className={cx('card lift p-4 flex items-center gap-3 shrink-0', lock)}>
+            <span className="w-9 h-9 rounded-[11px] bg-mis-bg text-mis inline-flex items-center justify-center shrink-0">
+              <Icon name="star" fill />
+            </span>
+            <span className="flex-1">
+              <span className="block font-bold">튜토리얼</span>
+              <span className="block text-xs text-ink-2">연습용 책으로 퀘스트를 깨며 배워요.</span>
+            </span>
+            <Icon name="chevron_right" className="text-ink-2" />
+          </a>
+        )}
         </div>
       </div>
 
@@ -383,7 +396,7 @@ export function StartPage() {
               <span className="text-ink-2">1번 서가 앞면 1칸 1단부터 시작해요.</span>
             )}
           </div>
-          <button className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
+          <button data-quest="start" className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
             {shelves.length ? '이어서 스캔하기' : '스캔 시작하기'}
             <Icon name="arrow_forward" className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>
