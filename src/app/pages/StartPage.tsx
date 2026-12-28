@@ -177,12 +177,12 @@ export function StartPage() {
                       {at >= 0 ? (
                         <span key={at} className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
                       ) : (
-                        <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors', on ? 'text-primary' : 'text-muted')} />
+                        <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors animate-pop-in', on ? 'text-primary' : 'text-muted')} />
                       )}
                       <span className="flex-1 min-w-0">
                         <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
-                        {at === 0 && <span className="block text-sm text-ink-2 animate-grow-in">이 자료실로 합쳐요</span>}
-                        {on && !picks && <span className="block text-sm text-ink-2">서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</span>}
+                        <SubLine show={at === 0}>이 자료실로 합쳐요</SubLine>
+                        <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</SubLine>
                       </span>
                     </button>
                     <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
@@ -375,7 +375,7 @@ export function StartPage() {
         <Heading icon="barcode_scanner" title="스캔" />
         <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} skipBottomRow={settings.skipBottomRow} />}</div>
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
-          <div className="flex-1 min-w-[180px] text-sm">
+          <div key={room?.id} className="flex-1 min-w-[180px] text-sm animate-fade-up">
             {!room ? (
               <span className="text-muted">먼저 자료실을 만들거나 골라 주세요.</span>
             ) : current && shelves.length > 0 ? (
@@ -460,6 +460,17 @@ export function StartPage() {
         onClose={() => setClearing(false)}
       />
     </div>
+  )
+}
+
+/** 자료실 이름 아래 한 줄. 나타날 때는 펴지고 사라질 때는 접힌다 */
+function SubLine({ show, children }: { show: boolean; children: ReactNode }) {
+  const last = useRef(children)
+  if (show) last.current = children // 접히는 동안 다른 자료실의 숫자로 바뀌지 않게 마지막 내용을 둔다
+  return (
+    <span aria-hidden={!show} className={cx('grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-out)]', show ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0')}>
+      <span className="min-h-0 overflow-hidden text-sm text-ink-2">{last.current}</span>
+    </span>
   )
 }
 
@@ -664,16 +675,16 @@ function RoomMap() {
   return (
     <div className="tile p-5 flex flex-col gap-4 lg:min-h-0 h-full">
       <div className="grid grid-cols-4 gap-2.5">
-        <MapStat label="서가" value={`${shelves.length}개`} />
-        <MapStat label="찍은 칸" value={`${done.toLocaleString()} / ${total.toLocaleString()}`} />
-        <MapStat label="찍은 책" value={`${books.toLocaleString()}권`} />
-        <MapStat label="옮길 책" value={`${moves.toLocaleString()}권`} tone={moves ? 'text-mis' : undefined} />
+        <MapStat label="서가" value={<><CountUp value={shelves.length} />개</>} />
+        <MapStat label="찍은 칸" value={<><CountUp value={done} /> / <CountUp value={total} /></>} />
+        <MapStat label="찍은 책" value={<><CountUp value={books} />권</>} />
+        <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
         {/* 칸이 MAX_CELL보다 커지지 않게 서가 폭에 상한을 두고 가운데로 모은다 */}
-        <div className="grid gap-3 justify-center" style={{ gridTemplateColumns: `repeat(${perLine}, minmax(0, ${trackWidth(MAX_CELL, maxCols)}px))` }}>
-          {shelves.map((s) => (
-            <div key={s.id} className="flex flex-col gap-1.5">
+        <div className="grid gap-3 justify-center stagger" style={{ gridTemplateColumns: `repeat(${perLine}, minmax(0, ${trackWidth(MAX_CELL, maxCols)}px))` }}>
+          {shelves.map((s, i) => (
+            <div key={s.id} style={nth(Math.min(i, 10))} className="flex flex-col gap-1.5">
               <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
               <div className="grid grid-cols-2 gap-2">
                 {faces(s).map((face) => (
@@ -713,7 +724,7 @@ function RoomMap() {
   )
 }
 
-function MapStat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function MapStat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <div className="bg-surface rounded-xl px-3 py-2.5 ring-1 ring-line">
       <div className="text-[11px] text-ink-2">{label}</div>
