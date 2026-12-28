@@ -1,3 +1,5 @@
+import type { Move } from './judge/cell'
+
 export type RoomType = 'domestic' | 'foreign' // 표시용. 기능과 정렬 규칙은 같다
 
 export interface Room {
@@ -64,6 +66,7 @@ export interface Cell extends CellRef {
   status: 'scanning' | 'done' | 'empty'
   excludeSort: boolean
   barcodes: string[]
+  fixed?: Move[] // 이 칸에서 찾아 옮긴 책. 누적 결과에서 센다
   updatedAt: number
 }
 
@@ -88,6 +91,7 @@ export interface Settings {
   defaultShelfSize: { rows: number; cols: number }
   skipBottomRow: boolean
   crowdedThreshold: number
+  cumulative: boolean // 결과보기에서 이미 옮기거나 추가한 책까지 센다
   volume: number // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 }
   autoUpdate: boolean // 새 버전을 조용한 순간에 저절로 적용
@@ -97,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultShelfSize: { rows: 6, cols: 6 },
   skipBottomRow: false,
   crowdedThreshold: 5,
+  cumulative: false,
   volume: 0.7,
   autoBackup: { enabled: false, interval: 'cell' },
   autoUpdate: true,

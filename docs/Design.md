@@ -137,6 +137,7 @@ interface Cell extends CellRef {
   status: 'scanning' | 'done' | 'empty';
   excludeSort: boolean;     // 정렬 제외 칸 (신착·전시)
   barcodes: string[];       // 왼쪽부터 찍은 순서
+  fixed?: Move[];           // 이 칸에서 찾아 옮긴 책 (FR-907)
   updatedAt: number;
 }
 
@@ -181,6 +182,7 @@ interface Settings {
   defaultShelfSize: { rows: number; cols: number };  // FR-412
   skipBottomRow: boolean;                             // FR-405
   crowdedThreshold: number;                           // FR-508, 기본 5
+  cumulative: boolean;                                // FR-907, 기본 false
   volume: number;                                     // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 };
   lastPosition?: { roomId: string; cellId: string };  // FR-802
@@ -411,9 +413,9 @@ seq = (서가 순서 오프셋) + (면 인덱스 × rows × cols) + ((col-1) × 
 | 시트 | 내용 | 관련 요구사항 |
 |---|---|---|
 | 칸별 결과 | 칸 위치, 칸 안 순서, 바코드, 청구기호, 서명, 조치 | FR-901 |
-| 옮길 책 | 옮길 책만, 안내 문구 포함 | FR-901 |
+| 옮길 책 | 옮길 책만, 안내 문구 포함. 누적이면 이미 옮긴 책도 "완료"로 포함 | FR-901, FR-907 |
 | 확인 안 됨 | 서가에서 찍히지 않은 책 | FR-902 |
-| 목록에 없음 | 찍었지만 목록에 없는 바코드 | FR-902 |
+| 목록에 없음 | 찍었지만 목록에 없는 바코드. 누적이면 추가한 책도 포함(임시 번호 제외) | FR-902, FR-907 |
 | 직접 추가 | 직접 추가한 책 (임시 번호 포함), 추가한 시각과 칸 위치 | FR-902 |
 | 경계 조정 | 조정 기록 | FR-903 |
 | 통계 | 자료실별·서가별 권수, 오배가 수, 오배가율 | FR-904 |

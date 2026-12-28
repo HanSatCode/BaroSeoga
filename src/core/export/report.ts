@@ -27,6 +27,7 @@ export interface Report {
   orphans: Cell[]
   judgement: Judgement
   moves: Map<string, Move[]>
+  done: Map<string, Move[]> // 이미 옮긴 책. 누적으로 볼 때만 채운다
   missing: Book[]
   unknown: { barcode: string; cell: Cell }[]
   shelves: ShelfStat[]
@@ -74,11 +75,17 @@ export function buildReport(data: RoomData, books: Map<string, Book>, settings: 
   const judgement = judgeRoom(ordered, books, cmp)
   const moves = roomMoves(ordered, judgement, books, cmp)
   const kindOf = (b: string) => judgement.verdicts.get(b)?.kind
+  // 임시 번호는 바코드를 찍어서 나온 오류가 아니므로 누적에서도 뺀다
+  const unlisted = (b: string) => !books.has(b) || (settings.cumulative && books.get(b)!.source === 'manual' && !b.startsWith('TMP-'))
+  // 옮긴 뒤 다시 틀렸거나 여러 칸에서 옮긴 책도 한 번만 센다
+  const seen = new Set([...moves.values()].flat().map((m) => m.barcode))
+  const done = new Map(ordered.map((c) => [c.id, settings.cumulative ? (c.fixed ?? []).filter((m) => !seen.has(m.barcode) && seen.add(m.barcode)) : []]))
 
   const stat = (cells: Cell[]) => {
     const all = cells.flatMap((c) => c.barcodes)
-    const misordered = all.filter((b) => kindOf(b) === 'misordered').length
-    const otherCell = all.filter((b) => kindOf(b) === 'otherCell').length
+    const fixed = cells.flatMap((c) => done.get(c.id) ?? [])
+    const count = (kind: Move['kind']) => all.filter((b) => kindOf(b) === kind).length + fixed.filter((m) => m.kind === kind).length
+    const [misordered, otherCell] = [count('misordered'), count('otherCell')]
     return { cells: cells.length, books: all.length, misordered, otherCell, rate: all.length ? (misordered + otherCell) / all.length : 0 }
   }
 
@@ -88,9 +95,10 @@ export function buildReport(data: RoomData, books: Map<string, Book>, settings: 
     orphans,
     judgement,
     moves,
+    done,
     // 다른 자료실 목록의 책과, 찍었지만 서가 크기 밖에 남은 책은 "확인 안 됨"으로 세지 않는다
     missing: findMissing(ordered, judgement, books, cmp).filter((b) => inRoom(b, data.room.id) && !stray.has(b.barcode)),
-    unknown: ordered.flatMap((cell) => cell.barcodes.filter((b) => !books.has(b)).map((barcode) => ({ barcode, cell }))),
+    unknown: ordered.flatMap((cell) => cell.barcodes.filter(unlisted).map((barcode) => ({ barcode, cell }))),
     shelves: [...data.shelves].sort((a, b) => a.no - b.no).map((shelf) => ({ shelf, ...stat(ordered.filter((c) => c.shelfId === shelf.id)) })),
     total: stat(ordered),
   }

@@ -507,11 +507,18 @@ export async function removeFromCell(index: number) {
   showResult({ kind: 'info', label: '책 빼기', title: bookName(get().books, barcode) || barcode, message: '이 칸 기록에서 뺐어요' })
 }
 
+/** 틀린 책을 옮기기 전에 그 오류를 칸에 남긴다. 옮기면 판정에서 사라져 누적 결과에서 셀 수 없다 */
+function keepError(cell: Cell, barcode: string): Cell {
+  const m = cellMoves(cell, get().judgement, get().books, compare).find((x) => x.barcode === barcode)
+  return m ? { ...cell, fixed: [...(cell.fixed ?? []).filter((x) => x.barcode !== barcode), m] } : cell
+}
+
 /** 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다. */
 export async function completeMove(m: Move) {
   const before = get()
-  const cell = currentCell()
-  if (!cell?.barcodes.includes(m.barcode)) return
+  const found = currentCell()
+  if (!found?.barcodes.includes(m.barcode)) return
+  const cell = keepError(found, m.barcode)
   const now = Date.now()
   if (m.kind === 'misordered' || !m.targetCellId) {
     await saveCells({ ...cell, barcodes: applyMove(cell.barcodes, m).from, updatedAt: now })
@@ -529,8 +536,9 @@ export async function completeMove(m: Move) {
  */
 export async function moveBook(barcode: string, toCellId: string, index?: number) {
   const s = get()
-  const from = [...s.cells.values()].find((c) => c.barcodes.includes(barcode))
-  if (!from) return
+  const found = [...s.cells.values()].find((c) => c.barcodes.includes(barcode))
+  if (!found) return
+  const from = keepError(found, barcode)
   const same = from.id === toCellId
   const target = same ? from : (s.cells.get(toCellId) ?? blankCell(parseCellId(toCellId)))
   const list = target.barcodes.filter((b) => b !== barcode)
@@ -622,7 +630,7 @@ export async function moveOrphanHere(orphan: Cell) {
   const s = get()
   if (!s.current) return
   const here = currentCell() ?? blankCell(s.current)
-  await saveCells({ ...here, barcodes: [...here.barcodes, ...orphan.barcodes], updatedAt: Date.now() })
+  await saveCells({ ...here, barcodes: [...here.barcodes, ...orphan.barcodes], fixed: [...(here.fixed ?? []), ...(orphan.fixed ?? [])], updatedAt: Date.now() })
   await db.cells.delete(orphan.id)
   const cells = new Map(get().cells)
   cells.delete(orphan.id)

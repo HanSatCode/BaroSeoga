@@ -37,14 +37,15 @@ export async function reportXlsx(r: Report, books: Map<string, Book>): Promise<A
   )
   sheet(
     '옮길 책',
-    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['바코드', 14], ['청구기호', 28], ['서명', 40], ['안내', 70]],
-    r.ordered.flatMap((c) =>
-      (r.moves.get(c.id) ?? []).map((m, i) => [where(c.id), i + 1, KIND[m.kind], m.barcode, books.get(m.barcode)?.callNumber ?? '', books.get(m.barcode)?.title ?? '', moveText(m, books, shelves)]),
-    ),
+    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['바코드', 14], ['청구기호', 28], ['서명', 40], ['안내', 70], ['상태', 8]],
+    r.ordered.flatMap((c) => {
+      const left = r.moves.get(c.id) ?? []
+      return [...left, ...(r.done.get(c.id) ?? [])].map((m, i) => [where(c.id), i + 1, KIND[m.kind], m.barcode, books.get(m.barcode)?.callNumber ?? '', books.get(m.barcode)?.title ?? '', moveText(m, books, shelves), i < left.length ? '남음' : '완료'])
+    }),
     [4],
   )
   sheet('확인 안 됨', [['바코드', 14], ['청구기호', 28], ['서명', 40]], r.missing.map((b) => [b.barcode, b.callNumber, b.title]), [1])
-  sheet('목록에 없음', [['바코드', 14], ['찍은 칸', 26]], r.unknown.map((u) => [u.barcode, where(u.cell.id)]), [1])
+  sheet('목록에 없음', [['바코드', 14], ['찍은 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']), [1])
   const placed = new Map(r.ordered.flatMap((c) => c.barcodes.map((b) => [b, c.id] as const)))
   sheet(
     '직접 추가',

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, currentRoom, deleteManualBook } from '../store'
-import { CountUp, Icon, Spinner, cx, toast } from '../../shared/ui'
+import { useApp, currentRoom, deleteManualBook, saveSettings } from '../store'
+import { CountUp, Icon, Segmented, Spinner, cx, toast } from '../../shared/ui'
 import { db } from '../../db/schema'
 import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
@@ -81,12 +81,13 @@ export function ResultsPage() {
       else n.add(id)
       return n
     })
-  const allMoves = r.ordered.filter((c) => onShelf(c.id)).flatMap((c) => (r.moves.get(c.id) ?? []).map((m) => ({ m, cell: c.id })))
+  const allMoves = r.ordered.filter((c) => onShelf(c.id)).flatMap((c) => [...(r.moves.get(c.id) ?? []).map((m) => ({ m, cell: c.id, done: false })), ...(r.done.get(c.id) ?? []).map((m) => ({ m, cell: c.id, done: true }))])
+  const movesLabel = settings.cumulative ? '잘못 꽂힌 책' : '옮길 책'
   const unknown = r.unknown.filter((u) => onShelf(u.cell.id))
 
   async function exportXlsx() {
     const buf = await reportXlsx(r!, books)
-    download(`바로서가-${room!.name}-점검결과-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   async function exportLocation() {
     // 기준 날짜는 내보낸 날이 아니라 마지막으로 찍은 날
@@ -108,13 +109,13 @@ export function ResultsPage() {
   }
 
   const tabs: { value: Tab; icon: string; label: string; n: number; sub: string; tone?: string }[] = [
-    { value: 'moves', icon: 'swap_horiz', label: '옮길 책', n: allMoves.length, sub: `순서 틀림 ${stat.misordered} · 다른 칸 ${stat.otherCell}`, tone: 'text-mis' },
+    { value: 'moves', icon: 'swap_horiz', label: movesLabel, n: allMoves.length, sub: `순서 틀림 ${stat.misordered} · 다른 칸 ${stat.otherCell}`, tone: 'text-mis' },
     { value: 'missing', icon: 'search_off', label: '확인 안 됨', n: r.missing.length, sub: '목록에는 있는데 안 찍힌 책' },
     { value: 'unknown', icon: 'help', label: '목록에 없음', n: unknown.length, sub: '찍었는데 목록에 없는 책' },
     { value: 'manual', icon: 'edit', label: '직접 추가', n: manual.length, sub: '직접 입력해 넣은 책' },
   ]
   const count = tabs.find((t) => t.value === tab)!.n
-  const heads = { moves: ['찍은 곳', '구분', '옮길 책', '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['찍은 곳', '등록번호'], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
+  const heads = { moves: ['찍은 곳', '구분', movesLabel, '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['찍은 곳', '등록번호'], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -143,7 +144,7 @@ export function ResultsPage() {
                         <span className="block text-sm font-bold">{name}</span>
                         <span className="block text-xs text-ink-2">{s.books ? `${s.books.toLocaleString()}권 중 ${(s.rate * 100).toFixed(1)}%` : '아직 안 찍음'}</span>
                       </span>
-                      {s.books > 0 && <span className={cx('text-sm font-bold shrink-0', wrong ? 'text-mis' : 'text-ok')}>{wrong ? `옮길 책 ${wrong.toLocaleString()}` : '정상'}</span>}
+                      {s.books > 0 && <span className={cx('text-sm font-bold shrink-0', wrong ? 'text-mis' : 'text-ok')}>{wrong ? `${movesLabel} ${wrong.toLocaleString()}` : '정상'}</span>}
                     </button>
                   </li>
                 )
@@ -179,7 +180,11 @@ export function ResultsPage() {
       {/* 오른쪽: 숫자를 누르면 그 목록이 아래에 나온다 */}
       <section className="card p-4 flex flex-col gap-3 no-print lg:min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <Heading icon="list_alt" title={all ? '점검 결과' : picked.length === 1 ? `${picked[0].shelf.no}번 서가 점검 결과` : `서가 ${picked.length}개 점검 결과`} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Heading icon="list_alt" title={all ? '점검 결과' : picked.length === 1 ? `${picked[0].shelf.no}번 서가 점검 결과` : `서가 ${picked.length}개 점검 결과`} />
+            <Segmented value={settings.cumulative ? 'all' : 'now'} onChange={(v) => saveSettings({ cumulative: v === 'all' })} options={[{ value: 'now', label: '현재' }, { value: 'all', label: '누적' }]} />
+            <span className="text-xs text-ink-2">{settings.cumulative ? '이미 옮기거나 추가한 책까지 모두 세요' : '아직 처리하지 않은 책만 세요'}</span>
+          </div>
           <p className="text-sm text-ink-2">
             찍은 책 <b className="mono text-ink">{stat.books.toLocaleString()}</b>권 · 잘못 꽂힌 비율 <b className="mono text-ink">{(stat.rate * 100).toFixed(1)}</b>%
           </p>
@@ -204,7 +209,7 @@ export function ResultsPage() {
             </button>
           ))}
         </div>
-        <div key={tab + [...pickedIds].join()} className="rounded-2xl border border-line overflow-auto animate-fade-in lg:flex-1 lg:min-h-0">
+        <div key={tab + settings.cumulative + [...pickedIds].join()} className="rounded-2xl border border-line overflow-auto animate-fade-in lg:flex-1 lg:min-h-0">
           {count > 0 && (
             <table className="w-full text-sm text-left">
               <thead className="sticky top-0 z-10 bg-tile text-xs text-ink-2">
@@ -216,7 +221,7 @@ export function ResultsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {tab === 'moves' &&
-                  allMoves.slice(0, SHOWN).map(({ m, cell }) => (
+                  allMoves.slice(0, SHOWN).map(({ m, cell, done }) => (
                     <tr key={m.barcode}>
                       <td className="px-4 py-2 font-semibold lg:whitespace-nowrap">{where(cell)}</td>
                       <td className="px-4 py-2">
@@ -226,14 +231,20 @@ export function ResultsPage() {
                         <span className="block font-bold">{books.get(m.barcode)?.title}</span>
                         <span className="block mono text-xs text-ink-2">{books.get(m.barcode)?.callNumber}</span>
                       </td>
-                      <td className="px-4 py-2 text-primary font-semibold">{moveText(m, books, r.data.shelves)}</td>
+                      <td className={cx('px-4 py-2', done ? 'text-ink-2' : 'text-primary font-semibold')}>
+                        {done && <span className="mr-2 px-2 py-1 rounded-md text-xs font-bold bg-soft text-primary whitespace-nowrap">완료</span>}
+                        {moveText(m, books, r.data.shelves)}
+                      </td>
                     </tr>
                   ))}
                 {tab === 'unknown' &&
                   unknown.slice(0, SHOWN).map((u) => (
                     <tr key={u.barcode + u.cell.id}>
                       <td className="px-4 py-2.5 font-semibold">{where(u.cell.id)}</td>
-                      <td className="px-4 py-2.5 mono">{u.barcode}</td>
+                      <td className="px-4 py-2.5">
+                        <span className="mono">{u.barcode}</span>
+                        {books.has(u.barcode) && <span className="ml-2 px-2 py-1 rounded-md text-xs font-bold bg-soft text-primary whitespace-nowrap">추가함</span>}
+                      </td>
                     </tr>
                   ))}
                 {(tab === 'missing' || tab === 'manual') &&

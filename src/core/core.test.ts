@@ -217,6 +217,15 @@ describe('판정', () => {
     expect(r.missing.map((b) => b.barcode)).toEqual(['f', 'g'])
   })
 
+  it('목록에 없음: 누적으로 보면 추가한 책도 세고, 임시 번호 책은 세지 않는다', () => {
+    const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 1, faces: 1 }
+    const added = (b: string): [string, Book] => [b, { ...book(b, '100 ㄱ3'), source: 'manual' }]
+    const list = new Map([...books, added('m'), added('TMP-0001')])
+    const data = { room: { id: 'r', name: '1', type: 'domestic' as const, createdAt: 0 }, shelves: [shelf], cells: [cell('1', ['a', 'm', 'TMP-0001', 'x'])], adjustments: [] }
+    const unknown = (cumulative: boolean) => buildReport(data, list, { ...DEFAULT_SETTINGS, cumulative }).unknown.map((u) => u.barcode)
+    expect([unknown(true), unknown(false)]).toEqual([['m', 'x'], ['x']])
+  })
+
   it('같은 목록을 두 자료실에 넣어도 한쪽을 바꾸거나 지울 때 다른 쪽이 남는다', () => {
     const list = [book('a', '100 ㄱ1'), book('b', '100 ㄱ2')]
     const manual: Book = { ...book('m', '100 ㄱ3'), source: 'manual', roomIds: ['r1'] }

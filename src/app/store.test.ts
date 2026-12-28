@@ -9,6 +9,9 @@ vi.mock('../shared/ui', () => ({ toast: (m: string) => void toasts.push(m) }))
 import { db } from '../db/schema'
 import * as app from './store'
 import type { Book } from '../core/types'
+import { buildReport } from '../core/export/report'
+import { cellMoves } from '../core/judge/cell'
+import { compare } from '../core/callnumber/compare'
 import { parseCallNumber } from '../core/callnumber/parse'
 
 const S = () => app.useApp.getState()
@@ -135,6 +138,24 @@ it('한 줄을 다 찍고 오른쪽 줄 맨 위로 가도 제자리 책을 다�
   expect([...S().cells.keys()]).toEqual(['1:1', '2:1', '1:2', '2:2'].map((x) => `${shelf.id}:A:${x}`))
   expect(S().current).toMatchObject({ face: 'B', row: 1, col: 1 })
   expect([...S().judgement.verdicts.values()].map((v) => v.kind)).toEqual(['ok', 'ok', 'ok', 'ok'])
+})
+
+it('옮긴 책은 현재 결과에서 빠지고 누적 결과에 남는다. 되돌리면 한 번만 센다', async () => {
+  for (const b of ['A', 'C', 'D', 'B']) await app.scan(b)
+  const wrong = (cumulative: boolean) => {
+    const s = S()
+    return buildReport({ room: s.rooms[0], shelves: s.shelves, cells: [...s.cells.values()], adjustments: [] }, s.books, { ...s.settings, cumulative }).total.misordered
+  }
+  const cell = () => [...S().cells.values()][0]
+  expect([wrong(false), wrong(true)]).toEqual([1, 1])
+  await app.completeMove(cellMoves(cell(), S().judgement, S().books, compare)[0])
+  expect([cell().barcodes.join(''), wrong(false), wrong(true)]).toEqual(['ABCD', 0, 1])
+  await app.undo()
+  expect([wrong(false), wrong(true)]).toEqual([1, 1])
+  await app.moveBook('B', cell().id) // 끌어서 옮겨도 똑같이 남는다
+  expect([wrong(false), wrong(true)]).toEqual([0, 1])
+  await app.moveBook('B', cell().id, 0) // 다시 틀린 자리에 꽂은 책은 두 번 세지 않는다
+  expect([wrong(false), wrong(true)]).toEqual([1, 1])
 })
 
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
