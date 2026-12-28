@@ -73,7 +73,7 @@ const set = useApp.setState
 
 // ───── 파생 값 ─────
 
-export function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
+function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
   const seq = makeSeq(s.shelves, s.settings)
   return [...s.cells.values()]
     .map((c) => ({ ...c, seq: seq(c) }))

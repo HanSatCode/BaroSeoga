@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
-import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms, gotoCell, orderedCells, setPage } from '../store'
+import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
@@ -363,10 +363,6 @@ export function StartPage() {
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
         </section>
 
-        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0 lg:flex-1 lg:shrink lg:min-h-[150px]', lock)}>
-          <Heading icon="list_alt" title="최근 찍은 칸" />
-          <RecentCells />
-        </section>
         </div>
       </div>
 
@@ -497,37 +493,6 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
       </div>
       {children}
     </div>
-  )
-}
-
-/** 마지막에 손댄 칸부터. 누르면 그 칸에서 이어 찍는다 */
-function RecentCells() {
-  const shelves = useApp((s) => s.shelves)
-  const cells = useApp((s) => s.cells)
-  const settings = useApp((s) => s.settings)
-  const recent = useMemo(
-    () => orderedCells({ shelves, cells, settings }).filter((c) => c.barcodes.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20),
-    [shelves, cells, settings],
-  )
-  if (!recent.length) return <p className="text-xs text-ink-2">책을 찍으면 여기에 모여요. 누르면 그 칸에서 이어 찍을 수 있어요.</p>
-  const today = new Date().toDateString()
-  return (
-    <ul className="flex flex-col gap-1.5 max-h-60 lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto">
-      {recent.map((c) => {
-        const at = new Date(c.updatedAt)
-        return (
-          <li key={c.id}>
-            <button className="w-full tile px-3 py-2 flex items-center gap-2 text-left hover:bg-soft transition-colors duration-200" onClick={() => void gotoCell(c).then(() => setPage('scan'))}>
-              <span className="flex-1 min-w-0 truncate text-[13px] font-semibold">{describeCell(c, shelves)}</span>
-              <span className="mono text-xs text-primary font-bold shrink-0">{c.barcodes.length}권</span>
-              <span className="text-[11px] text-ink-2 shrink-0">
-                {at.toDateString() === today ? at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${at.getMonth() + 1}/${at.getDate()}`}
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 
