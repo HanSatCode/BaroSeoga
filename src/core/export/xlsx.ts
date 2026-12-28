@@ -1,57 +1,111 @@
+import { strToU8, zipSync } from 'fflate'
 import type { Book, Shelf } from '../types'
 import type { Report } from './report'
 import { describeCell, parseCellId } from '../layout/traverse'
 import { moveText } from '../judge/text'
+import { autoMap, findHeaderRow } from '../input/importer'
 
 const KIND: Record<string, string> = { ok: '정상', misordered: '순서 틀림', otherCell: '다른 칸 책', unknown: '목록에 없음', free: '정렬 제외 칸' }
 
-/** 결과 엑셀 (설계 5.3). exceljs는 커서 내보낼 때만 불러온다. */
-export async function reportXlsx(r: Report, books: Map<string, Book>): Promise<ArrayBuffer> {
-  const { default: ExcelJS } = await import('exceljs')
-  const wb = new ExcelJS.Workbook()
+type Cols = [string, number][] // 머리글, 너비
+
+/** 도서관 목록에서 그대로 옮겨 적는 열 */
+const LIST_COLS: Cols = [
+  ['No.', 8], ['등록번호', 14], ['서명', 40], ['저자명', 20], ['출판사', 16], ['출판년', 8], ['ISBN', 16], ['별치기호', 9], ['청구기호', 24], ['VOLCOPY', 10],
+  ['소장위치', 9], ['소장위치명', 22], ['자료유형1', 13], ['소장위치변경일', 14], ['복본수', 8], ['자료유형코드', 12], ['서명1', 40], ['서지번호', 12], ['최종배가위치', 12],
+]
+const NUMERIC = ['No.', '출판년', '복본수', '서지번호']
+
+/** 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이다 */
+export function listRows(tables: string[][][]): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const rows of tables) {
+    const at = findHeaderRow(rows)
+    const header = (rows[at] ?? []).map((c) => c.trim())
+    const code = autoMap(header).barcode
+    const cols = LIST_COLS.map(([name]) => header.indexOf(name))
+    for (const r of code < 0 ? [] : rows.slice(at + 1)) {
+      const barcode = (r[code] ?? '').trim().toUpperCase()
+      if (barcode && !out.has(barcode)) out.set(barcode, cols.map((i) => (r[i] ?? '').trim()))
+    }
+  }
+  return out
+}
+
+const NS = 'http://schemas.openxmlformats.org'
+const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+// 엑셀은 제어 문자가 하나라도 있으면 파일이 깨졌다고 한다
+const esc = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ESC[c])
+
+/**
+ * 시트들을 엑셀 파일로 만든다. exceljs로는 7만 행 × 23열에 20초·2.4GB가 들어 XML을 직접 쓴다.
+ * 글자 칸은 텍스트 서식이라 엑셀에서 고쳐도 앞자리 0이 사라지지 않는다.
+ * shortcut: 열은 26개(A~Z)까지. 더 늘리면 AA부터 이름을 만들어야 한다.
+ */
+function writeXlsx(sheets: { name: string; cols: Cols; rows: (string | number)[][] }[]): Uint8Array<ArrayBuffer> {
+  const cell = (v: string | number, c: number, r: number, style: number) => {
+    const at = String.fromCharCode(65 + c) + r
+    return v === '' ? '' : typeof v === 'number' ? `<c r="${at}"><v>${v}</v></c>` : `<c r="${at}" s="${style}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`
+  }
+  const row = (vals: (string | number)[], r: number, style: number) => `<row r="${r}">${vals.map((v, c) => cell(v, c, r, style)).join('')}</row>`
+  const files: Record<string, string> = {
+    '[Content_Types].xml': `<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${NS}/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    // 서식 0: 기본, 1: 굵은 머리글, 2: 텍스트
+    'xl/styles.xml': `<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`,
+  }
+  sheets.forEach((s, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${NS}/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${s.cols.map(([, width], c) => `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${row(s.cols.map(([name]) => name), 1, 1)}${s.rows.map((r, n) => row(r, n + 2, 2)).join('')}</sheetData></worksheet>`
+  })
+  return zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(XML + xml)])))
+}
+
+/** 결과 엑셀 (설계 5.3). listed는 listRows()로 뽑은 목록 원본의 값 */
+export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<string, string[]>): Uint8Array<ArrayBuffer> {
   const shelves: Shelf[] = r.data.shelves
   const where = (id: string) => describeCell(parseCellId(id), shelves)
   const date = (t?: number) => (t ? new Date(t).toLocaleString('ko-KR') : '')
 
-  const sheet = (name: string, cols: [string, number][], rows: (string | number)[][], textCols: number[] = []) => {
-    const ws = wb.addWorksheet(name)
-    ws.columns = cols.map(([header, width]) => ({ header, width }))
-    // 바코드는 텍스트 서식으로 → 엑셀에서 열어도 앞자리 0이 사라지지 않는다
-    for (const c of textCols) ws.getColumn(c).numFmt = '@'
-    ws.addRows(rows)
-    ws.getRow(1).font = { bold: true }
-    ws.views = [{ state: 'frozen', ySplit: 1 }]
+  const sheets: Parameters<typeof writeXlsx>[0] = []
+  const sheet = (name: string, cols: Cols, rows: (string | number)[][]) => sheets.push({ name, cols, rows })
+  /** 목록 열의 값. 목록에 없는 책은 앱이 아는 것만 채운다 */
+  const info = (barcode: string) => {
+    const known: Record<string, string | undefined> = { 등록번호: barcode, 서명: books.get(barcode)?.title, 청구기호: books.get(barcode)?.callNumber }
+    return LIST_COLS.map(([name], i) => {
+      const v = listed.get(barcode)?.[i] || known[name] || ''
+      return NUMERIC.includes(name) && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : v
+    })
   }
 
   const moveOf = new Map([...r.moves.values()].flat().map((m) => [m.barcode, m]))
   sheet(
     '칸별 결과',
-    [['칸 위치', 26], ['칸 안 순서', 10], ['바코드', 14], ['청구기호', 28], ['서명', 40], ['판정', 12], ['조치', 60]],
+    [['칸 위치', 26], ['칸 안 순서', 10], ['판정', 12], ['조치', 60], ...LIST_COLS],
     r.ordered.flatMap((c) =>
       c.barcodes.map((b, i) => {
         const m = moveOf.get(b)
-        return [where(c.id), i + 1, b, books.get(b)?.callNumber ?? '', books.get(b)?.title ?? '', KIND[r.judgement.verdicts.get(b)?.kind ?? 'unknown'], m ? moveText(m, books, shelves) : '']
+        return [where(c.id), i + 1, KIND[r.judgement.verdicts.get(b)?.kind ?? 'unknown'], m ? moveText(m, books, shelves) : '', ...info(b)]
       }),
     ),
-    [3],
   )
   sheet(
     '옮길 책',
-    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['바코드', 14], ['청구기호', 28], ['서명', 40], ['안내', 70], ['상태', 8]],
+    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['안내', 70], ['상태', 8], ...LIST_COLS],
     r.ordered.flatMap((c) => {
       const left = r.moves.get(c.id) ?? []
-      return [...left, ...(r.done.get(c.id) ?? [])].map((m, i) => [where(c.id), i + 1, KIND[m.kind], m.barcode, books.get(m.barcode)?.callNumber ?? '', books.get(m.barcode)?.title ?? '', moveText(m, books, shelves), i < left.length ? '남음' : '완료'])
+      return [...left, ...(r.done.get(c.id) ?? [])].map((m, i) => [where(c.id), i + 1, KIND[m.kind], moveText(m, books, shelves), i < left.length ? '남음' : '완료', ...info(m.barcode)])
     }),
-    [4],
   )
-  sheet('확인 안 됨', [['바코드', 14], ['청구기호', 28], ['서명', 40]], r.missing.map((b) => [b.barcode, b.callNumber, b.title]), [1])
-  sheet('목록에 없음', [['바코드', 14], ['찍은 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']), [1])
+  sheet('확인 안 됨', LIST_COLS, r.missing.map((b) => info(b.barcode)))
+  sheet('목록에 없음', [['바코드', 14], ['찍은 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']))
   const placed = new Map(r.ordered.flatMap((c) => c.barcodes.map((b) => [b, c.id] as const)))
   sheet(
     '직접 추가',
     [['바코드', 14], ['청구기호', 28], ['서명', 40], ['추가한 시각', 22], ['칸 위치', 26]],
     [...books.values()].filter((b) => b.source === 'manual').map((b) => [b.barcode, b.callNumber, b.title, date(b.addedAt), placed.has(b.barcode) ? where(placed.get(b.barcode)!) : '']),
-    [1],
   )
   sheet(
     '경계 조정',
@@ -66,5 +120,5 @@ export async function reportXlsx(r: Report, books: Map<string, Book>): Promise<A
       [`${r.data.room.name} 전체`, r.total.cells, r.total.books, r.total.misordered, r.total.otherCell, +(r.total.rate * 100).toFixed(1)],
     ],
   )
-  return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>
+  return writeXlsx(sheets)
 }

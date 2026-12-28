@@ -258,7 +258,7 @@ export async function deleteRoom(roomId: string) {
     for (const t of [db.shelves, db.cells, db.adjustments, db.inspections] as const) await t.where('roomId').equals(roomId).delete()
     await saveBooks(books)
   })
-  await db.kv.delete(listFileKey(roomId))
+  await db.kv.bulkDelete([listFileKey(roomId), mergedFilesKey(roomId)])
   const rooms = get().rooms.filter((r) => r.id !== roomId)
   set({ rooms, books })
   if (get().roomId !== roomId) return
@@ -295,8 +295,10 @@ export async function mergeRooms(ids: string[], byCell = false) {
     await db.rooms.bulkDelete(from)
     await saveBooks(books)
   })
-  // 남겨 둔 목록 파일은 자료실 하나의 것이라, 합친 뒤 다시 적용하면 나머지 책이 목록에서 빠진다
-  await db.kv.bulkDelete(ids.map(listFileKey))
+  // 남겨 둔 목록 파일은 자료실 하나의 것이라, 합친 뒤 다시 적용하면 나머지 책이 목록에서 빠진다. 결과 엑셀에서 찾아볼 수만 있게 따로 둔다
+  const files = onlyOnce((await Promise.all(ids.map(listFiles))).flat())
+  await db.kv.bulkDelete(ids.flatMap((id) => [listFileKey(id), mergedFilesKey(id)]))
+  await kvSet(mergedFilesKey(to), files)
   // 판정이 끝난 뒤에 목록에서 뺀다. 같이 하면 화면이 멈춰 접히는 애니메이션이 보이지 않는다
   await selectRoom(to, current ? merged.moveId(cellId(current)) : undefined)
   set({ rooms: rooms.filter((r) => !from.includes(r.id)), books, dirty: true })
@@ -320,6 +322,16 @@ export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
  * 지금 자료실의 목록만 바꾼다. 다른 자료실 목록은 건드리지 않는다(FR-112).
  */
 const listFileKey = (roomId: string) => `listFile:${roomId}`
+const mergedFilesKey = (roomId: string) => `mergedListFiles:${roomId}`
+
+/** 자료실마다 같은 목록을 불러온 경우가 많아 같은 파일은 하나만 남긴다 */
+const onlyOnce = (files: File[]) => [...new Map(files.map((f) => [`${f.name}:${f.size}:${f.lastModified}`, f])).values()]
+
+/** 이 자료실의 목록 원본. 합친 자료실이면 합치기 전에 쓰던 파일도 준다. 결과 엑셀에 저자명 같은 열을 채울 때 읽는다 */
+export async function listFiles(roomId: string): Promise<File[]> {
+  const last = await kvGet<File>(listFileKey(roomId))
+  return onlyOnce([...(last ? [last] : []), ...((await kvGet<File[]>(mergedFilesKey(roomId))) ?? [])])
+}
 
 /** 마지막으로 적용한 목록 원본 파일. 새로고침 뒤에도 열 맞추기·거르기를 다시 할 수 있게 자료실별로 둔다 */
 export const lastListFile = async () => {
@@ -345,7 +357,7 @@ export async function importBooks(list: Book[]) {
   const roomId = get().roomId ?? undefined
   const books = replaceList(get().books, list, roomId)
   await db.transaction('rw', db.books, () => saveBooks(books))
-  if (roomId && !list.length) await db.kv.delete(listFileKey(roomId))
+  if (roomId) await db.kv.bulkDelete([mergedFilesKey(roomId), ...(list.length ? [] : [listFileKey(roomId)])])
   set({ books, dirty: true })
   rejudge()
 }

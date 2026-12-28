@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate'
 
-// exceljs로는 7만 행에 10초 넘게 걸려서, 읽기는 압축만 풀고 XML을 정규식으로 훑는다.
+// exceljs로는 7만 행에 10초 넘게 걸려서, 압축만 풀고 XML을 정규식으로 훑는다.
 // shortcut: 첫 번째 시트만, 셀 값은 서식 없이 원래 값으로 읽는다. 날짜·수식 결과 서식이 필요해지면 그때 보강.
 
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }

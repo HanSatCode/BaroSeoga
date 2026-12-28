@@ -116,6 +116,24 @@ it('칸으로 이어 합치면 앞 자료실이 끝난 바로 다음 칸부터 �
   expect(S().current).toEqual({ shelfId: other, face: 'A', row: 1, col: 1 }) // 보던 칸도 따라간다
 })
 
+it('자료실을 합쳐도 결과 엑셀에 쓸 목록 원본은 남고, 새 목록을 불러오면 지운다', async () => {
+  fakeFolder()
+  const first = S().roomId!
+  const file = (name: string) => new File(['등록번호'], name, { lastModified: 1 })
+  await app.rememberListFile(file('같은 목록.csv'))
+  await app.createRoom('2실')
+  await app.rememberListFile(file('같은 목록.csv'))
+  await app.createRoom('3실')
+  await app.rememberListFile(file('다른 목록.csv'))
+  await app.mergeRooms(S().rooms.map((r) => r.id))
+  const names = async () => (await app.listFiles(first)).map((f) => f.name)
+  expect(await names()).toEqual(['같은 목록.csv', '다른 목록.csv'])
+  expect(await app.lastListFile()).toBeUndefined() // 다시 적용할 목록으로는 쓰지 않는다
+  await app.rememberListFile(file('새 목록.csv'))
+  await app.importBooks([book('A', 100)])
+  expect(await names()).toEqual(['새 목록.csv'])
+})
+
 it('두 번 찍힌 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
   const { dir } = fakeFolder()
   const first = S().roomId!

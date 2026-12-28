@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, currentRoom, deleteManualBook, saveSettings } from '../store'
+import { useApp, currentRoom, deleteManualBook, listFiles, saveSettings } from '../store'
 import { CountUp, Icon, Segmented, Spinner, cx, toast } from '../../shared/ui'
 import { db } from '../../db/schema'
 import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
-import { reportXlsx } from '../../core/export/xlsx'
+import { listRows, reportXlsx } from '../../core/export/xlsx'
+import { readInWorker } from '../components/ImportDialog'
 import { buildLocationDb } from '../../core/export/locationDb'
 import { describeCell, parseCellId } from '../../core/layout/traverse'
 import { moveText } from '../../core/judge/text'
@@ -86,7 +87,10 @@ export function ResultsPage() {
   const unknown = r.unknown.filter((u) => onShelf(u.cell.id))
 
   async function exportXlsx() {
-    const buf = await reportXlsx(r!, books)
+    // 원본을 못 읽어도 결과는 내보낸다
+    const tables = (await Promise.all((await listFiles(room!.id)).map((f) => readInWorker(f).catch(() => [])))).filter((t) => t.length)
+    if (!tables.length) toast('목록 원본이 없어 저자명 같은 열은 비워 뒀어요. 도서 목록을 다시 불러오면 채워져요')
+    const buf = reportXlsx(r!, books, listRows(tables))
     download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   async function exportLocation() {

@@ -11,6 +11,7 @@ import { describeCell, makeSeq, nextCell, usableCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf, type SortKey } from './types'
 import { buildLocationDb } from './export/locationDb'
 import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
+import { listRows, reportXlsx } from './export/xlsx'
 import { benchRoom } from './bench'
 import { diffById } from './diff'
 import { fitColumns } from '../app/pages/mapFit'
@@ -215,6 +216,18 @@ describe('판정', () => {
     const cells = [cell('1', ['a', 'd']), cell('2', ['e', 'h']), cell('9', ['b'])]
     const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }, list, DEFAULT_SETTINGS)
     expect(r.missing.map((b) => b.barcode)).toEqual(['f', 'g'])
+  })
+
+  it('결과 엑셀: 목록 원본의 열을 등록번호로 찾아 붙이고, 목록에 없는 책은 아는 것만 채운다', () => {
+    const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 1, faces: 1 }
+    const list = new Map([book('EM001', '100 ㄱ1'), { ...book('NEW', '200 ㄴ1'), source: 'manual' as const }].map((b) => [b.barcode, b]))
+    const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells: [cell('1', ['EM001', 'NEW'])], adjustments: [] }, list, DEFAULT_SETTINGS)
+    const source = [['자료 리스트'], ['No.', '등록번호', '저자명', 'ISBN', '청구기호', 'VOLCOPY', '대출횟수', '최종배가위치'], ['7', 'em001', '김 & <이>\x0b', '0012345678', '100 ㄱ1', 'C2', '9', 'SA1']]
+    const [head, listed, added] = readXlsx(reportXlsx(r, list, listRows([source])))
+    const pick = (row: string[]) => ['칸 안 순서', '판정', 'No.', '등록번호', '저자명', 'ISBN', '청구기호', 'VOLCOPY', '최종배가위치'].map((h) => row[head.indexOf(h)] ?? '')
+    expect(pick(listed)).toEqual(['1', '정상', '7', 'em001', '김 & <이>', '0012345678', '100 ㄱ1', 'C2', 'SA1'])
+    expect(pick(added)).toEqual(['2', '정상', '', 'NEW', '', '', '200 ㄴ1', '', ''])
+    expect(head).not.toContain('대출횟수')
   })
 
   it('목록에 없음: 누적으로 보면 추가한 책도 세고, 임시 번호 책은 세지 않는다', () => {
