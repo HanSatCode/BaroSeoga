@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCallNumber } from './callnumber/parse'
+import { composeCallNumber, parseCallNumber } from './callnumber/parse'
 import { compare } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
@@ -26,6 +26,20 @@ describe('청구기호', () => {
     expect(key('542 ㅅ746ㅅ', 'V4 . C4')).toMatchObject({ volume: '4', copy: 4 })
     expect(key('813.7-김84ㅈ').author).toMatchObject({ head: '김', digits: '84', tail: 'ㅈ' })
     expect(parseCallNumber('영남대 리모콘')).toBeNull()
+  })
+
+  it('칸마다 나눠 적은 값이 섞이지 않고 그대로 읽힌다', () => {
+    const none = { prefix: '', classNo: '813.7', author: 'ㄱ462ㅅ', year: '', volume: '', copy: '' }
+    const read = (p: Partial<typeof none>) => {
+      const k = key(composeCallNumber({ ...none, ...p }))
+      return [k.prefix, k.classNo, k.author.head + k.author.digits + k.author.tail, k.year, k.volume, k.extra, k.copy]
+    }
+    expect(composeCallNumber({ ...none, prefix: 'R', year: '2020', volume: '3', copy: '2' })).toBe('R 813.7 ㄱ462ㅅ -2020 V3 C2')
+    expect(read({ prefix: 'R', year: '2020', volume: '3', copy: '2' })).toEqual(['R', 813.7, 'ㄱ462ㅅ', 2020, '3', '', 2])
+    expect(read({ copy: '2' })).toEqual(['', 813.7, 'ㄱ462ㅅ', 0, '', '', 2])
+    expect(read({ volume: '2' })).toEqual(['', 813.7, 'ㄱ462ㅅ', 0, '2', '', 1])
+    expect(['상', 'v.3', '부록', 'Pt.2'].map((volume) => read({ volume }).slice(4, 6))).toEqual([['상', ''], ['3', ''], ['', '부록'], ['', 'pt.2']])
+    expect(read({ author: '', volume: '3', copy: '2' })).toEqual(['', 813.7, '', 0, '3', '', 2]) // 저자기호가 없는 책
   })
 
   it('분류번호는 숫자로, 한글 저자기호가 영문보다 먼저, 영문 숫자는 소수로 비교한다', () => {

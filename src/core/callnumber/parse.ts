@@ -47,6 +47,19 @@ export function parseCallNumber(call: string, volcopy = '', prefix = ''): SortKe
   }
 }
 
+/** 칸마다 따로 적은 값을 청구기호 한 줄로 만든다. parseCallNumber로 다시 읽으면 적은 값이 그대로 나와야 한다 */
+export function composeCallNumber(p: Record<'prefix' | 'classNo' | 'author' | 'year' | 'volume' | 'copy', string>): string {
+  const volume = p.volume.trim()
+  return [
+    p.prefix,
+    p.classNo,
+    p.author.trim() || '-', // 비우면 뒤에 오는 권차나 복본을 저자기호로 읽는다
+    p.year && `-${p.year}`,
+    /^(\d|[상중하]$)/.test(volume) ? `V${volume}` : volume, // '부록', 'Pt.2'는 권차가 아니라서 V를 붙이지 않는다
+    p.copy && `C${p.copy}`,
+  ].map((s) => s.trim()).filter(Boolean).join(' ')
+}
+
 export function joinCallNumber(call: string, volcopy = '', prefix = ''): string {
   return [prefix, call, volcopy].map((s) => s.trim()).filter(Boolean).join(' ')
 }

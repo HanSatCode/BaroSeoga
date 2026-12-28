@@ -1,25 +1,37 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, Modal, cx, nth, toast } from '../../shared/ui'
 import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf } from '../store'
-import { parseCallNumber } from '../../core/callnumber/parse'
+import { composeCallNumber } from '../../core/callnumber/parse'
 import { normalize } from '../../core/input/hangul2eng'
 import { cellId, describeCell, nextCell, parseCellId } from '../../core/layout/traverse'
 import { db } from '../../db/schema'
 import type { Adjustment, Shelf } from '../../core/types'
 
+const NO_CALL = { prefix: '', classNo: '', author: '', year: '', volume: '', copy: '' }
+// 책 라벨에 적힌 순서. drop에 걸리는 글자는 입력에서 뺀다
+const CALL_FIELDS: { id: keyof typeof NO_CALL; label: string; hint: string; drop?: RegExp }[] = [
+  { id: 'prefix', label: '별치기호', hint: '예: R', drop: /\d/g },
+  { id: 'classNo', label: '분류번호', hint: '예: 813.7' },
+  { id: 'author', label: '저자기호', hint: '예: ㄱ462ㅅ' },
+  { id: 'year', label: '연도', hint: '예: 2020', drop: /\D/g },
+  { id: 'volume', label: '권차·부록', hint: '예: 3, 상, 부록' },
+  { id: 'copy', label: '복본', hint: '예: 2', drop: /\D/g },
+]
+
 /** 목록에 없는 책 등록 (FR-108, FR-109). barcode가 있으면 이미 칸에 들어간 미등록 바코드다. */
 export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barcode: string | null; onClose: () => void }) {
   const [code, setCode] = useState('')
-  const [call, setCall] = useState('')
+  const [parts, setParts] = useState(NO_CALL)
   const [title, setTitle] = useState('')
   useEffect(() => {
     if (open) {
       setCode(barcode ?? '')
-      setCall('')
+      setParts(NO_CALL)
       setTitle('')
     }
   }, [open, barcode])
-  const key = call.trim() ? parseCallNumber(call) : null
+  const call = composeCallNumber(parts)
+  const problem = !/^\d+([.,]\d*)?$/.test(parts.classNo.trim()) ? '분류번호를 숫자로 적어 주세요 (예: 813.7)' : parts.year && parts.year.length !== 4 ? '연도를 네 자리로 적어 주세요 (예: 2020)' : null
   const books = useApp((s) => s.books)
   const exists = !barcode && books.has(normalize(code))
 
@@ -46,7 +58,7 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
           <button className="btn-text h-10 px-4 text-sm" onClick={onClose}>
             {barcode ? '추가하지 않고 닫기' : '닫기'}
           </button>
-          <button className="btn-primary h-10 px-5 text-sm" disabled={!key || !title.trim() || exists} onClick={save}>
+          <button className="btn-primary h-10 px-5 text-sm" disabled={!!problem || !title.trim() || exists} onClick={save}>
             추가하고 판정하기
           </button>
         </>
@@ -56,7 +68,7 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
         className="flex flex-col gap-3 stagger"
         onSubmit={(e) => {
           e.preventDefault()
-          if (key && title.trim() && !exists) void save()
+          if (!problem && title.trim() && !exists) void save()
         }}
       >
         <label className="flex flex-col gap-1" style={nth(0)}>
@@ -64,17 +76,26 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
           <input className="field mono" value={code} disabled={!!barcode} placeholder="비워 두면 TMP-0001처럼 임시 번호를 붙여요" onChange={(e) => setCode(e.target.value)} />
           {exists && <span className="text-xs text-bad">이미 목록에 있는 바코드예요</span>}
         </label>
-        <label className="flex flex-col gap-1" style={nth(1)}>
-          <span className="label">청구기호</span>
-          <input className="field mono" autoFocus placeholder="예: 813.7 ㄱ462ㅅ -2020 C2" value={call} onChange={(e) => setCall(e.target.value)} />
-          <span className={cx('text-xs min-h-4 transition-colors', !call.trim() ? 'text-muted' : key ? 'text-ok' : 'text-bad')}>
-            {!call.trim()
-              ? '분류번호 · 저자기호 · 연도 · 권차 · 복본 순으로 적어 주세요'
-              : key
-                ? `분류 ${key.classNo} · 저자기호 ${key.author.head}${key.author.digits}${key.author.tail}${key.year ? ` · ${key.year}년` : ''}${key.volume ? ` · ${key.volume}권` : ''} · 복본 ${key.copy}`
-                : '분류번호(숫자)가 없어요'}
+        <fieldset className="flex flex-col gap-1" style={nth(1)}>
+          <legend className="sr-only">청구기호</legend>
+          <div className="grid grid-cols-3 gap-2.5">
+            {CALL_FIELDS.map((f) => (
+              <label key={f.id} className="flex flex-col gap-1">
+                <span className="label">{f.label}</span>
+                <input
+                  className="field mono"
+                  autoFocus={f.id === 'classNo'}
+                  placeholder={f.hint}
+                  value={parts[f.id]}
+                  onChange={(e) => setParts({ ...parts, [f.id]: f.drop ? e.target.value.replace(f.drop, '') : e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <span className={cx('text-xs min-h-4 transition-colors', parts === NO_CALL ? 'text-muted' : problem ? 'text-bad' : 'text-ok')}>
+            {parts === NO_CALL ? '책 라벨에 없는 칸은 비워 두세요' : (problem ?? `청구기호 ${call}`)}
           </span>
-        </label>
+        </fieldset>
         <label className="flex flex-col gap-1" style={nth(2)}>
           <span className="label">서명</span>
           <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
