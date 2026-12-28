@@ -209,9 +209,9 @@ describe('판정', () => {
     expect(gapOf([c1, { ...cell('2', []), status: 'empty' }, c3])).toEqual([false, false])
   })
 
-  it('확인 안 됨: 크기 밖 칸에서 찍은 책과 다른 자료실 책은 세지 않는다', () => {
+  it('확인 안 됨: 크기 밖 칸에서 찍은 책과 다른 자료실 책은 세지 않고, 칸 끝에 다른 자료실 책이 있어도 멈추지 않는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 2, faces: 1 }
-    const list = new Map([...books].map(([k, b]) => [k, { ...b, roomIds: [k === 'c' ? 'other' : 'r'] }]))
+    const list = new Map([...books].map(([k, b]) => [k, { ...b, roomIds: ['c', 'h'].includes(k) ? ['other'] : ['r'] }]))
     const cells = [cell('1', ['a', 'd']), cell('2', ['e', 'h']), cell('9', ['b'])]
     const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }, list, DEFAULT_SETTINGS)
     expect(r.missing.map((b) => b.barcode)).toEqual(['f', 'g'])

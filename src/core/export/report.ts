@@ -89,7 +89,7 @@ export function buildReport(data: RoomData, books: Map<string, Book>, settings: 
     judgement,
     moves,
     // 다른 자료실 목록의 책과, 찍었지만 서가 크기 밖에 남은 책은 "확인 안 됨"으로 세지 않는다
-    missing: findMissing(ordered, judgement, new Map([...books].filter(([k, b]) => inRoom(b, data.room.id) && !stray.has(k))), cmp),
+    missing: findMissing(ordered, judgement, books, cmp).filter((b) => inRoom(b, data.room.id) && !stray.has(b.barcode)),
     unknown: ordered.flatMap((cell) => cell.barcodes.filter((b) => !books.has(b)).map((barcode) => ({ barcode, cell }))),
     shelves: [...data.shelves].sort((a, b) => a.no - b.no).map((shelf) => ({ shelf, ...stat(ordered.filter((c) => c.shelfId === shelf.id)) })),
     total: stat(ordered),
