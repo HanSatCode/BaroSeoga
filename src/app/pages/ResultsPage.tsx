@@ -187,7 +187,7 @@ export function ResultsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <Heading icon="list_alt" title={all ? '점검 결과' : picked.length === 1 ? `${picked[0].shelf.no}번 서가 점검 결과` : `서가 ${picked.length}개 점검 결과`} />
             <Segmented value={settings.cumulative ? 'all' : 'now'} onChange={(v) => saveSettings({ cumulative: v === 'all' })} options={[{ value: 'now', label: '현재' }, { value: 'all', label: '누적' }]} />
-            <span className="text-xs text-ink-2">{settings.cumulative ? '이미 옮기거나 추가한 책까지 모두 세요' : '아직 처리하지 않은 책만 세요'}</span>
+            <span className="text-xs text-ink-2">{settings.cumulative ? '이미 옮기거나 추가한 책까지 모두 보여줘요' : '아직 처리하지 않은 책만 보여줘요'}</span>
           </div>
           <p className="text-sm text-ink-2">
             찍은 책 <b className="mono text-ink">{stat.books.toLocaleString()}</b>권 · 잘못 꽂힌 비율 <b className="mono text-ink">{(stat.rate * 100).toFixed(1)}</b>%
