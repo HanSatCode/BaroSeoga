@@ -120,7 +120,7 @@ it('칸으로 이어 합치면 앞 자료실이 끝난 바로 다음 칸부터 �
 it('자료실을 합쳐도 결과 엑셀에 쓸 목록 원본은 남고, 새 목록을 불러오면 지운다', async () => {
   fakeFolder()
   const first = S().roomId!
-  const file = (name: string) => new File(['등록번호'], name, { lastModified: 1 })
+  const file = (name: string) => ({ name, size: 1, lastModified: 1 }) as File // Node 22는 File을 복사하면 내용이 사라져 값만 흉내 낸다
   await app.rememberListFile(file('같은 목록.csv'))
   await app.createRoom('2실')
   await app.rememberListFile(file('같은 목록.csv'))
