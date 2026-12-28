@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type RefObject } from 'react'
 import {
-  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
+  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
-import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast } from '../../shared/ui'
+import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
-import { cellId, describeCell, faceName, makeSeq, parseCellId, usableRows } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId, usableRows } from '../../core/layout/traverse'
 import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
 import { moveText } from '../../core/judge/text'
@@ -38,6 +38,7 @@ export function ScanPage() {
   const [value, setValue] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [pick, setPick] = useState<CellRef | null>(null) // F3 칸 고르기
+  const [picked, setPicked] = useState<string[]>([]) // 다른 칸으로 옮기려고 고른 책
   const busy = useRef<Promise<unknown>>(Promise.resolve())
   const page = useRef<HTMLDivElement>(null)
   const shownOnMount = useRef(result?.id) // 다른 화면에서 돌아왔을 때 지난 경고가 다시 물들지 않게
@@ -118,6 +119,18 @@ export function ScanPage() {
   // 스캐너는 아주 빠르게 연달아 들어오므로 저장이 끝난 뒤 다음 것을 처리한다
   const queue = (fn: () => Promise<unknown>) => (busy.current = busy.current.then(fn).catch(() => {}))
 
+  useEffect(() => setPicked([]), [current && cellId(current)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = curCell?.barcodes.filter((b) => picked.includes(b)) ?? []
+  const choosing = usePresence(chosen.length > 0, 240)
+  const count = useRef(0)
+  if (chosen.length) count.current = chosen.length // 안내가 접히는 동안 0권으로 바뀌지 않게 마지막 권수를 둔다
+  const next = current && nextCell(current, shelves, settings)
+  const sendTo = (id: string) =>
+    queue(async () => {
+      await moveBooks(chosen, id)
+      setPicked([])
+    })
+
   // 단축키 (설계 6.3)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -139,7 +152,8 @@ export function ScanPage() {
         if (e.key === 'Escape') return setPick(null)
       }
       const k = e.key
-      if (k === 'F2') e.preventDefault(), queue(markEmpty)
+      if (k === 'Escape') setPicked([])
+      else if (k === 'F2') e.preventDefault(), queue(markEmpty)
       else if (k === 'F3') e.preventDefault(), setPick(pick ? null : current), current && setView({ shelfId: current.shelfId, face: current.face }) // 다른 서가를 보고 있었으면 지금 서가로 돌아와 고른다
       else if (k === 'F4') e.preventDefault(), setDialog('boundary')
       else if (k === 'F6') e.preventDefault(), setDialog('search')
@@ -229,8 +243,10 @@ export function ScanPage() {
             }}
             onPick={(r) => {
               setPick(null)
-              void gotoCell(r)
+              if (chosen.length && cellId(r) !== cellId(current)) void sendTo(cellId(r))
+              else void gotoCell(r)
             }}
+            onDropMany={(id) => void sendTo(id)}
             onEdit={() => setDialog('shelf')}
             onDelete={async () => {
               const no = viewShelf!.no
@@ -337,7 +353,22 @@ export function ScanPage() {
               </button>
             </div>
           </header>
-          <SpineTray barcodes={curCell?.barcodes ?? []} />
+          {choosing.mounted && (
+            <div inert={choosing.leaving} className={cx('rounded-xl bg-soft px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5', choosing.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
+              <span className="text-sm font-bold text-primary mr-auto">{count.current}권 고름</span>
+              <span className="text-xs text-ink-2 flex-1 min-w-40 whitespace-pre-line [@media(max-height:760px)]:hidden">{'왼쪽 그림에서 옮길 칸을 눌러 주세요.\n끌어다 놓아도 돼요.'}</span>
+              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicked([])}>
+                취소
+              </button>
+              <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setPicked(curCell!.barcodes.slice(curCell!.barcodes.indexOf(chosen[0])))}>
+                끝까지 고르기
+              </button>
+              <button className="btn-primary h-8 px-3 text-xs" disabled={!next} onClick={() => sendTo(cellId(next!))}>
+                다음 칸으로
+              </button>
+            </div>
+          )}
+          <SpineTray barcodes={curCell?.barcodes ?? []} picked={chosen} onPicked={setPicked} />
         </section>
 
       </section>
@@ -454,8 +485,10 @@ function hash(s: string) {
 /** 칸 안 책을 서가처럼 세운다. 옮길 책은 색을 바꾸고 조금 튀어나오게 (설계 6.2) */
 /** 끌어 놓기로 옮기는 책의 바코드를 담는 형식 */
 const DRAG = 'text/x-barcode'
+/** 고른 책 여러 권을 끌 때의 형식. 칸 그림에만 놓을 수 있다 */
+const DRAG_MANY = 'text/x-barcodes'
 
-function SpineTray({ barcodes }: { barcodes: string[] }) {
+function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked: string[]; onPicked: (b: string[]) => void }) {
   const { books, judgement, current } = useApp()
   const tray = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState<number | null>(null) // 이 번호의 책 앞에 넣는다 (count면 맨 뒤)
@@ -464,6 +497,13 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
     const b = e.dataTransfer.getData(DRAG)
     if (b && current && over !== null) void moveBook(b, cellId(current), over)
     setOver(null)
+  }
+  const anchor = useRef(0) // 마지막으로 누른 책. Shift를 누르고 고르면 여기서부터 한꺼번에 고른다
+  const choose = (i: number, range: boolean) => {
+    const b = barcodes[i]
+    if (range) onPicked([...new Set([...picked, ...barcodes.slice(Math.min(anchor.current, i), Math.max(anchor.current, i) + 1)])])
+    else onPicked(picked.includes(b) ? picked.filter((x) => x !== b) : [...picked, b])
+    anchor.current = i
   }
   const count = barcodes.length
   useEffect(() => {
@@ -497,15 +537,17 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
               key={b}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer.setData(DRAG, b)
+                e.dataTransfer.setData(picked.length > 1 && picked.includes(b) ? DRAG_MANY : DRAG, b)
                 e.dataTransfer.effectAllowed = 'move'
               }}
+              onClick={(e) => choose(i, e.shiftKey)}
               onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DRAG)) return
                 const r = e.currentTarget.getBoundingClientRect()
                 setOver(e.clientX < r.left + r.width / 2 ? i : i + 1)
               }}
               onDragEnd={() => setOver(null)}
-              className="animate-spine-in shrink-0 self-stretch flex items-end group relative cursor-grab active:cursor-grabbing"
+              className="animate-spine-in shrink-0 self-stretch flex items-end group relative cursor-grab active:cursor-grabbing select-none"
               style={{ animationDelay: i === count - 1 ? '0ms' : `${Math.min(i, 10) * 20}ms` }}
             >
               {/* 놓을 자리 표시 */}
@@ -514,19 +556,29 @@ function SpineTray({ barcodes }: { barcodes: string[] }) {
               )}
               <div
                 title={`${book?.title ?? b}\n${book?.callNumber ?? '목록에 없는 바코드'}`}
-                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 transition-[transform,translate,scale,background-color,box-shadow,height] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5')}
+                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 outline-2 outline-offset-2 transition-[transform,translate,scale,background-color,box-shadow,height,outline-color] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5', picked.includes(b) ? 'outline-primary' : 'outline-transparent')}
                 style={{ height: `${80 + (hash(b) % 14)}%`, borderColor: spineColor(i) }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
               >
                 <button
                   className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-surface text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
-                  onClick={() => void removeFromCell(i)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void removeFromCell(i)
+                  }}
                   aria-label={`${book?.title ?? b} 이 칸에서 빼기`}
                   title="이 칸에서 빼기"
                 >
                   <Icon name="close" className="!text-[14px]" />
                 </button>
                 <span className="flex flex-col items-center gap-1 pt-1">
-                  <span className="mono text-[11px] leading-none font-bold" style={{ color: spineColor(i) }}>#{i + 1}</span>
+                  <button
+                    className={cx('h-[18px] min-w-[18px] px-1 rounded-full mono text-[11px] leading-none font-bold grid place-items-center transition-colors duration-200', picked.includes(b) ? 'bg-primary text-white' : 'hover:bg-soft')}
+                    style={picked.includes(b) ? undefined : { color: spineColor(i) }}
+                    aria-pressed={picked.includes(b)}
+                    aria-label={`${book?.title ?? b} 고르기`}
+                  >
+                    {picked.includes(b) ? <Icon name="check" className="!text-[14px] animate-pop-in" /> : <span className="animate-pop-in">#{i + 1}</span>}
+                  </button>
                   {tag && <span className={cx('px-1 py-0.5 rounded-[5px] text-white text-[10px] leading-none font-bold animate-pop-in', TONE[kind as ResultKind].solid)}>{tag}</span>}
                 </span>
                 <span className="flex-1 min-h-0 overflow-hidden text-[12px] leading-tight font-medium text-ink-2 whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl' }}>
@@ -639,6 +691,7 @@ interface MapProps {
   onFace: (f: Face) => void
   onShelf: (d: number) => void
   onPick: (r: CellRef) => void
+  onDropMany: (cellId: string) => void
   onEdit: () => void
   onDelete: () => void
   onAdd: () => void
@@ -742,7 +795,7 @@ function ShelfMap(p: MapProps) {
                 aria-label={`${ref.col}칸 ${ref.row}단 ${label}`}
                 onClick={() => p.onPick(ref)}
                 onDragOver={(e) => {
-                  if (!e.dataTransfer.types.includes(DRAG)) return
+                  if (![DRAG, DRAG_MANY].some((t) => e.dataTransfer.types.includes(t))) return
                   e.preventDefault()
                   setDropId(id)
                 }}
@@ -752,6 +805,7 @@ function ShelfMap(p: MapProps) {
                   setDropId(null)
                   const b = e.dataTransfer.getData(DRAG)
                   if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
+                  else if (e.dataTransfer.types.includes(DRAG_MANY)) p.onDropMany(id)
                 }}
                 style={delay}
                 className={cx(

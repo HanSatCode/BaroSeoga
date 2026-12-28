@@ -12,6 +12,7 @@ import type { Book } from '../core/types'
 import { buildReport } from '../core/export/report'
 import { cellMoves } from '../core/judge/cell'
 import { compare } from '../core/callnumber/compare'
+import { cellId, parseCellId } from '../core/layout/traverse'
 import { parseCallNumber } from '../core/callnumber/parse'
 
 const S = () => app.useApp.getState()
@@ -205,6 +206,23 @@ it('옮긴 책은 현재 결과에서 빠지고 누적 결과에 남는다. 되�
   expect([wrong(false), wrong(true)]).toEqual([0, 1])
   await app.moveBook('B', cell().id, 0) // 다시 틀린 자리에 꽂은 책은 두 번 세지 않는다
   expect([wrong(false), wrong(true)]).toEqual([1, 1])
+})
+
+it('이어 찍은 책 여러 권을 찍은 순서 그대로 다음 칸 맨 앞에 옮기고 한 번에 되돌린다', async () => {
+  for (const b of ['A', 'B', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  const [here, there] = [[...S().cells.keys()][0], cellId(S().current!)]
+  await app.scan('C')
+  await app.gotoCell(parseCellId(here))
+  const books = () => [here, there].map((id) => S().cells.get(id)!.barcodes.join(''))
+  await app.moveBooks(['D', 'B'], there)
+  expect(books()).toEqual(['A', 'BDC'])
+  expect(S().cells.get(here)!.fixed).toBeUndefined() // 잘못 찍은 기록을 고친 것이라 오류로 남기지 않는다
+  await app.undo()
+  expect(books()).toEqual(['ABD', 'C'])
+  await app.gotoCell(parseCellId(there))
+  await app.moveBooks(['C'], here) // 앞 칸으로 보내면 맨 뒤에 붙는다
+  expect(books()).toEqual(['ABDC', ''])
 })
 
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {

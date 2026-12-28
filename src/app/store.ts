@@ -577,6 +577,26 @@ export async function moveBook(barcode: string, toCellId: string, index?: number
   if (!same) showResult({ kind: 'info', label: '책 옮김', title: bookName(s.books, barcode) || barcode, message: `${describeCell(parseCellId(toCellId), s.shelves)}으로 옮겼어요` })
 }
 
+/**
+ * 지금 칸에서 고른 책들을 찍은 순서 그대로 다른 칸으로 옮긴다. 뒤 칸으로 보내면 그 칸 맨 앞에, 앞 칸으로 보내면 맨 뒤에 붙인다.
+ * 다음 칸을 누르지 않고 이어 찍은 기록을 바로잡는 일이라 누적 결과에 오류로 남기지 않는다.
+ */
+export async function moveBooks(barcodes: string[], toCellId: string) {
+  const s = get()
+  const from = currentCell()
+  const moved = from?.barcodes.filter((b) => barcodes.includes(b)) ?? []
+  if (!from || !moved.length || from.id === toCellId) return
+  const target = s.cells.get(toCellId) ?? blankCell(parseCellId(toCellId))
+  const seq = makeSeq(s.shelves, s.settings)
+  const now = Date.now()
+  await saveCells(
+    { ...from, barcodes: from.barcodes.filter((b) => !moved.includes(b)), updatedAt: now },
+    { ...target, barcodes: seq(target)! > seq(from)! ? [...moved, ...target.barcodes] : [...target.barcodes, ...moved], updatedAt: now },
+  )
+  remember('책 옮기기', s, { title: `${moved.length}권` })
+  showResult({ kind: 'info', label: '책 옮김', title: `${moved.length}권`, message: `${describeCell(target, s.shelves)}으로 옮겼어요. Ctrl+Z로 되돌릴 수 있어요` })
+}
+
 export async function gotoCell(ref: CellRef) {
   const before = get()
   ref = usableCell(ref, before.shelves, before.settings) // 중복 스캔 안내는 크기 밖 칸을 가리킬 수 있다
