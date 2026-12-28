@@ -290,8 +290,9 @@ export async function mergeRooms(ids: string[]) {
   })
   // 남겨 둔 목록 파일은 자료실 하나의 것이라, 합친 뒤 다시 적용하면 나머지 책이 목록에서 빠진다
   await db.kv.bulkDelete(ids.map(listFileKey))
-  set({ rooms: rooms.filter((r) => !from.includes(r.id)), books, dirty: true })
+  // 판정이 끝난 뒤에 목록에서 뺀다. 같이 하면 화면이 멈춰 접히는 애니메이션이 보이지 않는다
   await selectRoom(to, current ? cellId(current) : undefined)
+  set({ rooms: rooms.filter((r) => !from.includes(r.id)), books, dirty: true })
   toast(`자료실 ${ids.length}개를 합쳤어요`, 'ok')
 }
 

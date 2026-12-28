@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
 import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms, gotoCell, orderedCells, setPage } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
@@ -83,7 +83,15 @@ export function StartPage() {
 
   const [removing, setRemoving] = useState<Room | null>(null)
   const [picks, setPicks] = useState<string[] | null>(null) // 합칠 자료실을 누른 순서대로 담는다. null이면 합치는 중이 아니다
-  const [merging, setMerging] = useState(false)
+  const [merging, setMerging] = useState({ open: false, names: '' })
+  const picking = usePresence(!!picks, 240)
+  // 합치거나 지운 자료실도 접히는 애니메이션이 끝날 때까지 목록에 남겨 둔다
+  const [shown, setShown] = useState(rooms)
+  const gone = shown.filter((r) => !rooms.some((x) => x.id === r.id))
+  useEffect(() => {
+    const t = setTimeout(() => setShown(rooms), 240)
+    return () => clearTimeout(t)
+  }, [rooms])
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const cancelRename = useRef(false) // Esc로 닫을 때 뒤따르는 blur가 저장하지 않게
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual').length, [books])
@@ -104,22 +112,21 @@ export function StartPage() {
         <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:min-h-0', lock)}>
           <div className="flex items-center justify-between">
             <Heading icon="meeting_room" title="자료실" />
-            {!adding && !picks && (
-              <div className="flex items-center gap-0.5 animate-fade-in">
-                {rooms.length > 1 && (
-                  <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicks([])}>
-                    <Icon name="drive_file_move" className="!text-[16px]" />합치기
-                  </button>
-                )}
-                <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setAdding(true)}>
-                  <Icon name="add" className="!text-[16px]" />새 자료실
+            <div inert={adding || !!picks} className={cx('flex items-center gap-0.5 transition-opacity duration-300', (adding || picks) && 'opacity-0')}>
+              {rooms.length > 1 && (
+                <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicks([])}>
+                  <Icon name="drive_file_move" className="!text-[16px]" />합치기
                 </button>
-              </div>
-            )}
+              )}
+              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setAdding(true)}>
+                <Icon name="add" className="!text-[16px]" />새 자료실
+              </button>
+            </div>
           </div>
           <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto -m-2 p-2">
-            <ul className="flex flex-col gap-2 stagger">
-              {rooms.map((r, i) => {
+            <ul className="flex flex-col -mb-2 [&>li]:mb-2 stagger">
+              {[...rooms, ...gone].sort((a, b) => a.createdAt - b.createdAt).map((r, i) => {
+                const leaving = gone.includes(r)
                 const at = picks ? picks.indexOf(r.id) : -1
                 const on = picks ? at >= 0 : r.id === room?.id
                 if (renaming?.id === r.id)
@@ -160,7 +167,7 @@ export function StartPage() {
                     </li>
                   )
                 return (
-                  <li key={r.id} style={nth(i)} className="relative group">
+                  <li key={r.id} inert={leaving} style={leaving ? { animation: 'var(--animate-grow-out)' } : nth(i)} className="relative group">
                     <button
                       onClick={() => (picks ? setPicks(on ? picks.filter((id) => id !== r.id) : [...picks, r.id]) : selectRoom(r.id))}
                       aria-pressed={on}
@@ -199,14 +206,14 @@ export function StartPage() {
                 )
               })}
             </ul>
-            {picks && (
-              <div className="tile p-3 mt-2 flex flex-col gap-2.5 animate-grow-in">
+            {picking.mounted && (
+              <div inert={picking.leaving} className={cx('tile p-3 mt-2 flex flex-col gap-2.5', picking.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
                 <p className="text-sm text-ink-2">서가 순서대로 자료실을 눌러 주세요. 누른 순서대로 1번 서가부터 번호를 붙여요.</p>
                 <div className="flex items-center gap-2">
                   <button className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setPicks(null)}>
                     취소
                   </button>
-                  <button className="btn-primary h-9 px-4 text-sm" disabled={picks.length < 2} onClick={() => setMerging(true)}>
+                  <button className="btn-primary h-9 px-4 text-sm" disabled={!!picks && picks.length < 2} onClick={() => setMerging({ open: true, names: picks!.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ') })}>
                     합치기
                   </button>
                 </div>
@@ -397,16 +404,16 @@ export function StartPage() {
         onClose={() => setRemoving(null)}
       />
       <ConfirmDialog
-        open={merging}
+        open={merging.open}
         title="자료실 합치기"
-        message={`${picks?.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ')} 순서로 합치고 서가 번호를 1번부터 새로 붙여요. 찍은 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.`}
+        message={`${merging.names} 순서로 합치고 서가 번호를 1번부터 새로 붙여요. 찍은 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.`}
         action={{ label: '합치기', icon: 'drive_file_move' }}
         onConfirm={async () => {
           await mergeRooms(picks!)
           setPicks(null)
           setTable(null) // 합치기 전에 읽은 목록을 다시 적용하면 다른 자료실 책이 빠진다
         }}
-        onClose={() => setMerging(false)}
+        onClose={() => setMerging({ ...merging, open: false })}
       />
       <ImportDialog
         open={importOpen}
