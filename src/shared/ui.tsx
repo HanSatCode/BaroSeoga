@@ -64,7 +64,7 @@ export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }:
     clearTimeout(timer.current)
     timer.current = undefined
     setHeld(false)
-    toast('꾹 누르고 있어야 지워져요')
+    toast('끝까지 꾹 눌러 주세요')
   }
   return (
     <button

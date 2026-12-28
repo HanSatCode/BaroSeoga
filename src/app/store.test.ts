@@ -56,6 +56,52 @@ it('두 자료실에 같은 목록을 넣고 하나를 지워도 다른 자료�
   expect(await db.books.count()).toBe(0)
 })
 
+it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 찍은 기록과 목록이 따라온다', async () => {
+  const { files } = fakeFolder()
+  const first = S().roomId!
+  await app.scan('D')
+  await app.createRoom('2실')
+  const second = S().roomId!
+  await app.importBooks([book('C', 102), book('E', 104)]) // C는 두 자료실 목록에 다 있다
+  await app.startScan()
+  await app.addShelf()
+  await app.scan('C')
+  await app.createRoom('3실')
+  const third = S().roomId!
+  await app.startScan()
+  await app.mergeRooms([second, first])
+
+  expect(S().rooms.map((r) => r.id)).toEqual([second, third])
+  expect(S().roomId).toBe(second)
+  expect(S().shelves.map((s) => s.no)).toEqual([1, 2, 3])
+  const no = new Map(S().shelves.map((s) => [s.id, s.no]))
+  expect([...S().cells.values()].map((c) => [no.get(c.shelfId), c.roomId, c.barcodes.join('')]).sort()).toEqual([[2, second, 'C'], [3, second, 'D']])
+  expect([...S().judgement.verdicts].sort()).toEqual([['C', { kind: 'ok' }], ['D', { kind: 'ok' }]])
+  expect((await db.books.toArray()).map((b) => [b.barcode, b.roomIds])).toEqual(['A', 'B', 'C', 'D', 'E'].map((b) => [b, [second]]))
+  expect(await db.shelves.where('roomId').equals(third).count()).toBe(1) // 고르지 않은 자료실은 그대로다
+  expect(JSON.parse([...files.values()][0]).rooms).toHaveLength(3) // 합치기 전 상태가 백업에 남는다
+})
+
+it('두 번 찍힌 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
+  const { dir } = fakeFolder()
+  const first = S().roomId!
+  await app.scan('A')
+  await app.createRoom('2실')
+  const second = S().roomId!
+  await app.startScan()
+  await app.scan('A')
+  await app.mergeRooms([first, second])
+  expect(toasts.at(-1)).toContain('두 번 찍힌 책이 1권')
+  expect(await db.rooms.count()).toBe(2)
+
+  await app.removeFromCell(0)
+  dir.getFileHandle = async () => { throw new Error('디스크 가득 참') }
+  await app.mergeRooms([first, second])
+  expect(toasts.at(-1)).toContain('백업하지 못했어요')
+  expect(await db.rooms.count()).toBe(2)
+  expect(await db.shelves.where('roomId').equals(second).count()).toBe(1)
+})
+
 it('설정이나 서가 크기가 바뀌어 지금 칸이 없어지면 쓸 수 있는 칸으로 옮긴다', async () => {
   const shelf = S().shelves[0]
   await app.gotoCell({ shelfId: shelf.id, face: 'A', row: 2, col: 1 })

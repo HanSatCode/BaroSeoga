@@ -49,6 +49,10 @@ export function leaveRoom(books: Map<string, Book>, roomId: string | undefined):
   return out
 }
 
+/** 자료실을 합친 뒤의 책. from 몫이던 책을 to 몫으로 바꾼다. 바뀌지 않은 책은 같은 객체다 */
+export const joinRooms = (books: Map<string, Book>, from: string[], to: string) =>
+  new Map([...books].map(([k, b]) => [k, roomsOf(b).some((r) => from.includes(r)) ? { ...b, roomIds: [...new Set(roomsOf(b).map((r) => (from.includes(r) ? to : r)))] } : b]))
+
 /** 이 자료실 목록을 새 목록으로 바꾼 뒤의 책. 다른 자료실 목록과 직접 추가한 책은 남긴다 (FR-110, FR-112) */
 export function replaceList(books: Map<string, Book>, list: Book[], roomId: string | undefined): Map<string, Book> {
   const out = new Map([...leaveRoom(books, roomId)].filter(([, b]) => b.source === 'manual' || roomsOf(b).length))
