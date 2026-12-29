@@ -389,9 +389,6 @@ export function ScanPage() {
                 <h2 className="text-lg font-bold">옮길 책</h2>
               </div>
             </div>
-            <button className="btn-text h-8 px-3 text-xs text-primary" onClick={() => setDialog('boundary')}>
-              <Icon name="move_down" className="!text-[16px]" /> 경계 조정 <kbd className="font-mono opacity-60">F4</kbd>
-            </button>
           </header>
           <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
         </section>
@@ -424,7 +421,7 @@ export function ScanPage() {
       />
       <SearchDialog open={dialog === 'search'} onClose={() => setDialog(null)} onNew={() => setDialog('add')} />
       <BoundaryDialog open={dialog === 'boundary'} onClose={() => setDialog(null)} />
-      <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} />
+      <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} onBoundary={() => setDialog('boundary')} />
     </div>
   )
 }
@@ -867,7 +864,7 @@ function ShelfMap(p: MapProps) {
         </div>
         <div className="flex items-center gap-1">
           {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
-          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기" title="서가 크기 고치기">
+          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 경계 조정" title="서가 크기 고치기 · 칸 경계 조정">
             <Icon name="edit" className="!text-[16px]" />
           </button>
           <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">

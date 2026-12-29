@@ -244,8 +244,8 @@ function Edge({ label, items, highlight, end }: { label: string; items: string[]
   )
 }
 
-// 서가 크기 고치기 (FR-413)
-export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Shelf | undefined; onClose: () => void }) {
+// 서가 크기 고치기 (FR-413). 칸 경계 조정도 여기서 연다
+export function ShelfDialog({ open, shelf, onClose, onBoundary }: { open: boolean; shelf: Shelf | undefined; onClose: () => void; onBoundary: () => void }) {
   const [draft, setDraft] = useState(shelf)
   useEffect(() => void (open && setDraft(shelf)), [open, shelf])
   if (!draft) return null
@@ -309,6 +309,15 @@ export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Sh
             {faceName(face)}
           </button>
         ))}
+      </div>
+      <div className="tile mt-2.5 p-3.5 flex items-center gap-3">
+        <div className="flex-1">
+          <p className="text-sm font-bold">칸 경계 조정</p>
+          <p className="text-xs text-ink-2 mt-0.5">{draft === shelf ? '스캔 중인 칸의 끝 책과 다음 칸의 첫 책을 서로 넘겨요.' : '서가 크기를 먼저 저장해 주세요.'}</p>
+        </div>
+        <button className="btn-ghost h-9 px-3 text-xs" disabled={draft !== shelf} onClick={onBoundary}>
+          조정하기
+        </button>
       </div>
     </Modal>
   )
