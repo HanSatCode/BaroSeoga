@@ -3,7 +3,7 @@ import {
   useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
-import { AutoHeight, PAGE_GRID, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
+import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId, usableRows } from '../../core/layout/traverse'
 import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
@@ -188,13 +188,16 @@ export function ScanPage() {
 
   const tone = result ? TONE[result.kind] : null
   const unknownHere = curCell?.barcodes.filter((b) => !books.has(b)) ?? []
+  // 옮길 책 창은 할 일이 있을 때만 오른쪽에서 밀려 나온다. 가운데 폭과 창이 같은 시간·속도로 움직여야 사이가 벌어지지 않는다
+  const open = moves.length + unknownHere.length > 0
+  const slide = 'duration-400 ease-[var(--ease-out)]'
 
   return (
-    <div ref={page} className={cx(PAGE_GRID, 'lg:grid-rows-[minmax(0,1fr)_auto]')}>
+    <div ref={page} className={cx('grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-rows-[minmax(0,1fr)_auto] lg:transition-[grid-template-columns]', slide, open ? 'lg:grid-cols-[minmax(320px,28%)_minmax(0,1fr)_minmax(320px,28%)]' : 'lg:grid-cols-[minmax(320px,28%)_minmax(0,1fr)_minmax(0px,0%)]')}>
       {
         // ───── 왼쪽: 위치 · 칸 그림 · 요약 ─────
       }
-      <aside className="card p-4 flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+      <aside className="card p-4 flex flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
         <section className="flex flex-col gap-2.5">
           <div className="tile px-3 py-2 flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-2">
@@ -300,7 +303,7 @@ export function ScanPage() {
       {
         // ───── 오른쪽: 입력 · 결과 · 책등 · 옮길 책 ─────
       }
-      <section className="flex flex-col gap-4 lg:min-h-0">
+      <section className={cx('flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:transition-[margin]', slide, !open && 'lg:-mr-4')}>
         <div className="card p-4 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
             <label className="flex-1 flex flex-col gap-1.5">
@@ -379,7 +382,7 @@ export function ScanPage() {
 
       </section>
 
-      <section className="card p-4 flex flex-col gap-3 lg:min-h-0">
+      <section inert={!open} className={cx('card p-4 flex flex-col gap-3 lg:[grid-area:1/1/2/-1] lg:justify-self-end lg:w-[max(320px,28%)] lg:min-h-0 transition-[translate,opacity,visibility]', slide, !open && 'max-lg:hidden lg:translate-x-[calc(100%+1rem)] lg:opacity-0 lg:invisible')}>
           <header className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="w-8 h-8 rounded-[10px] bg-[#DAF5FF] text-[#003641] inline-flex items-center justify-center">
@@ -571,7 +574,21 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
     anchor.current = i
   }
   const count = barcodes.length
+  const added = useRef(0) // 책 수가 마지막으로 바뀐 시각
+  // 옮길 책 창이 열리고 닫히며 폭이 바뀌어도 보던 책이 가려지지 않게 오른쪽 끝을 붙잡는다. 방금 스캔했으면 끝 책을 보여 준다
   useEffect(() => {
+    const el = tray.current!
+    let width = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      el.scrollLeft = performance.now() - added.current < 700 ? el.scrollWidth : el.scrollLeft + width - el.clientWidth
+      width = el.clientWidth
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => {
+    added.current = performance.now()
     setLifted(false) // 놓은 책은 바로 사라져서 dragend가 오지 않는다
     tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })
   }, [count])
