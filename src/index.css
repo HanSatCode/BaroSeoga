@@ -61,6 +61,7 @@
   --animate-fade-in: fade-in 0.3s ease backwards;
   --animate-pop-in: pop-in 0.35s var(--ease-spring) backwards;
   --animate-flip-in: flip-in 0.5s cubic-bezier(0.45, 0, 0.25, 1) backwards;
+  --animate-land: land 0.45s var(--ease-emph) both;
   --animate-spine-in: spine-in 0.5s var(--ease-spring) backwards;
   --animate-banner-in: banner-in 0.42s var(--ease-out) backwards;
   --animate-nudge: nudge 0.42s var(--ease-out);
@@ -88,6 +89,7 @@
   @keyframes pop-in { from { opacity: 0; transform: scale(0.85); } }
   /* 책이 위에서 서가로 내려앉는다 */
   @keyframes flip-in { from { transform: perspective(500px) rotateY(var(--flip)); } to { transform: perspective(500px) rotateY(0deg); } }
+  @keyframes land { from { transform: translateY(-18px) scale(1.1); } 50% { opacity: 1; } to { opacity: 0; transform: scale(0.3); } }
   @keyframes spine-in { from { opacity: 0; transform: translateY(-22px) scaleY(0.94); } }
   @keyframes banner-in { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
   @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }

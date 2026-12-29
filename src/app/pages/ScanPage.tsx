@@ -235,6 +235,7 @@ export function ScanPage() {
             faces={viewShelf.faces}
             current={current}
             pick={pick}
+            chosen={chosen.map((b) => spineColor(curCell!.barcodes.indexOf(b)))}
             cells={cells}
             issues={issues}
             problem={problem}
@@ -523,9 +524,23 @@ const DRAG = 'text/x-barcode'
 // 고른 책 여러 권을 끌 때의 형식. 칸 그림에만 놓을 수 있다
 const DRAG_MANY = 'text/x-barcodes'
 
+// 여러 권을 끌 때 보여 주는 책 묶음. 책은 세 권까지만 겹쳐 그리고 권수는 따로 적는다
+function Bundle({ colors }: { colors: string[] }) {
+  return (
+    <div aria-hidden="true" className="relative w-[90px] h-[88px]">
+      {colors.slice(0, 3).map((c, i) => (
+        <span key={c} className="absolute top-3 w-9 h-[68px] rounded-[7px] border-[3px] bg-surface" style={{ left: 16 + i * 13, rotate: `${(i - 1) * 6}deg`, borderColor: c }} />
+      ))}
+      <span className="absolute right-0 bottom-0 h-6 px-2 rounded-full bg-primary text-white text-xs font-bold inline-flex items-center">{colors.length}권</span>
+    </div>
+  )
+}
+
 function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked: string[]; onPicked: (b: string[]) => void }) {
   const { books, judgement, current } = useApp()
   const tray = useRef<HTMLDivElement>(null)
+  const bundle = useRef<HTMLDivElement>(null)
+  const [lifted, setLifted] = useState(false) // 고른 책들을 끌고 있는 동안
   const [over, setOver] = useState<number | null>(null) // 이 번호의 책 앞에 넣는다 (count면 맨 뒤)
   const drop = (e: DragEvent) => {
     e.preventDefault()
@@ -542,6 +557,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
   }
   const count = barcodes.length
   useEffect(() => {
+    setLifted(false) // 놓은 책은 바로 사라져서 dragend가 오지 않는다
     tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })
   }, [count])
   return (
@@ -573,7 +589,10 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
               data-quest={`spine-${b}`}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer.setData(picked.length > 1 && picked.includes(b) ? DRAG_MANY : DRAG, b)
+                const many = picked.length > 1 && picked.includes(b)
+                e.dataTransfer.setData(many ? DRAG_MANY : DRAG, b)
+                setLifted(many)
+                if (many) e.dataTransfer.setDragImage(bundle.current!, 12, 12) // 놓을 칸이 가려지지 않게 커서의 오른쪽 아래에 둔다
                 e.dataTransfer.effectAllowed = 'move'
               }}
               onClick={(e) => choose(i, e.shiftKey)}
@@ -582,7 +601,10 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
                 const r = e.currentTarget.getBoundingClientRect()
                 setOver(e.clientX < r.left + r.width / 2 ? i : i + 1)
               }}
-              onDragEnd={() => setOver(null)}
+              onDragEnd={() => {
+                setOver(null)
+                setLifted(false)
+              }}
               className="animate-spine-in shrink-0 self-stretch flex items-end group relative cursor-grab active:cursor-grabbing select-none"
               style={{ animationDelay: i === count - 1 ? '0ms' : `${Math.min(i, 10) * 20}ms` }}
             >
@@ -594,7 +616,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
               )}
               <div
                 title={`${book?.title ?? b}\n${book?.callNumber ?? '목록에 없는 바코드'}`}
-                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 outline-2 outline-offset-2 transition-[transform,translate,scale,background-color,box-shadow,height,outline-color] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5', picked.includes(b) ? 'outline-primary' : 'outline-transparent')}
+                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 outline-2 outline-offset-2 transition-[transform,translate,scale,opacity,background-color,box-shadow,height,outline-color] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5', picked.includes(b) ? 'outline-primary' : 'outline-transparent', lifted && picked.includes(b) && 'opacity-35 scale-90')}
                 style={{ height: `${80 + (hash(b) % 14)}%`, borderColor: spineColor(i) }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
               >
                 <button
@@ -637,6 +659,14 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
       </div>
     </div>
     <div className="px-3"><HScrollBar target={tray} /></div>
+    {
+      // 여러 권을 끌 때 커서를 따라다니는 책 묶음. 브라우저가 이 모습을 그림으로 떠 쓰므로 화면 밖에 미리 그려 둔다
+    }
+    {picked.length > 1 && (
+      <div ref={bundle} className="fixed top-0 -left-[999px] pointer-events-none">
+        <Bundle colors={picked.map((b) => spineColor(barcodes.indexOf(b)))} />
+      </div>
+    )}
     </div>
   )
 }
@@ -726,6 +756,7 @@ interface MapProps {
   faces: 1 | 2
   current: CellRef
   pick: CellRef | null
+  chosen: string[] // 고른 책들의 책등 색
   cells: Map<string, Cell>
   issues: (c?: Cell) => number
   problem: (c?: Cell) => Problem | null
@@ -744,6 +775,7 @@ const CELL = 'flex flex-col items-center justify-center rounded-[9px]'
 function ShelfMap(p: MapProps) {
   const curId = cellId(p.current)
   const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
+  const [landed, setLanded] = useState<{ id: string; colors: string[] } | null>(null) // 방금 책 묶음을 놓은 칸
   // 같은 서가에서 면만 바뀌면 칸을 하나씩 뒤집고, 서가가 바뀌면 칸이 차례로 나타난다
   const [shown, setShown] = useState({ ...p.view, flip: false })
   if (shown.shelfId !== p.view.shelfId || shown.face !== p.view.face) setShown({ ...p.view, flip: shown.shelfId === p.view.shelfId })
@@ -848,7 +880,10 @@ function ShelfMap(p: MapProps) {
                   setDropId(null)
                   const b = e.dataTransfer.getData(DRAG)
                   if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
-                  else if (e.dataTransfer.types.includes(DRAG_MANY)) p.onDropMany(id)
+                  else if (e.dataTransfer.types.includes(DRAG_MANY) && !isCur) {
+                    setLanded({ id, colors: p.chosen })
+                    p.onDropMany(id)
+                  }
                 }}
                 style={delay}
                 className={cx(
@@ -865,6 +900,13 @@ function ShelfMap(p: MapProps) {
               {back && (
                 <div aria-hidden="true" className={cx(CELL, 'absolute inset-0 rotate-y-180 backface-hidden pointer-events-none [&_*]:!animate-none', back.look)}>
                   {back.body}
+                </div>
+              )}
+              {landed?.id === id && (
+                <div className="absolute inset-0 z-10 grid place-items-center pointer-events-none">
+                  <div className="animate-land" onAnimationEnd={() => setLanded(null)}>
+                    <Bundle colors={landed.colors} />
+                  </div>
                 </div>
               )}
             </div>
