@@ -57,8 +57,8 @@ export const QUESTS: Quest[] = [
   },
   {
     title: '새 서가 추가하기',
-    how: '서가를 끝까지 스캔하면 새 서가가 필요해요. 왼쪽 그림에서 마지막 칸 6-6을 누르고 "4번 서가 추가"를 눌러 주세요.',
-    targets: [TO_SCAN, '[data-quest=add-shelf]', '[role=gridcell][aria-label^="6칸 6단"]'],
+    how: '서가를 끝까지 스캔하면 새 서가가 필요해요. 왼쪽 그림에서 마지막 칸 6-6을 누른 다음, 그림 위의 + 버튼을 눌러 주세요.',
+    targets: [TO_SCAN, '[data-quest=add-shelf]', '[role=grid][aria-label*="뒷면"] [aria-label^="6칸 6단"]'],
     done: (s) => s.shelves.length > 3,
   },
   {

@@ -126,6 +126,7 @@ export function ScanPage() {
   const count = useRef(0)
   if (chosen.length) count.current = chosen.length // 안내가 접히는 동안 0권으로 바뀌지 않게 마지막 권수를 둔다
   const next = current && nextCell(current, shelves, settings)
+  const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
   const sendTo = (id: string) =>
     queue(async () => {
       await moveBooks(chosen, id)
@@ -256,6 +257,8 @@ export function ScanPage() {
               await deleteShelf(viewShelf!.id)
               toast(`${no}번 서가를 지웠어요. Ctrl+Z로 되돌릴 수 있어요`, 'ok')
             }}
+            last={!next}
+            lastHint={lastHint}
             onAdd={() => void queue(!next && curCell?.barcodes.length ? nextCellAction : addShelf)} // 마지막 칸을 다 스캔하고 누르면 그 칸도 완료로 남긴다
           />
         )}
@@ -336,22 +339,6 @@ export function ScanPage() {
           </div>
           <AutoHeight pad>
             <ResultBanner result={result} />
-            {
-              // 마지막 서가의 마지막 칸: Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 눈에 띄게 알린다
-            }
-            {!next && (
-              <div className="relative mt-3 rounded-2xl border-2 border-primary bg-soft p-3.5 [@media(max-height:760px)]:py-1.5 flex flex-wrap items-center gap-3 animate-fade-up">
-                <span className="absolute inset-0 rounded-2xl animate-ring [animation-iteration-count:3] [animation-delay:.4s] pointer-events-none" />
-                <Icon name="shelves" className="!text-[26px] text-primary" />
-                <div className="flex-1 min-w-44">
-                  <p className="font-bold text-ink">마지막 칸이에요</p>
-                  <p className="text-sm text-ink-2 [@media(max-height:760px)]:hidden">스캔할 서가가 더 있으면 다음 서가를 추가해 주세요.</p>
-                </div>
-                <button data-quest="add-shelf" className="btn-primary h-11 [@media(max-height:760px)]:h-9 px-4 text-sm" onClick={() => queue(nextCellAction)}>
-                  <Icon name="add" className="!text-[18px]" /> {Math.max(...shelves.map((s) => s.no)) + 1}번 서가 추가 <kbd className="font-mono text-xs opacity-80">Enter</kbd>
-                </button>
-              </div>
-            )}
           </AutoHeight>
         </div>
 
@@ -766,6 +753,8 @@ interface MapProps {
   onDropMany: (cellId: string) => void
   onEdit: () => void
   onDelete: () => void
+  last: boolean // 마지막 서가의 마지막 칸을 스캔 중
+  lastHint: { mounted: boolean; leaving: boolean }
   onAdd: () => void
 }
 
@@ -825,6 +814,7 @@ function ShelfMap(p: MapProps) {
   }
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
+      <div>
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
@@ -847,11 +837,25 @@ function ShelfMap(p: MapProps) {
           <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
             <Icon name="delete" className="!text-[17px]" />
           </button>
-          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-8 h-8 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+            {p.last && <span className="absolute inset-0 rounded-full animate-ring [animation-duration:1.4s] [animation-iteration-count:3] pointer-events-none" />}
             <Icon name="add" className="!text-[18px]" />
           </button>
         </div>
       </header>
+
+      {
+        // Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 + 버튼 아래에 말풍선으로 알린다. 자리가 서서히 펴져 칸 그림도 함께 줄어든다
+      }
+      {p.lastHint.mounted && (
+        <div className={cx('flex justify-end', p.lastHint.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
+          <p role="note" className={cx('relative mt-2.5 rounded-xl bg-primary text-white text-xs font-semibold leading-5 px-3 py-1.5 origin-[calc(100%-16px)_-4px] transition-[scale,opacity] duration-200', p.lastHint.leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}>
+            <span aria-hidden="true" className="absolute -top-1 right-[11px] w-2.5 h-2.5 rotate-45 rounded-[2px] bg-primary" />
+            마지막 칸이에요. +나 Enter로 서가를 추가해 주세요.
+          </p>
+        </div>
+      )}
+      </div>
 
       {
         // 칸이 정사각형에 가깝게: 그림 전체를 칸 수 비율(cols:rows)로 두고, 넓은 화면에서는 남는 상자에 맞게 줄여 가운데 놓는다
