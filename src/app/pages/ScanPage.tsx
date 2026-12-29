@@ -123,9 +123,6 @@ export function ScanPage() {
 
   useEffect(() => setPicked([]), [current && cellId(current)]) // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = curCell?.barcodes.filter((b) => picked.includes(b)) ?? []
-  const choosing = usePresence(chosen.length > 0, 240)
-  const count = useRef(0)
-  if (chosen.length) count.current = chosen.length // 안내가 접히는 동안 0권으로 바뀌지 않게 마지막 권수를 둔다
   const next = current && nextCell(current, shelves, settings)
   const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
   const goTo = (r: CellRef) => queue(() => gotoCell(r)) // 떠나는 칸도 저장하므로 앞선 스캔이 저장된 뒤에 이동한다
@@ -345,41 +342,38 @@ export function ScanPage() {
         </div>
 
         <section className="card p-4 flex flex-col gap-3 lg:flex-1 lg:min-h-0">
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-[10px] bg-soft text-primary inline-flex items-center justify-center">
-                <Icon name="menu_book" />
-              </span>
-              <h2 className="text-lg font-bold">현재 칸 책 배치</h2>
-              <span className="h-[22px] px-2 rounded-full bg-soft inline-flex items-center mono text-xs text-primary font-bold">
-                <CountUp value={curCell?.barcodes.length ?? 0} />권
-              </span>
-            </div>
-            <div className="flex gap-1">
-              <button className="btn-text h-8 px-3 text-xs" onClick={() => queue(toggleExclude)}>
-                <Icon name={curCell?.excludeSort ? 'star' : 'star_outline'} className="!text-[16px]" fill={curCell?.excludeSort} />
-                {curCell?.excludeSort ? '정렬 제외 해제' : '정렬 제외 칸'} <kbd className="font-mono opacity-60">F8</kbd>
-              </button>
-              <button className="btn-text h-8 px-3 text-xs" disabled={!curCell?.barcodes.length} onClick={() => queue(rescanCell)}>
-                <Icon name="restart_alt" className="!text-[16px]" /> 이 칸 다시 스캔
-              </button>
-            </div>
-          </header>
-          {choosing.mounted && (
-            <div inert={choosing.leaving} className={cx('rounded-xl bg-soft px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5', choosing.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
-              <span className="text-sm font-bold text-primary mr-auto">{count.current}권 고름</span>
-              <span className="text-xs text-ink-2 flex-1 min-w-40 whitespace-pre-line [@media(max-height:760px)]:hidden">{'왼쪽 그림에서 옮길 칸을 눌러 주세요.\n끌어다 놓아도 돼요.'}</span>
-              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicked([])}>
-                취소
-              </button>
-              <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setPicked(curCell!.barcodes.slice(curCell!.barcodes.indexOf(chosen[0])))}>
-                끝까지 고르기
-              </button>
-              <button data-quest="send" className="btn-primary h-8 px-3 text-xs" disabled={!next} onClick={() => sendTo(cellId(next!))}>
-                다음 칸으로
-              </button>
-            </div>
-          )}
+          {
+            // 고른 책 막대는 제목 줄 위에 겹쳐 띄운다. 자리를 따로 내주면 막대가 접히는 동안 모든 책의 높이를 매번 다시 계산해 끊긴다
+          }
+          <div className="grid items-center min-h-12 -my-2">
+            <header inert={chosen.length > 0} className="[grid-area:1/1] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-[10px] bg-soft text-primary inline-flex items-center justify-center">
+                  <Icon name="menu_book" />
+                </span>
+                <h2 className="text-lg font-bold">현재 칸 책 배치</h2>
+                <span className="h-[22px] px-2 rounded-full bg-soft inline-flex items-center mono text-xs text-primary font-bold">
+                  <CountUp value={curCell?.barcodes.length ?? 0} />권
+                </span>
+              </div>
+              <div className="flex gap-1">
+                <button className="btn-text h-8 px-3 text-xs" onClick={() => queue(toggleExclude)}>
+                  <Icon name={curCell?.excludeSort ? 'star' : 'star_outline'} className="!text-[16px]" fill={curCell?.excludeSort} />
+                  {curCell?.excludeSort ? '정렬 제외 해제' : '정렬 제외 칸'} <kbd className="font-mono opacity-60">F8</kbd>
+                </button>
+                <button className="btn-text h-8 px-3 text-xs" disabled={!curCell?.barcodes.length} onClick={() => queue(rescanCell)}>
+                  <Icon name="restart_alt" className="!text-[16px]" /> 이 칸 다시 스캔
+                </button>
+              </div>
+            </header>
+            <PickBar
+              count={chosen.length}
+              canSend={!!next}
+              onCancel={() => setPicked([])}
+              onRest={() => setPicked(curCell!.barcodes.slice(curCell!.barcodes.indexOf(chosen[0])))}
+              onSend={() => sendTo(cellId(next!))}
+            />
+          </div>
           <SpineTray barcodes={curCell?.barcodes ?? []} picked={chosen} onPicked={setPicked} />
         </section>
 
@@ -521,6 +515,29 @@ function Bundle({ colors }: { colors: string[] }) {
         <span key={c} className="absolute top-3 w-9 h-[68px] rounded-[7px] border-[3px] bg-surface" style={{ left: 16 + i * 13, rotate: `${(i - 1) * 6}deg`, borderColor: c }} />
       ))}
       <span className="absolute right-0 bottom-0 h-6 px-2 rounded-full bg-primary text-white text-xs font-bold inline-flex items-center">{colors.length}권</span>
+    </div>
+  )
+}
+
+// 고른 책으로 할 일을 고르는 막대. 사라진 뒤 치울 때 책 배치까지 다시 그리지 않게 따로 둔다
+function PickBar({ count, canSend, onCancel, onRest, onSend }: { count: number; canSend: boolean; onCancel: () => void; onRest: () => void; onSend: () => void }) {
+  const { mounted, leaving } = usePresence(count > 0, 240)
+  const last = useRef(0)
+  if (count) last.current = count // 사라지는 동안 0권으로 바뀌지 않게 마지막 권수를 둔다
+  if (!mounted) return null
+  return (
+    <div inert={leaving} className={cx('[grid-area:1/1] relative rounded-xl bg-soft px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 animate-fade-in transition-opacity duration-200', leaving && 'opacity-0')}>
+      <span className="text-sm font-bold text-primary mr-auto">{last.current}권 고름</span>
+      <span className="text-xs text-ink-2 flex-1 min-w-40 whitespace-pre-line [@media(max-height:760px)]:hidden">{'왼쪽 그림에서 옮길 칸을 눌러 주세요.\n끌어다 놓아도 돼요.'}</span>
+      <button className="btn-text h-8 px-2.5 text-xs" onClick={onCancel}>
+        취소
+      </button>
+      <button className="btn-ghost h-8 px-2.5 text-xs" onClick={onRest}>
+        끝까지 고르기
+      </button>
+      <button data-quest="send" className="btn-primary h-8 px-3 text-xs" disabled={!canSend} onClick={onSend}>
+        다음 칸으로
+      </button>
     </div>
   )
 }
