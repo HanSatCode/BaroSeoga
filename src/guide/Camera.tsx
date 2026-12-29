@@ -124,7 +124,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
     <div className={cx('fixed inset-0 z-40 bg-black flex flex-col', props.leaving ? 'animate-sheet-out pointer-events-none' : 'animate-sheet-in')} role="dialog" aria-modal="true" aria-label={props.title}>
       <video ref={video} className="absolute inset-0 w-full h-full object-cover" muted playsInline />
 
-      <div className="relative z-10 flex items-center gap-3 px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3 text-white">
+      <div className="relative z-10 flex items-center gap-3 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(14px,calc(env(safe-area-inset-top)+8px))] pb-3 text-white">
         <button className="w-12 h-12 rounded-full bg-black/35 ring-1 ring-white/20 grid place-items-center active:scale-95 transition-transform" onClick={props.onClose} aria-label="닫기">
           <Icon name="close" />
         </button>
@@ -144,8 +144,8 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
       {
         // 조준 틀: 바깥은 어둡게 눌러 틀에 눈이 가게 하고, 인식하면 모서리가 파랗게 번쩍인다
       }
-      <div className="relative flex-1 flex flex-col items-center justify-center gap-5 pointer-events-none">
-        <div className="relative w-[80%] max-w-sm h-40 rounded-[26px] shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
+      <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-5 [@media(max-height:480px)]:gap-2 pointer-events-none">
+        <div className="relative w-[80%] max-w-sm h-40 [@media(max-height:480px)]:h-24 rounded-[26px] shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
           {corners.map((c) => (
             <span key={c} className={cx('absolute w-11 h-11 border-[5px] transition-colors duration-300', c, fresh ? 'border-primary' : 'border-white')} />
           ))}
@@ -172,7 +172,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
       </div>
 
       <form
-        className="relative z-10 mx-4 mt-2 mb-[max(16px,env(safe-area-inset-bottom))] p-2 rounded-[22px] bg-black/45 ring-1 ring-white/15 flex gap-2"
+        className="relative z-10 ml-[max(16px,env(safe-area-inset-left))] mr-[max(16px,env(safe-area-inset-right))] mt-2 mb-[max(16px,env(safe-area-inset-bottom))] p-2 rounded-[22px] bg-black/45 ring-1 ring-white/15 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           if (!typed.trim()) return props.continuous ? props.onClose() : undefined

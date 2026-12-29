@@ -14,6 +14,9 @@ const md = (iso: string) => {
   return `${m}월 ${d}일`
 }
 
+// 안내·불러오기·자료실 고르기 화면의 틀. 노치와 홈 막대에 글씨와 버튼이 가리지 않게 띄운다
+const PAGE = 'flex-1 flex flex-col px-6 pt-[max(24px,calc(env(safe-area-inset-top)+8px))] pb-[max(24px,env(safe-area-inset-bottom))]'
+
 export function App() {
   useWakeLock() // FR-713
   const { ready, onboarded, db, roomId } = useGuide()
@@ -42,7 +45,7 @@ function Onboarding() {
   ]
   const p = pages[i]
   return (
-    <div className="flex-1 flex flex-col p-6 pb-[max(24px,env(safe-area-inset-bottom))]">
+    <div className={PAGE}>
       <button className="self-end h-12 px-4 -mr-2 rounded-full text-base text-ink-2 font-semibold active:bg-tile" onClick={finishOnboarding}>
         건너뛰기
       </button>
@@ -83,7 +86,7 @@ function LoadDb() {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   return (
-    <div className="flex-1 flex flex-col p-6 gap-6 justify-center animate-rise">
+    <div className={cx(PAGE, 'gap-6 justify-center animate-rise')}>
       <div className="text-center">
         <span className="w-20 h-20 mx-auto rounded-[26px] bg-primary text-white grid place-items-center animate-pop-in">
           <Icon name="shelves" className="!text-[40px]" />
@@ -116,7 +119,7 @@ function LoadDb() {
 function RoomSelect() {
   const db = useGuide((s) => s.db)!
   return (
-    <div className="flex-1 flex flex-col p-6 gap-5 animate-rise">
+    <div className={cx(PAGE, 'gap-5 animate-rise')}>
       <BaseDate />
       <h1 className="text-2xl font-bold">어느 자료실인가요?</h1>
       <div className="flex flex-col gap-3 stagger">
@@ -207,7 +210,7 @@ function Main() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-surface/95 px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex items-center gap-2 border-b border-line">
+      <header className="sticky top-0 z-20 bg-surface/95 px-5 pt-[max(14px,calc(env(safe-area-inset-top)+8px))] pb-3 flex items-center gap-2 border-b border-line">
         {
           // 뒤로가기는 꽂을 책을 보고 있을 때만. 폭이 0↔48px로 줄고 늘며 옆 글자도 부드럽게 밀린다
         }
