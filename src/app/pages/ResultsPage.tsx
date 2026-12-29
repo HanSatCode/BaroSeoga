@@ -138,17 +138,23 @@ export function ResultsPage() {
                 return (
                   <li key={id || 'all'}>
                     <button
-                      role="checkbox"
-                      aria-checked={on}
+                      role={id ? 'checkbox' : undefined}
+                      aria-checked={id ? on : undefined}
+                      aria-pressed={id ? undefined : on}
                       onClick={() => toggle(id)}
                       className={cx('w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 border-2 text-left transition-colors duration-200', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
                     >
                       {
-                        // 체크 상자: 켜지면 파랗게 차고 체크가 톡 튀어나온다
+                        // 서가는 체크 상자로 여러 개 고른다. '모든 서가'는 체크를 모두 푸는 버튼이라 상자 대신 아이콘을 둔다
+                        // 체크 상자는 켜지면 파랗게 차고 체크가 톡 튀어나온다
                       }
-                      <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center shrink-0 transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_rgb(5_53_132/0.6)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
-                        <Icon name="check" className={cx('!text-[16px] text-white [font-variation-settings:"wght"_700] transition-[scale,opacity] duration-300 ease-[var(--ease-spring)]', on ? 'scale-100 opacity-100' : 'scale-50 opacity-0')} />
-                      </span>
+                      {id ? (
+                        <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center shrink-0 transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_rgb(5_53_132/0.6)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
+                          <Icon name="check" className={cx('!text-[16px] text-white [font-variation-settings:"wght"_700] transition-[scale,opacity] duration-300 ease-[var(--ease-spring)]', on ? 'scale-100 opacity-100' : 'scale-50 opacity-0')} />
+                        </span>
+                      ) : (
+                        <Icon name="grid_view" className="!text-[20px] text-primary shrink-0" />
+                      )}
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm font-bold">{name}</span>
                         <span className="block text-xs text-ink-2">{s.books ? `${s.books.toLocaleString()}권 중 ${(s.rate * 100).toFixed(1)}%` : '아직 스캔 전'}</span>
