@@ -78,7 +78,6 @@ export function ScanPage() {
   const cmp = compare
   const curCell: Cell | undefined = current ? cells.get(cellId(current)) : undefined
   const moves = useMemo(() => (curCell ? cellMoves(curCell, judgement, books, cmp) : []), [curCell, judgement, books, cmp])
-  const range = curCell && judgement.ranges.get(curCell.id)
   const seq = useMemo(() => makeSeq(shelves, settings), [shelves, settings])
   const orphans = useMemo(() => [...cells.values()].filter((c) => seq(c) === null && c.barcodes.length), [cells, seq])
   const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
@@ -92,7 +91,9 @@ export function ScanPage() {
     const done = mine.filter((c) => c.status !== 'scanning').length
     const scanned = mine.reduce((n, c) => n + c.barcodes.length, 0)
     const count = (k: Verdict['kind']) => mine.reduce((n, c) => n + c.barcodes.filter((b) => judgement.verdicts.get(b)?.kind === k).length, 0)
-    return { total, done, scanned, mis: count('misordered'), other: count('otherCell') }
+    // 이 서가의 첫 책과 끝 책. 잘못 꽂힌 책은 칸 범위에 들지 않으므로 여기서도 빠진다
+    const ranges = mine.sort((a, b) => seq(a)! - seq(b)!).flatMap((c) => judgement.ranges.get(c.id) ?? [])
+    return { total, done, scanned, mis: count('misordered'), other: count('otherCell'), first: ranges[0], last: ranges.at(-1) }
   }, [shelf, cells, judgement, settings, seq])
 
   // 입력창은 작업 중 커서가 빠지지 않게 한다. 다른 입력칸이나 창이 열려 있으면 두고 본다 (FR-401, 설계 4.11)
@@ -207,9 +208,9 @@ export function ScanPage() {
             <h1 key={cellId(current)} className="text-base leading-6 font-bold tracking-tight animate-fade-up">
               {shelf.no}번 서가 · {faceName(current.face)} · {current.col}칸 {current.row}단
             </h1>
-            {range && (
+            {stats.first && stats.last && (
               <p className="text-xs text-ink-2 truncate animate-grow-in">
-                <span className="mono text-ink font-medium">{books.get(range[0])?.callNumber}</span> ~ <span className="mono text-ink font-medium">{books.get(range[1])?.callNumber}</span>
+                이 서가 <span className="mono text-ink font-medium">{books.get(stats.first)?.callNumber}</span> ~ <span className="mono text-ink font-medium">{books.get(stats.last)?.callNumber}</span>
               </p>
             )}
             {curCell?.excludeSort && (
