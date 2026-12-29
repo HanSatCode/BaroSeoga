@@ -11,6 +11,7 @@ import { compare } from '../../core/callnumber/compare'
 import { bookName, moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
+import { hasHangul } from '../../core/input/hangul2eng'
 import { AddBookDialog, BoundaryDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
 
 type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf'
@@ -524,6 +525,18 @@ function Bundle({ colors }: { colors: string[] }) {
   )
 }
 
+// 책등에 세로로 쓴 제목. 한글 제목은 숫자·영문도 눕히지 않고 세우고, 두세 자리 숫자는 한 칸에 모아 쓴다. 영문 제목은 한 글자씩 세우면 읽기 어려워 눕힌 채 둔다. 세운 글자는 빈칸도 한 글자만큼 넓어져 간격을 좁힌다
+function SpineTitle({ text }: { text: string }) {
+  const upright = hasHangul(text)
+  // 쉼표·괄호 같은 기호는 세로로 쓰면 지저분해서 뺀다. 뜻이 달라지는 C++, C#, 3.0의 기호는 남긴다
+  const plain = text.replace(/(?<!\d)\.|\.(?!\d)|[^\p{L}\p{M}\p{N}\s.+#%&]/gu, ' ').replace(/\s+/g, ' ').trim()
+  return (
+    <span className="flex-1 min-h-0 overflow-hidden text-[15px] leading-tight font-semibold text-ink whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl', ...(upright && { textOrientation: 'upright', letterSpacing: '-0.12em', wordSpacing: '-0.6em' }) }}>
+      {upright ? plain.split(/(?<!\d)(\d{2,3})(?!\d)/).map((s, i) => (i % 2 ? <span key={i} style={{ textCombineUpright: 'all' }}>{s}</span> : s)) : text}
+    </span>
+  )
+}
+
 function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked: string[]; onPicked: (b: string[]) => void }) {
   const { books, judgement, current } = useApp()
   const tray = useRef<HTMLDivElement>(null)
@@ -604,9 +617,13 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
               )}
               <div
                 title={`${book?.title ?? b}\n${book?.callNumber ?? '목록에 없는 바코드'}`}
-                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] py-1.5 flex flex-col items-center justify-between gap-1.5 outline-2 outline-offset-2 transition-[transform,translate,scale,opacity,background-color,box-shadow,height,outline-color] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5', picked.includes(b) ? 'outline-primary' : 'outline-transparent', lifted && picked.includes(b) && 'opacity-35 scale-90')}
+                className={cx('relative w-[62px] min-h-[150px] rounded-[9px] border-[3px] px-[3px] pb-1.5 flex flex-col items-center justify-between gap-1.5 outline-2 outline-offset-2 transition-[transform,translate,scale,opacity,background-color,box-shadow,height,outline-color] duration-500 ease-[var(--ease-spring)]', look, bad && '-translate-y-2.5', picked.includes(b) ? 'outline-primary' : 'outline-transparent', lifted && picked.includes(b) && 'opacity-35 scale-90')}
                 style={{ height: `${80 + (hash(b) % 14)}%`, borderColor: spineColor(i) }} // 영역 높이에 맞춰 늘어나고, 책마다 높이를 조금씩 다르게
               >
+                {
+                  // 이름표는 책 위에 띄워 번호와 제목 자리를 차지하지 않게 한다
+                }
+                {tag && <span className={cx('absolute -top-[22px] inset-x-0 mx-auto w-fit px-1.5 py-[3px] rounded-[5px] text-white text-[11px] leading-none font-bold whitespace-nowrap animate-pop-in', TONE[kind as ResultKind].solid)}>{tag}</span>}
                 <button
                   className="absolute -top-2 -right-2 z-10 w-6 h-6 rounded-full bg-surface text-ink-2 shadow-md ring-1 ring-line grid place-items-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 hover:text-bad hover:bg-bad-bg transition-[opacity,transform,translate,scale,color,background-color] duration-200"
                   onClick={(e) => {
@@ -618,20 +635,20 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
                 >
                   <Icon name="close" className="!text-[14px]" />
                 </button>
-                <span className="flex flex-col items-center gap-1 pt-1">
+                <span className="self-stretch -mx-[3px]">
+                  {
+                    // 위 테두리에 이어 붙인 번호 칸. 흰 숫자가 밝은 색에서도 보이게 테두리보다 어둡게 칠한다
+                  }
                   <button
-                    className={cx('h-[18px] min-w-[18px] px-1 rounded-full mono text-[11px] leading-none font-bold grid place-items-center transition-colors duration-200', picked.includes(b) ? 'bg-primary text-white' : 'hover:bg-soft')}
-                    style={picked.includes(b) ? undefined : { color: spineColor(i) }}
+                    className={cx('h-[22px] w-full rounded-t-[5px] mono text-[13px] leading-none font-bold text-white grid place-items-center transition-colors duration-200', picked.includes(b) && 'bg-primary')}
+                    style={picked.includes(b) ? undefined : { background: `oklch(from ${spineColor(i)} 0.5 c h)` }}
                     aria-pressed={picked.includes(b)}
                     aria-label={`${book?.title ?? b} 고르기`}
                   >
                     {picked.includes(b) ? <Icon name="check" className="!text-[14px] animate-pop-in" /> : <span className="animate-pop-in">#{i + 1}</span>}
                   </button>
-                  {tag && <span className={cx('px-1 py-0.5 rounded-[5px] text-white text-[10px] leading-none font-bold animate-pop-in', TONE[kind as ResultKind].solid)}>{tag}</span>}
                 </span>
-                <span className="flex-1 min-h-0 overflow-hidden text-[12px] leading-tight font-medium text-ink-2 whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl' }}>
-                  {book?.title ?? b}
-                </span>
+                <SpineTitle text={book?.title ?? b} />
                 {
                   // 청구기호를 크게: 분류번호 / 저자기호 / 권차
                 }
