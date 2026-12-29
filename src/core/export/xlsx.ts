@@ -5,7 +5,7 @@ import { describeCell, parseCellId } from '../layout/traverse'
 import { moveText } from '../judge/text'
 import { autoMap, findHeaderRow } from '../input/importer'
 
-const KIND: Record<string, string> = { ok: '정상', misordered: '순서 틀림', otherCell: '다른 칸 책', unknown: '목록에 없음', free: '정렬 제외 칸' }
+const KIND: Record<string, string> = { misordered: '순서 틀림', otherCell: '다른 칸 책' }
 
 type Cols = [string, number][] // 머리글, 너비
 
@@ -14,7 +14,7 @@ const LIST_COLS: Cols = [
   ['No.', 8], ['등록번호', 14], ['서명', 40], ['저자명', 20], ['출판사', 16], ['출판년', 8], ['별치기호', 9], ['청구기호', 24], ['VOLCOPY', 10],
   ['소장위치', 9], ['소장위치명', 22], ['자료유형1', 13], ['복본수', 8], ['자료유형코드', 12], ['서지번호', 12],
 ]
-const NUMERIC = ['No.', '출판년', '복본수', '서지번호']
+const NUMERIC = ['출판년', '복본수', '서지번호']
 
 // 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이다
 export function listRows(tables: string[][][]): Map<string, string[]> {
@@ -69,35 +69,28 @@ export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<stri
 
   const sheets: Parameters<typeof writeXlsx>[0] = []
   const sheet = (name: string, cols: Cols, rows: (string | number)[][]) => sheets.push({ name, cols, rows })
-  // 목록 열의 값. 목록에 없는 책은 앱이 아는 것만 채운다
-  const info = (barcode: string) => {
+  // 목록 열의 값. No.는 원본 번호 대신 시트마다 1부터 매기고, 목록에 없는 책은 앱이 아는 것만 채운다
+  const info = (barcode: string, at: number) => {
     const known: Record<string, string | undefined> = { 등록번호: barcode, 서명: books.get(barcode)?.title, 청구기호: books.get(barcode)?.callNumber }
     return LIST_COLS.map(([name], i) => {
+      if (name === 'No.') return at + 1
       const v = listed.get(barcode)?.[i] || known[name] || ''
       return NUMERIC.includes(name) && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : v
     })
   }
 
-  const moveOf = new Map([...r.moves.values()].flat().map((m) => [m.barcode, m]))
-  sheet(
-    '칸별 결과',
-    [['칸 위치', 26], ['칸 안 순서', 10], ['판정', 12], ['조치', 60], ...LIST_COLS],
-    r.ordered.flatMap((c) =>
-      c.barcodes.map((b, i) => {
-        const m = moveOf.get(b)
-        return [where(c.id), i + 1, KIND[r.judgement.verdicts.get(b)?.kind ?? 'unknown'], m ? moveText(m, books, shelves) : '', ...info(b)]
-      }),
-    ),
-  )
+  sheet('칸별 결과', LIST_COLS, r.ordered.flatMap((c) => c.barcodes).map(info))
   sheet(
     '옮길 책',
     [['칸 위치', 26], ['순번', 6], ['구분', 12], ['안내', 70], ['상태', 8], ...LIST_COLS],
-    r.ordered.flatMap((c) => {
-      const left = r.moves.get(c.id) ?? []
-      return [...left, ...(r.done.get(c.id) ?? [])].map((m, i) => [where(c.id), i + 1, KIND[m.kind], moveText(m, books, shelves), i < left.length ? '남음' : '완료', ...info(m.barcode)])
-    }),
+    r.ordered
+      .flatMap((c) => {
+        const left = r.moves.get(c.id) ?? []
+        return [...left, ...(r.done.get(c.id) ?? [])].map((m, i) => ({ m, row: [where(c.id), i + 1, KIND[m.kind], moveText(m, books, shelves), i < left.length ? '남음' : '완료'] }))
+      })
+      .map(({ m, row }, at) => [...row, ...info(m.barcode, at)]),
   )
-  sheet('확인 안 됨', LIST_COLS, r.missing.map((b) => info(b.barcode)))
+  sheet('확인 안 됨', LIST_COLS, r.missing.map((b, at) => info(b.barcode, at)))
   sheet('목록에 없음', [['바코드', 14], ['스캔한 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']))
   const placed = new Map(r.ordered.flatMap((c) => c.barcodes.map((b) => [b, c.id] as const)))
   sheet(
