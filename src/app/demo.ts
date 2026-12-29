@@ -36,7 +36,7 @@ export async function seedDemo() {
   const roomId = useApp.getState().roomId!
   const books = demoBooks()
   const room = benchRoom(books, compare, { rows: 6, cols: 6 }, 15)
-  // 3번 서가 뒷면은 비워 두어 이어서 찍어 볼 수 있게 한다
+  // 3번 서가 뒷면은 비워 두어 이어서 스캔해 볼 수 있게 한다
   const cells = room.cells
     .filter((c) => !(c.shelfId === room.shelves[2].id && c.face === 'B'))
     .map((c, i, all) => ({ ...c, roomId, barcodes: [...c.barcodes], updatedAt: Date.now() - (all.length - i) * 60_000 }))

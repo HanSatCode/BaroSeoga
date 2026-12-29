@@ -15,7 +15,7 @@ interface BenchRecord {
   file: string
   books: number
   loadMs: number // 파일 읽기 + 책 정보 분석 + 저장
-  scanMs: number // 목록을 다 꽂은 자료실에서 한 권 찍을 때
+  scanMs: number // 목록을 다 꽂은 자료실에서 한 권 스캔할 때
 }
 // 측정 기록. 새로고침하면 사라진다
 export const benchHistory: BenchRecord[] = []
@@ -23,7 +23,7 @@ export const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}초
 
 const STEPS = ['파일 읽기', '책 정보 분석', '저장', '스캔'] as const
 const GOAL = 200 // 스캔 응답 목표 0.2초 (NFR-03)
-const DURATION = 60_000 // 스캔은 이 시간 안팎에 끝나게 한 번에 꽂는 권수를 맞춘다. 목록이 작으면 한 권씩 찍고 더 일찍 끝난다
+const DURATION = 60_000 // 스캔은 이 시간 안팎에 끝나게 한 번에 꽂는 권수를 맞춘다. 목록이 작으면 한 권씩 스캔하고 더 일찍 끝난다
 const PACE = 40 // 빨라도 한 번에 이만큼은 머문다(ms). 재는 시간에는 넣지 않는다
 const WRONG_EVERY = 700 // 틀린 책은 이 간격(ms)으로 알린다
 const POINTS = 60 // 그래프 점 수
@@ -43,7 +43,7 @@ interface View {
 const START: View = { step: 0, times: [], total: 0, looks: [], points: [] }
 const wait = (ms = 0) => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, ms)))
 
-// 스캔 화면을 가상 자료실로 바꿔 도서 목록의 책을 실제로 찍어 보이고, 화면 아래에서 단계별 시간을 보여 준다.
+// 스캔 화면을 가상 자료실로 바꿔 도서 목록의 책을 실제로 스캔해 보이고, 화면 아래에서 단계별 시간을 보여 준다.
 // 화면 상태와 임시 저장소만 써서 지금 목록과 스캔 기록은 건드리지 않는다. 닫으면 보던 화면으로 돌아간다.
 export function BenchPanel({ file, onClose }: { file: File; onClose: () => void }) {
   const [view, setView] = useState(START)
@@ -71,7 +71,7 @@ export function BenchPanel({ file, onClose }: { file: File; onClose: () => void 
           {error
             ? `재지 못했어요: ${error}`
             : finished && last
-              ? `목록 불러오기 ${fmtMs(times[0] + times[1] + times[2])} · 한 권 찍을 때 ${fmtMs(last.ms)} · 초당 최대 ${Math.floor(1000 / Math.max(last.ms, 1)).toLocaleString()}권`
+              ? `목록 불러오기 ${fmtMs(times[0] + times[1] + times[2])} · 한 권 스캔할 때 ${fmtMs(last.ms)} · 초당 최대 ${Math.floor(1000 / Math.max(last.ms, 1)).toLocaleString()}권`
               : ['목록을 읽고 있어요', '책 정보를 정리하고 있어요', '임시 저장소에 저장하고 있어요', `첫 칸부터 차례로 꽂고 있어요 · ${looks.filter((l) => l !== 'line-2').length.toLocaleString()} / ${looks.length.toLocaleString()}칸`][step]}
         </p>
         {finished || error ? (
@@ -165,7 +165,7 @@ async function run(file: File, signal: AbortSignal, show: (v: Partial<View>) => 
     return kinds.includes('otherCell') ? 'other' : kinds.includes('misordered') ? 'mis' : 'ok'
   }
   // 첫 칸부터 마지막 칸까지 모든 책을 차례로 꽂는다. 스캔 한 번은 권수와 상관없이 자료실 전체를 다시 판정하므로,
-  // 여러 권을 한 번에 꽂아도 걸리는 시간은 그만큼 찬 자료실에서 한 권 찍는 시간과 같다
+  // 여러 권을 한 번에 꽂아도 걸리는 시간은 그만큼 찬 자료실에서 한 권 스캔하는 시간과 같다
   benchShow({ books: byCode, shelves: room.shelves, cells: new Map(), current: all[0] })
   const points: Point[] = []
   const order = new Map(all.map((c, i) => [c.id, i]))
@@ -270,7 +270,7 @@ function CellMap({ looks }: { looks: Look[] }) {
   return <canvas ref={ref} role="img" aria-label={`전체 ${looks.length.toLocaleString()}칸 중 ${done.toLocaleString()}칸 처리`} className="w-full h-[84px]" />
 }
 
-// 책이 늘 때 한 권 찍는 시간이 어떻게 변하는지. 점선은 목표
+// 책이 늘 때 한 권 스캔하는 시간이 어떻게 변하는지. 점선은 목표
 function TimeChart({ points, total }: { points: Point[]; total: number }) {
   const [hover, setHover] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -294,7 +294,7 @@ function TimeChart({ points, total }: { points: Point[]; total: number }) {
   return (
     <figure className="tile p-2.5 flex flex-col gap-1 min-w-0">
       <figcaption className="text-xs font-semibold text-ink-2 flex justify-between gap-2">
-        한 권 찍을 때 걸리는 시간
+        한 권 스캔할 때 걸리는 시간
         {p && (
           <span className="mono text-ink">
             {p.books.toLocaleString()}권 · {fmtMs(p.ms)}

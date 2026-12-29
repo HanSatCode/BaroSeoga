@@ -42,11 +42,11 @@ export function ScanPage() {
   const busy = useRef<Promise<unknown>>(Promise.resolve())
   const page = useRef<HTMLDivElement>(null)
   const shownOnMount = useRef(result?.id) // 다른 화면에서 돌아왔을 때 지난 경고가 다시 물들지 않게
-  // 잘못된 책을 찍으면 카드 바탕이 경고 색으로 5초 머문 뒤 서서히 원래 카드 색(--color-surface)으로 돌아온다. 다크 모드면 어두운 색
+  // 잘못된 책을 스캔하면 카드 바탕이 경고 색으로 5초 머문 뒤 서서히 원래 카드 색(--color-surface)으로 돌아온다. 다크 모드면 어두운 색
   const tints = useRef<Animation[]>([])
   useEffect(() => {
     if (!result || result.id === shownOnMount.current || !page.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // 다음 결과가 뜨면 남은 경고 색은 지금 색에서 바로 빠르게 뺀다. 정상 책을 찍었는데 앞 경고 색이 남아 있으면 헷갈린다
+    // 다음 결과가 뜨면 남은 경고 색은 지금 색에서 바로 빠르게 뺀다. 정상 책을 스캔했는데 앞 경고 색이 남아 있으면 헷갈린다
     const prev = tints.current.map((a) => {
       const el = (a.effect as KeyframeEffect).target as HTMLElement
       const now = getComputedStyle(el).backgroundColor
@@ -255,7 +255,7 @@ export function ScanPage() {
               await deleteShelf(viewShelf!.id)
               toast(`${no}번 서가를 지웠어요. Ctrl+Z로 되돌릴 수 있어요`, 'ok')
             }}
-            onAdd={() => void queue(!next && curCell?.barcodes.length ? nextCellAction : addShelf)} // 마지막 칸을 다 찍고 누르면 그 칸도 완료로 남긴다
+            onAdd={() => void queue(!next && curCell?.barcodes.length ? nextCellAction : addShelf)} // 마지막 칸을 다 스캔하고 누르면 그 칸도 완료로 남긴다
           />
         )}
 
@@ -312,7 +312,7 @@ export function ScanPage() {
                     if (e.key === 'Enter') {
                       e.preventDefault()
                       if (e.repeat) return // 누르고 있으면 빈 칸이 줄줄이 생긴다
-                      if (value.trim()) e.stopPropagation() // 칸 고르기 중에 책을 찍으면 칸을 옮기지 않고 그 책을 기록한다
+                      if (value.trim()) e.stopPropagation() // 칸 고르기 중에 책을 스캔하면 칸을 옮기지 않고 그 책을 기록한다
                       onEnter()
                     }
                   }}
@@ -320,7 +320,7 @@ export function ScanPage() {
                   autoComplete="off"
                   spellCheck={false}
                   aria-label="바코드 입력"
-                  placeholder="바코드를 찍어 주세요"
+                  placeholder="바코드를 스캔해 주세요"
                   className={cx(
                     'w-full h-11 rounded-xl bg-tile border-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-surface transition-[background-color,border-color,box-shadow] duration-300',
                     tone && ALERT.includes(result!.kind) ? tone.border : 'border-line-2 focus:border-primary',
@@ -344,7 +344,7 @@ export function ScanPage() {
                 <Icon name="shelves" className="!text-[26px] text-primary" />
                 <div className="flex-1 min-w-44">
                   <p className="font-bold text-ink">마지막 칸이에요</p>
-                  <p className="text-sm text-ink-2 [@media(max-height:760px)]:hidden">찍을 서가가 더 있으면 다음 서가를 추가해 주세요.</p>
+                  <p className="text-sm text-ink-2 [@media(max-height:760px)]:hidden">스캔할 서가가 더 있으면 다음 서가를 추가해 주세요.</p>
                 </div>
                 <button data-quest="add-shelf" className="btn-primary h-11 [@media(max-height:760px)]:h-9 px-4 text-sm" onClick={() => queue(nextCellAction)}>
                   <Icon name="add" className="!text-[18px]" /> {Math.max(...shelves.map((s) => s.no)) + 1}번 서가 추가 <kbd className="font-mono text-xs opacity-80">Enter</kbd>
@@ -371,7 +371,7 @@ export function ScanPage() {
                 {curCell?.excludeSort ? '정렬 제외 해제' : '정렬 제외 칸'} <kbd className="font-mono opacity-60">F8</kbd>
               </button>
               <button className="btn-text h-8 px-3 text-xs" disabled={!curCell?.barcodes.length} onClick={() => queue(rescanCell)}>
-                <Icon name="restart_alt" className="!text-[16px]" /> 이 칸 다시 찍기
+                <Icon name="restart_alt" className="!text-[16px]" /> 이 칸 다시 스캔
               </button>
             </div>
           </header>
@@ -468,7 +468,7 @@ function ResultBanner({ result }: { result: ScanResult | null }) {
     return (
       <div className="rounded-2xl p-4 bg-tile text-ink-2 flex items-center gap-3">
         <Icon name="barcode_reader" className="!text-[28px] text-primary" />
-        <span className="text-lg font-semibold">바코드를 찍어 주세요</span>
+        <span className="text-lg font-semibold">바코드를 스캔해 주세요</span>
       </div>
     )
   const t = TONE[result.kind]
@@ -544,7 +544,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
         onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
         onDrop={drop}
       >
-        {!count && <p className="self-center mx-auto text-sm text-muted animate-fade-in">아직 찍은 책이 없어요</p>}
+        {!count && <p className="self-center mx-auto text-sm text-muted animate-fade-in">아직 스캔한 책이 없어요</p>}
         {barcodes.map((b, i) => {
           const book = books.get(b)
           const kind = judgement.verdicts.get(b)?.kind ?? 'unknown'
@@ -754,7 +754,7 @@ function ShelfMap(p: MapProps) {
               : c?.barcodes.length
                 ? 'bg-surface border border-dashed border-primary/50 text-ink'
                 : 'bg-surface border border-line text-muted hover:bg-tile'
-    const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '찍는 중' : ''
+    const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '스캔 중' : ''
     const body = (
       <>
         {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
@@ -862,7 +862,7 @@ function ShelfMap(p: MapProps) {
       <div className="flex items-center gap-x-2 text-[11px] text-ink-2 whitespace-nowrap overflow-hidden">
         {[
           ['bg-cell-ok', '완료'],
-          ['bg-surface border border-line', '안 찍음'],
+          ['bg-surface border border-line', '스캔 전'],
           ['bg-cell-mis', '순서'],
           ['bg-cell-other', '다른 칸'],
           ['bg-cell-bad', '미등록'],

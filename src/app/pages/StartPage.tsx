@@ -185,7 +185,7 @@ export function StartPage() {
                       <span className="flex-1 min-w-0">
                         <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
                         <SubLine show={at === 0}>이 자료실로 합쳐요</SubLine>
-                        <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 찍음</SubLine>
+                        <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 스캔</SubLine>
                       </span>
                     </button>
                     <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
@@ -283,7 +283,7 @@ export function StartPage() {
             </div>
           </div>
           <div className="tile px-4 py-1 divide-y divide-line">
-            <Row label="맨 아랫단 비우기" sub="찍을 때 맨 아랫단은 건너뛰어요.">
+            <Row label="맨 아랫단 비우기" sub="스캔할 때 맨 아랫단은 건너뛰어요.">
               <Switch label="맨 아랫단 비움" checked={settings.skipBottomRow} onChange={(v) => saveSettings({ skipBottomRow: v })} />
             </Row>
           </div>
@@ -401,7 +401,7 @@ export function StartPage() {
               <span className="text-muted">먼저 자료실을 만들거나 골라 주세요.</span>
             ) : current && shelves.length > 0 ? (
               <>
-                <div className="label">이어서 찍을 곳</div>
+                <div className="label">이어서 스캔할 곳</div>
                 <div className="font-bold mt-0.5">{describeCell(current, shelves)}</div>
               </>
             ) : (
@@ -455,7 +455,7 @@ export function StartPage() {
                 </button>
               ))}
             </span>
-            서가 번호는 1번부터 새로 붙이고 찍은 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.
+            서가 번호는 1번부터 새로 붙이고 스캔한 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.
           </>
         }
         action={{ label: '합치기', icon: 'drive_file_move' }}
@@ -475,7 +475,7 @@ export function StartPage() {
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
-        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 찍은 기록과 직접 추가한 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
+        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 스캔한 기록과 직접 추가한 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await importBooks([])
           toast('도서 목록을 지웠어요', 'ok')
@@ -568,20 +568,20 @@ function MergePreview({ byCell }: { byCell: boolean }) {
   )
 }
 
-// 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다
+// 고른 크기·설정대로 서가 2개를 어떤 순서로 스캔하는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다
 function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
   const layout = { skipBottomRow }
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
   const perFace = usableRows(shelves[0], layout) * cols
-  const order = new Map<string, number>() // 칸 → 그 면에서 몇 번째로 찍는지
+  const order = new Map<string, number>() // 칸 → 그 면에서 몇 번째로 스캔하는지
   for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves, layout)) order.set(cellId(r), (order.size % perFace) + 1)
   const faceNo = new Map(faceSequence(shelves).map((f, i) => [f.shelf.id + f.face, i + 1]))
   const small = cols > 8 || rows > 8
   return (
     <div className="tile p-5 flex flex-col gap-4 min-h-[260px]">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold">찍는 순서 미리보기</span>
-        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 찍는 순서예요.</span>
+        <span className="text-sm font-semibold">스캔 순서 미리보기</span>
+        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 스캔 순서예요.</span>
       </div>
       <div className="flex-1 min-h-0 grid grid-cols-2 gap-5 content-center">
         {shelves.map((s) => (
@@ -632,9 +632,9 @@ const CELL_LOOK = {
   misordered: ['bg-cell-mis', '순서'],
   otherCell: ['bg-cell-other', '다른 칸'],
   unknown: ['bg-cell-bad', '미등록'],
-  scanning: ['bg-surface border border-dashed border-primary', '찍는 중'],
+  scanning: ['bg-surface border border-dashed border-primary', '스캔 중'],
   empty: ['bg-cell-empty', '빈칸·제외'],
-  none: ['bg-line', '안 찍음'],
+  none: ['bg-line', '스캔 전'],
 } as const
 
 // 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다
@@ -668,8 +668,8 @@ function RoomMap() {
     <div className="tile p-5 flex flex-col gap-4 lg:min-h-0 h-full">
       <div className="grid grid-cols-4 gap-2.5">
         <MapStat label="서가" value={<><CountUp value={shelves.length} />개</>} />
-        <MapStat label="찍은 칸" value={<><CountUp value={done} /> / <CountUp value={total} /></>} />
-        <MapStat label="찍은 책" value={<><CountUp value={books} />권</>} />
+        <MapStat label="스캔한 칸" value={<><CountUp value={done} /> / <CountUp value={total} /></>} />
+        <MapStat label="스캔한 책" value={<><CountUp value={books} />권</>} />
         <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">

@@ -76,7 +76,7 @@ useGuide.subscribe((s, prev) => {
 // 책 뒤의 ISBN(978·979로 시작하는 13자리). 도서관 바코드가 아니므로 담지 않는다
 export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !get().db?.books[barcode]
 
-// 여러 권을 찍으면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
+// 여러 권을 스캔하면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
 export function addBook(raw: string): Item | null {
   const { index, items } = get()
   if (!index) return null

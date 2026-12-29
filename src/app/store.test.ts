@@ -60,7 +60,7 @@ it('두 자료실에 같은 목록을 넣고 하나를 지워도 다른 자료�
   expect(await db.books.count()).toBe(0)
 })
 
-it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 찍은 기록과 목록이 따라온다', async () => {
+it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 스캔한 기록과 목록이 따라온다', async () => {
   const { files } = fakeFolder()
   const first = S().roomId!
   await app.scan('D')
@@ -99,7 +99,7 @@ it('칸으로 이어 합치면 앞 자료실이 끝난 바로 다음 칸부터 �
   await app.startScan()
   const other = S().shelves[0].id
   await app.addShelf()
-  await app.gotoCell({ shelfId: other, face: 'A', row: 2, col: 1 }) // 앞쪽에 찍지 않은 칸은 건너뛰고
+  await app.gotoCell({ shelfId: other, face: 'A', row: 2, col: 1 }) // 앞쪽에 스캔하지 않은 칸은 건너뛰고
   await app.scan('C')
   await app.gotoCell({ shelfId: other, face: 'A', row: 2, col: 2 }) // 중간에 비워 둔 칸은 그대로 둔다
   await app.scan('D')
@@ -135,7 +135,7 @@ it('자료실을 합쳐도 결과 엑셀에 쓸 목록 원본은 남고, 새 목
   expect(await names()).toEqual(['새 목록.csv'])
 })
 
-it('두 번 찍힌 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
+it('두 번 스캔된 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
   const { dir } = fakeFolder()
   const first = S().roomId!
   await app.scan('A')
@@ -144,7 +144,7 @@ it('두 번 찍힌 책이 있거나 백업을 못 하면 합치지 않는다', a
   await app.startScan()
   await app.scan('A')
   await app.mergeRooms([first, second])
-  expect(toasts.at(-1)).toContain('두 번 찍힌 책이 1권')
+  expect(toasts.at(-1)).toContain('두 번 스캔된 책이 1권')
   expect(await db.rooms.count()).toBe(2)
 
   await app.removeFromCell(0)
@@ -178,9 +178,9 @@ it('서가 번호는 겹칠 수 없고, 단면 서가 다음에는 단면 서가
   expect(S().shelves.map((s) => s.no)).toEqual([1, 2])
 })
 
-it('한 줄을 다 찍고 오른쪽 줄 맨 위로 가도 제자리 책을 다른 칸으로 보지 않는다', async () => {
+it('한 줄을 다 스캔하고 오른쪽 줄 맨 위로 가도 제자리 책을 다른 칸으로 보지 않는다', async () => {
   const shelf = S().shelves[0]
-  // 책도 찍는 순서처럼 위에서 아래로 꽂혀 있다. 가로로 판정하면 2칸 1단의 C가 1칸 2단보다 앞이라 '다른 칸'이 된다
+  // 책도 스캔 순서처럼 위에서 아래로 꽂혀 있다. 가로로 판정하면 2칸 1단의 C가 1칸 2단보다 앞이라 '다른 칸'이 된다
   for (const b of ['A', 'B', 'C', 'D']) {
     await app.scan(b)
     await app.nextCellAction()
@@ -208,7 +208,7 @@ it('옮긴 책은 현재 결과에서 빠지고 누적 결과에 남는다. 되�
   expect([wrong(false), wrong(true)]).toEqual([1, 1])
 })
 
-it('이어 찍은 책 여러 권을 찍은 순서 그대로 다음 칸 맨 앞에 옮기고 한 번에 되돌린다', async () => {
+it('이어 스캔한 책 여러 권을 스캔한 순서 그대로 다음 칸 맨 앞에 옮기고 한 번에 되돌린다', async () => {
   for (const b of ['A', 'B', 'D']) await app.scan(b)
   await app.nextCellAction()
   const [here, there] = [[...S().cells.keys()][0], cellId(S().current!)]
@@ -217,7 +217,7 @@ it('이어 찍은 책 여러 권을 찍은 순서 그대로 다음 칸 맨 앞�
   const books = () => [here, there].map((id) => S().cells.get(id)!.barcodes.join(''))
   await app.moveBooks(['D', 'B'], there)
   expect(books()).toEqual(['A', 'BDC'])
-  expect(S().cells.get(here)!.fixed).toBeUndefined() // 잘못 찍은 기록을 고친 것이라 오류로 남기지 않는다
+  expect(S().cells.get(here)!.fixed).toBeUndefined() // 잘못 스캔한 기록을 고친 것이라 오류로 남기지 않는다
   await app.undo()
   expect(books()).toEqual(['ABD', 'C'])
   await app.gotoCell(parseCellId(there))
@@ -236,7 +236,7 @@ it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
   expect(S().cells.get(id)).toMatchObject({ status: 'done', barcodes: ['A'] })
 })
 
-it('직접 추가: 한글 상태로 찍은 바코드를 되돌리고, 지운 임시 번호를 다시 쓰지 않는다', async () => {
+it('직접 추가: 한글 상태로 스캔한 바코드를 되돌리고, 지운 임시 번호를 다시 쓰지 않는다', async () => {
   expect((await app.addManualBook({ barcode: 'ㅛ0060259', callNumber: '100 ㄱ1', title: 'x' })).barcode).toBe('Y0060259')
   const t = await app.addManualBook({ callNumber: '100 ㄱ1', title: '첫 책' })
   await app.scan(t.barcode)

@@ -280,7 +280,7 @@ function Bench({ onStart }: { onStart: (file: File) => void }) {
   useEffect(() => void lastListFile().then(setFile), [roomId])
   return (
     <>
-      <Row stack label="도서 목록 처리 속도" sub={file ? `도서 목록에 넣은 ${file.name} 파일을 불러와 스캔 화면에서 직접 찍어 봐요. 지금 목록과 스캔 기록은 그대로예요.` : '시작하기 화면에서 이 자료실의 도서 목록을 먼저 불러와 주세요. 그 파일로 재요.'}>
+      <Row stack label="도서 목록 처리 속도" sub={file ? `도서 목록에 넣은 ${file.name} 파일을 불러와 스캔 화면에서 직접 스캔해 봐요. 지금 목록과 스캔 기록은 그대로예요.` : '시작하기 화면에서 이 자료실의 도서 목록을 먼저 불러와 주세요. 그 파일로 재요.'}>
         <button className="btn-ghost h-9 text-xs" disabled={!file} onClick={() => file && onStart(file)}>
           <Icon name="play_arrow" className="!text-[16px]" />이 목록으로 재기
         </button>
@@ -345,7 +345,7 @@ function Version() {
           {checking ? <Spinner /> : <Icon name="refresh" className="!text-[16px]" />} 지금 확인
         </button>
       </Row>
-      <Row label="자동 업데이트" sub="1분 동안 손대지 않으면 자동으로 업데이트해요. 찍은 기록은 남아요.">
+      <Row label="자동 업데이트" sub="1분 동안 손대지 않으면 자동으로 업데이트해요. 스캔한 기록은 남아요.">
         <Switch label="자동 업데이트" checked={autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
       </Row>
     </>

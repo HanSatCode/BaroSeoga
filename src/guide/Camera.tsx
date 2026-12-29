@@ -3,11 +3,11 @@ import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser'
 import { Icon, cx } from '../shared/ui'
 
 // 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
-// continuous면 닫을 때까지 계속 찍는다(여러 권 찍기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
+// continuous면 닫을 때까지 계속 스캔한다(여러 권 스캔하기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
 export function Camera(props: { title: string; hint: string; continuous?: boolean; count?: number; onResult: (text: string) => void; onClose: () => void; leaving?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const cb = useRef(props.onResult)
-  cb.current = props.leaving ? () => {} : props.onResult // 닫히며 내려가는 동안 찍힌 건 받지 않는다
+  cb.current = props.leaving ? () => {} : props.onResult // 닫히며 내려가는 동안 스캔된 건 받지 않는다
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [hit, setHit] = useState(0)

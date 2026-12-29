@@ -14,7 +14,7 @@ export interface LocationDb {
     name: string
     type: RoomType
     shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[]
-    cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 안 찍은 칸이 있다
+    cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 스캔하지 않은 칸이 있다
   }[]
   books: Record<string, [string, string]> // 바코드 → [청구기호, 서명]. 이용자 정보는 넣지 않는다 (NFR-08)
 }

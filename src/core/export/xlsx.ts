@@ -98,7 +98,7 @@ export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<stri
     }),
   )
   sheet('확인 안 됨', LIST_COLS, r.missing.map((b) => info(b.barcode)))
-  sheet('목록에 없음', [['바코드', 14], ['찍은 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']))
+  sheet('목록에 없음', [['바코드', 14], ['스캔한 칸', 26], ['상태', 8]], r.unknown.map((u) => [u.barcode, where(u.cell.id), books.has(u.barcode) ? '추가함' : '남음']))
   const placed = new Map(r.ordered.flatMap((c) => c.barcodes.map((b) => [b, c.id] as const)))
   sheet(
     '직접 추가',

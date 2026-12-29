@@ -40,7 +40,7 @@ export function App() {
   }, [ready, autoCfg.enabled])
 
   // 자동 업데이트: 새 버전이 준비되면 조용한 순간(목록 작업 중이 아니고 1분 동안 입력이 없거나 탭이 안 보일 때)에 적용한다.
-  // 스캔은 찍을 때마다 저장되므로 새로고침해도 잃는 것이 없고, 보던 화면으로 돌아온다
+  // 스캔은 스캔할 때마다 저장되므로 새로고침해도 잃는 것이 없고, 보던 화면으로 돌아온다
   const autoUpdate = useApp((s) => s.settings.autoUpdate)
   useEffect(() => {
     if (!needRefresh || !autoUpdate) return
@@ -164,7 +164,7 @@ export function App() {
         {otherTab ? (
           <div className="h-[60vh] flex flex-col items-center justify-center gap-2 text-center animate-fade-in">
             <p className="text-lg font-bold">바로서가가 다른 탭이나 창에 열려 있어요</p>
-            <p className="text-sm text-ink-2">두 곳에서 같이 찍으면 기록이 지워질 수 있어요. 그쪽을 닫으면 여기서 바로 열려요.</p>
+            <p className="text-sm text-ink-2">두 곳에서 같이 스캔하면 기록이 지워질 수 있어요. 그쪽을 닫으면 여기서 바로 열려요.</p>
           </div>
         ) : !ready ? (
           <div className="h-[60vh] grid place-items-center text-primary animate-fade-in">

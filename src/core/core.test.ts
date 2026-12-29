@@ -202,7 +202,7 @@ describe('판정', () => {
     expect(db.rooms[0].cells.map((c) => c.books)).toEqual([['a', 'b', 'c', 'e'], ['f', 'h']])
   })
 
-  it('위치 DB: 사이에 안 찍은 칸이 있으면 표시하고, 빈 칸으로 확인한 칸은 표시하지 않는다', () => {
+  it('위치 DB: 사이에 스캔하지 않은 칸이 있으면 표시하고, 빈 칸으로 확인한 칸은 표시하지 않는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 3, faces: 1 }
     const gapOf = (cells: Cell[]) => buildLocationDb([{ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }], books, DEFAULT_SETTINGS, '2026-12-21').rooms[0].cells.map((c) => !!c.gap)
     const [c1, c3] = [cell('1', ['a', 'b']), cell('3', ['f'])]
@@ -210,7 +210,7 @@ describe('판정', () => {
     expect(gapOf([c1, { ...cell('2', []), status: 'empty' }, c3])).toEqual([false, false])
   })
 
-  it('확인 안 됨: 크기 밖 칸에서 찍은 책과 다른 자료실 책은 세지 않고, 칸 끝에 다른 자료실 책이 있어도 멈추지 않는다', () => {
+  it('확인 안 됨: 크기 밖 칸에서 스캔한 책과 다른 자료실 책은 세지 않고, 칸 끝에 다른 자료실 책이 있어도 멈추지 않는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 2, faces: 1 }
     const list = new Map([...books].map(([k, b]) => [k, { ...b, roomIds: ['c', 'h'].includes(k) ? ['other'] : ['r'] }]))
     const cells = [cell('1', ['a', 'd']), cell('2', ['e', 'h']), cell('9', ['b'])]
@@ -294,7 +294,7 @@ describe('칸 순회', () => {
     }
     expect(walk(L)).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
     expect(walk({ skipBottomRow: true })).toBe('A11 A12 B11 B12')
-    // 칸 번호는 찍는 방향으로 이어지게 칸 → 단 순으로 적는다
+    // 칸 번호는 스캔 방향으로 이어지게 칸 → 단 순으로 적는다
     expect(describeCell({ shelfId: 's1', face: 'A', row: 2, col: 1 }, shelves)).toMatch(/앞면 1칸 2단$/)
   })
   it('쓸 수 없는 칸에 서 있으면 쓸 수 있는 칸으로 옮긴다', () => {
@@ -317,7 +317,7 @@ describe('반납 가이드', async () => {
     books: { a: ['100 ㄱ1', 'A'], b: ['100 ㄱ2', 'B'], c: ['100 ㄱ3', 'C'], d: ['100 ㄱ4', 'D'], e: ['100 ㄱ5', 'E'], x: ['900 ㄱ1', 'X'] },
   } as const
   const idx = indexRoom(db as never, 'r')!
-  it('찍힌 책은 그 자리, 안 찍힌 책은 들어갈 자리, 범위 밖은 없음', () => {
+  it('스캔된 책은 그 자리, 스캔되지 않은 책은 들어갈 자리, 범위 밖은 없음', () => {
     expect(locate(idx, 'a')).toMatchObject({ kind: 'found', right: 'b' })
     const c = locate(idx, 'c')
     expect(c).toMatchObject({ kind: 'insert', left: 'b', right: 'd', cell: { col: 1 }, alt: { col: 2 } })

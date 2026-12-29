@@ -49,7 +49,7 @@ export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layo
   rooms.forEach(({ shelves, cells }, n) => {
     const seq = makeSeq(shelves, l)
     const used = cells.filter((c) => c.barcodes.length || c.status !== 'scanning' || c.fixed?.length).flatMap((c) => seq(c) ?? [])
-    const first = n ? Math.min(...used) : 0 // 첫 자료실은 자리를 그대로 두고 뒤 자료실은 앞쪽에 찍지 않은 칸을 건너뛴다
+    const first = n ? Math.min(...used) : 0 // 첫 자료실은 자리를 그대로 두고 뒤 자료실은 앞쪽에 스캔하지 않은 칸을 건너뛴다
     const last = Math.max(...used)
     for (const c of cells) {
       const s = seq(c)
@@ -67,7 +67,7 @@ export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layo
   return { shelves: shelves.slice(0, end + 1), cells, moveId }
 }
 
-// 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 찍는 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 찍을 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507).
+// 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 스캔 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 스캔할 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507).
 export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s) return null
@@ -79,8 +79,8 @@ export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | nul
   return n ? { shelfId: n.shelf.id, face: n.face, row: 1, col: 1 } : null
 }
 
-// 크기 밖이나 건너뛰는 단에 서 있으면 찍어도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
-// 건너뛰는 단이면 이어서 찍을 다음 칸, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
+// 크기 밖이나 건너뛰는 단에 서 있으면 스캔해도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
+// 건너뛰는 단이면 이어서 스캔할 다음 칸, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
 export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s || makeSeq(shelves, l)(r) !== null) return r
@@ -91,7 +91,7 @@ export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
 // 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로.
 export const faceName = (f: Face) => (f === 'A' ? '앞면' : '뒷면')
 
-// 칸 → 단 순으로 적는다. 찍는 방향(위 → 아래)으로 번호가 1-1, 1-2로 이어진다
+// 칸 → 단 순으로 적는다. 스캔 방향(위 → 아래)으로 번호가 1-1, 1-2로 이어진다
 export function describeCell(r: CellRef, shelves: Shelf[], long = false): string {
   const no = shelves.find((x) => x.id === r.shelfId)?.no ?? '?'
   return long

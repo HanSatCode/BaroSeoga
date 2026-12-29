@@ -21,7 +21,7 @@ const OK: Verdict = { kind: 'ok' } // 수만 권이 같은 값이라 하나를 �
 // 거기 든 책은 제자리, 빠진 책은 부분수열 안에서 들어갈 자리를 이분 탐색으로 찾는다.
 // 들어갈 자리의 앞·뒤 책 중 하나가 같은 칸이면 칸 안 이동, 아니면 다른 칸 책이다.
 // 앞 칸 끝과 뒤 칸 시작 사이(칸 경계)에 드는 책은 두 칸 어디에 있어도 같은 칸 판정이 되어 오류가 아니다 (FR-506).
-// 아직 찍지 않은 칸은 배열에 없으므로 비교에서 빠지고, 찍히는 순간 다시 계산된다.
+// 아직 스캔하지 않은 칸은 배열에 없으므로 비교에서 빠지고, 스캔되는 순간 다시 계산된다.
 export function judgeRoom(cellsInOrder: Cell[], books: Map<string, Book>, cmp: Compare): Judgement {
   const verdicts = new Map<string, Verdict>()
   const seq: { b: string; cell: string; book: Book }[] = []

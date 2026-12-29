@@ -24,5 +24,5 @@ export function hangul2eng(s: string): string {
   return out.toUpperCase()
 }
 
-// 찍거나 입력한 바코드를 저장하는 모양으로. 한글 상태로 찍혀도 영문으로 되돌린다
+// 스캔하거나 입력한 바코드를 저장하는 모양으로. 한글 상태로 스캔돼도 영문으로 되돌린다
 export const normalize = (raw: string) => (hasHangul(raw) ? hangul2eng(raw.trim()) : raw.trim().toUpperCase())

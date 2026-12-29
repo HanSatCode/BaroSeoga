@@ -8,7 +8,7 @@ import { buildReport } from '../core/export/report'
 import { seedDemo } from './demo'
 import { useApp } from './store'
 
-it('연습용 자료실에는 틀린 책, 확인 안 됨, 목록에 없음이 모두 있고 이어서 찍을 칸이 남는다', async () => {
+it('연습용 자료실에는 틀린 책, 확인 안 됨, 목록에 없음이 모두 있고 이어서 스캔할 칸이 남는다', async () => {
   await seedDemo()
   const s = useApp.getState()
   expect(s.books.size).toBe(3000)

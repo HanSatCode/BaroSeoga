@@ -24,7 +24,7 @@ export interface ScanResult {
   title: string
   code?: string
   message: string
-  at?: string // 중복 스캔: 이미 찍힌 칸 id. 그 칸으로 가는 버튼을 보여 준다
+  at?: string // 중복 스캔: 이미 스캔된 칸 id. 그 칸으로 가는 버튼을 보여 준다
 }
 
 interface State {
@@ -103,7 +103,7 @@ async function saveCells(...given: Cell[]) {
   try {
     await db.cells.bulkPut(list)
   } catch (e) {
-    showResult({ kind: 'error', label: '저장 실패', title: '브라우저 저장소에 쓰지 못했어요', message: '이 스캔은 반영되지 않았어요. 저장 공간을 확인하고 다시 찍어 주세요.' })
+    showResult({ kind: 'error', label: '저장 실패', title: '브라우저 저장소에 쓰지 못했어요', message: '이 스캔은 반영되지 않았어요. 저장 공간을 확인하고 다시 스캔해 주세요.' })
     throw e
   }
   const cells = new Map(get().cells)
@@ -232,7 +232,7 @@ export async function createRoom(name: string) {
 export async function selectRoom(roomId: string, lastCellId?: string) {
   const [shelves, cells] = await Promise.all([db.shelves.where('roomId').equals(roomId).toArray(), db.cells.where('roomId').equals(roomId).toArray()])
   shelves.sort((a, b) => a.no - b.no)
-  // 마지막 위치가 없으면(복원 직후·다른 기기) 가장 최근에 찍은 칸에서 이어간다
+  // 마지막 위치가 없으면(복원 직후·다른 기기) 가장 최근에 스캔한 칸에서 이어간다
   const latest = cells.filter((c) => shelves.some((s) => s.id === c.shelfId)).reduce<Cell | undefined>((a, c) => (!a || c.updatedAt > a.updatedAt ? c : a), undefined)
   const current = lastCellId && shelves.some((s) => lastCellId.startsWith(s.id + ':')) ? parseCellId(lastCellId) : latest ? parseCellId(latest.id) : shelves[0] ? { shelfId: shelves[0].id, face: 'A' as const, row: 1, col: 1 } : null
   set({ roomId, shelves, cells: new Map(cells.map((c) => [c.id, c])), current, result: null })
@@ -280,7 +280,7 @@ export async function mergeRooms(ids: string[], byCell = false) {
   // 한 자료실에서 책은 한 칸에만 있어야 한다. 어느 칸이 맞는지 앱은 알 수 없으니 합치지 않고 알린다
   const seen = new Set<string>()
   const twice = merged.cells.flatMap((c) => c.barcodes).filter((b) => seen.has(b) || !seen.add(b))
-  if (twice.length) return toast(`두 번 찍힌 책이 ${twice.length}권 있어요 (${bookName(get().books, twice[0]) || twice[0]}). 한쪽 칸에서 뺀 뒤 합쳐 주세요`, 'bad')
+  if (twice.length) return toast(`두 번 스캔된 책이 ${twice.length}권 있어요 (${bookName(get().books, twice[0]) || twice[0]}). 한쪽 칸에서 뺀 뒤 합쳐 주세요`, 'bad')
   if (!(await backupNow(inspectionName()))) return
   const { rooms, current } = get()
   const books = joinRooms(get().books, from, to)
@@ -399,7 +399,7 @@ export async function addShelf() {
   remember(`${shelf.no}번 서가 추가`, before)
 }
 
-// 서가 크기를 고쳐도 찍은 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413).
+// 서가 크기를 고쳐도 스캔한 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413).
 export async function updateShelf(shelf: Shelf) {
   const before = get()
   if (before.shelves.some((s) => s.id !== shelf.id && s.no === shelf.no)) throw new Error(`${shelf.no}번 서가가 이미 있어요`)
@@ -454,7 +454,7 @@ export async function scan(raw: string) {
   for (const c of s.cells.values()) {
     if (!c.barcodes.includes(barcode)) continue
     return showResult(
-      { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: s.current && c.id === cellId(s.current) ? '이 칸에서 이미 찍은 책이에요' : `이미 ${describeCell(c, s.shelves)}에서 찍은 책이에요`, at: c.id },
+      { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: s.current && c.id === cellId(s.current) ? '이 칸에서 이미 스캔한 책이에요' : `이미 ${describeCell(c, s.shelves)}에서 스캔한 책이에요`, at: c.id },
       'duplicate',
     )
   }
@@ -467,19 +467,19 @@ export async function scan(raw: string) {
   await savePosition()
   // 목록에 없어도 추가 창을 저절로 열지 않는다. 열면 입력 칸을 빼앗겨 바로 다음 스캔이 청구기호 칸에 들어간다
   announce(barcode)
-  // 이 책 때문에 앞서 '정상'이던 책이 틀린 것으로 바뀌면 방금 찍은 책 소리가 끝난 뒤 따로 알린다
+  // 이 책 때문에 앞서 '정상'이던 책이 틀린 것으로 바뀌면 방금 스캔한 책 소리가 끝난 뒤 따로 알린다
   const after = get().judgement.verdicts
   const shifted = [...before].some(([b, v]) => b !== barcode && (v.kind === 'ok' || v.kind === 'free') && ['misordered', 'otherCell'].includes(after.get(b)?.kind ?? ''))
   if (shifted) beep('shifted', get().settings.volume, 0.55)
 }
 
-// 방금 찍은 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602).
+// 방금 스캔한 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602).
 export function announce(barcode: string, quietOk = false) {
   const s = get()
   const book = s.books.get(barcode)
   const v = s.judgement.verdicts.get(barcode)
   if (!book || !v || v.kind === 'unknown')
-    return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '목록에 없는 바코드예요. 칸을 다 찍은 뒤 F7이나 옮길 책 목록의 "추가"로 등록해 주세요.' }, 'unknown')
+    return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '목록에 없는 바코드예요. 칸을 다 스캔한 뒤 F7이나 옮길 책 목록의 "추가"로 등록해 주세요.' }, 'unknown')
   const base = { title: `'${book.title || book.barcode}'`, code: book.callNumber }
   if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, quietOk ? undefined : 'ok')
   if (v.kind === 'free') return showResult({ ...base, kind: 'free', label: '정렬 제외 칸', message: '이 칸은 순서를 보지 않고 기록만 해요' }, 'ok')
@@ -507,11 +507,11 @@ export async function nextCellAction() {
 }
 
 export async function markEmpty() {
-  if (currentCell()?.barcodes.length) return toast('책이 찍힌 칸이에요. 비우려면 "이 칸 다시 찍기"를 눌러 주세요', 'bad')
+  if (currentCell()?.barcodes.length) return toast('책이 스캔된 칸이에요. 비우려면 "이 칸 다시 스캔"를 눌러 주세요', 'bad')
   await nextCellAction()
 }
 
-// 지금 칸에서 책 한 권을 뺀다. 잘못 찍은 책을 마지막 것이 아니어도 지울 수 있게.
+// 지금 칸에서 책 한 권을 뺀다. 잘못 스캔한 책을 마지막 것이 아니어도 지울 수 있게.
 export async function removeFromCell(index: number) {
   const before = get()
   const cell = currentCell()
@@ -571,8 +571,8 @@ export async function moveBook(barcode: string, toCellId: string, index?: number
   if (!same) showResult({ kind: 'info', label: '책 옮김', title: bookName(s.books, barcode) || barcode, message: `${describeCell(parseCellId(toCellId), s.shelves)}으로 옮겼어요` })
 }
 
-// 지금 칸에서 고른 책들을 찍은 순서 그대로 다른 칸으로 옮긴다. 뒤 칸으로 보내면 그 칸 맨 앞에, 앞 칸으로 보내면 맨 뒤에 붙인다.
-// 다음 칸을 누르지 않고 이어 찍은 기록을 바로잡는 일이라 누적 결과에 오류로 남기지 않는다.
+// 지금 칸에서 고른 책들을 스캔한 순서 그대로 다른 칸으로 옮긴다. 뒤 칸으로 보내면 그 칸 맨 앞에, 앞 칸으로 보내면 맨 뒤에 붙인다.
+// 다음 칸을 누르지 않고 이어 스캔한 기록을 바로잡는 일이라 누적 결과에 오류로 남기지 않는다.
 export async function moveBooks(barcodes: string[], toCellId: string) {
   const s = get()
   const from = currentCell()
@@ -603,8 +603,8 @@ export async function rescanCell() {
   const cell = currentCell()
   if (!cell) return
   await saveCells({ ...cell, barcodes: [], status: 'scanning', updatedAt: Date.now() })
-  remember('칸 다시 찍기', before)
-  showResult({ kind: 'info', label: '다시 찍기', title: describeCell(cell, get().shelves), message: '이 칸 기록을 비웠어요' })
+  remember('칸 다시 스캔', before)
+  showResult({ kind: 'info', label: '다시 스캔', title: describeCell(cell, get().shelves), message: '이 칸 기록을 비웠어요' })
 }
 
 export async function toggleExclude() {
@@ -685,7 +685,7 @@ export function benchShow(s: Pick<State, 'shelves' | 'cells' | 'current'> & Part
   rejudge()
 }
 
-// scan()에서 저장만 뺀 것. 여러 칸을 한 번에 채울 수 있고, 마지막 칸의 barcode를 방금 찍은 책으로 알린다. prefer가 있으면 그 칸에서 그렇게 판정된 책을 대신 알린다
+// scan()에서 저장만 뺀 것. 여러 칸을 한 번에 채울 수 있고, 마지막 칸의 barcode를 방금 스캔한 책으로 알린다. prefer가 있으면 그 칸에서 그렇게 판정된 책을 대신 알린다
 export function benchScan(filled: Cell[], barcode: string, prefer: 'misordered' | 'otherCell' | null) {
   const cells = new Map(get().cells)
   for (const c of filled) cells.set(c.id, c)
@@ -700,7 +700,7 @@ export function benchScan(filled: Cell[], barcode: string, prefer: 'misordered' 
 // ───── 백업 ─────
 export async function backupNow(name?: string) {
   try {
-    set({ dirty: false }) // 백업하는 동안 찍은 책은 다음 백업에 담기게 먼저 내린다
+    set({ dirty: false }) // 백업하는 동안 스캔한 책은 다음 백업에 담기게 먼저 내린다
     const r = await writeBackup([...get().books.values()], true, name)
     toast(r === 'folder' ? '백업 폴더에 저장했어요' : '백업 파일을 내려받았어요', 'ok')
     return true

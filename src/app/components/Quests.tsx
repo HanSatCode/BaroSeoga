@@ -55,7 +55,7 @@ export function Quests() {
             <div key={step} className={cx('animate-fade-up transition-opacity duration-200', cleared && 'opacity-0 delay-1000')}>
               <div role="status" className="mt-1.5">
                 <p className="font-bold">
-                  {q ? q.title : '이제 실제 책을 찍을 준비가 됐어요'}
+                  {q ? q.title : '이제 실제 책을 스캔할 준비가 됐어요'}
                   {cleared && (
                     <span className="ml-2 inline-flex items-center gap-1 align-bottom text-ok animate-pop-in">
                       <Icon name="check_circle" className="!text-[20px]" fill /> 완료
@@ -68,7 +68,7 @@ export function Quests() {
                 <div className="mt-3 flex flex-col items-center gap-2">
                   <span className="w-[262px] h-[52px] flex items-center justify-center">
                     {next ? (
-                      <button key={next} data-quest="code" aria-label={`${next} 찍기`} disabled={s.page !== 'scan'} onClick={() => void scan(next)} className="rounded-xl bg-white overflow-hidden animate-fade-in disabled:opacity-40">
+                      <button key={next} data-quest="code" aria-label={`${next} 스캔하기`} disabled={s.page !== 'scan'} onClick={() => void scan(next)} className="rounded-xl bg-white overflow-hidden animate-fade-in disabled:opacity-40">
                         <Barcode text={next} />
                       </button>
                     ) : (
@@ -76,7 +76,7 @@ export function Quests() {
                     )}
                   </span>
                   <span className="text-xs text-ink-2">
-                    <span className="mono font-bold text-ink">{next ?? '다 찍었어요'}</span> · {q.codes.filter((b) => placed(s, b)).length} / {q.codes.length}권
+                    <span className="mono font-bold text-ink">{next ?? '다 스캔했어요'}</span> · {q.codes.filter((b) => placed(s, b)).length} / {q.codes.length}권
                   </span>
                 </div>
               )}

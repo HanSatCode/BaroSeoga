@@ -237,7 +237,7 @@ function Edge({ label, items, highlight, end }: { label: string; items: string[]
             )
           })
         ) : (
-          <li className="text-muted">아직 찍은 책이 없어요</li>
+          <li className="text-muted">아직 스캔한 책이 없어요</li>
         )}
       </ol>
     </div>
@@ -290,7 +290,7 @@ export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Sh
         <input type="checkbox" className="w-4 h-4 accent-primary" checked={draft.faces === 2} onChange={(e) => setDraft({ ...draft, faces: e.target.checked ? 2 : 1 })} />
         양면 서가 (앞면·뒷면)
       </label>
-      <p className="text-xs text-ink-2 mt-3">크기를 줄여도 찍은 칸은 지우지 않아요.</p>
+      <p className="text-xs text-ink-2 mt-3">크기를 줄여도 스캔한 칸은 지우지 않아요.</p>
     </Modal>
   )
 }

@@ -94,7 +94,7 @@ export function ResultsPage() {
     download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   async function exportLocation() {
-    // 기준 날짜는 내보낸 날이 아니라 마지막으로 찍은 날
+    // 기준 날짜는 내보낸 날이 아니라 마지막으로 스캔한 날
     const last = data!.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
     const json = JSON.stringify(buildLocationDb(data!, books, settings, today(last ? new Date(last) : undefined)))
     download(`location-db-${today()}.json`, json)
@@ -114,12 +114,12 @@ export function ResultsPage() {
 
   const tabs: { value: Tab; icon: string; label: string; n: number; sub: string; tone?: string }[] = [
     { value: 'moves', icon: 'swap_horiz', label: movesLabel, n: allMoves.length, sub: `순서 틀림 ${stat.misordered} · 다른 칸 ${stat.otherCell}`, tone: 'text-mis' },
-    { value: 'missing', icon: 'search_off', label: '확인 안 됨', n: r.missing.length, sub: '목록에는 있는데 안 찍힌 책' },
-    { value: 'unknown', icon: 'help', label: '목록에 없음', n: unknown.length, sub: '찍었는데 목록에 없는 책' },
+    { value: 'missing', icon: 'search_off', label: '확인 안 됨', n: r.missing.length, sub: '목록에는 있는데 스캔되지 않은 책' },
+    { value: 'unknown', icon: 'help', label: '목록에 없음', n: unknown.length, sub: '스캔했는데 목록에 없는 책' },
     { value: 'manual', icon: 'edit', label: '직접 추가', n: manual.length, sub: '직접 입력해 넣은 책' },
   ]
   const count = tabs.find((t) => t.value === tab)!.n
-  const heads = { moves: ['찍은 곳', '구분', movesLabel, '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['찍은 곳', '등록번호'], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
+  const heads = { moves: ['스캔한 곳', '구분', movesLabel, '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['스캔한 곳', '등록번호'], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -150,7 +150,7 @@ export function ResultsPage() {
                       </span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm font-bold">{name}</span>
-                        <span className="block text-xs text-ink-2">{s.books ? `${s.books.toLocaleString()}권 중 ${(s.rate * 100).toFixed(1)}%` : '아직 안 찍음'}</span>
+                        <span className="block text-xs text-ink-2">{s.books ? `${s.books.toLocaleString()}권 중 ${(s.rate * 100).toFixed(1)}%` : '아직 스캔 전'}</span>
                       </span>
                       {s.books > 0 && <span className={cx('text-sm font-bold shrink-0', wrong ? 'text-mis' : 'text-ok')}>{wrong ? `${movesLabel} ${wrong.toLocaleString()}` : '정상'}</span>}
                     </button>
@@ -196,7 +196,7 @@ export function ResultsPage() {
             <span className="text-xs text-ink-2">{settings.cumulative ? '이미 옮기거나 추가한 책까지 모두 보여줘요' : '아직 처리하지 않은 책만 보여줘요'}</span>
           </div>
           <p className="text-sm text-ink-2">
-            찍은 책 <b className="mono text-ink">{stat.books.toLocaleString()}</b>권 · 잘못 꽂힌 비율 <b className="mono text-ink">{(stat.rate * 100).toFixed(1)}</b>%
+            스캔한 책 <b className="mono text-ink">{stat.books.toLocaleString()}</b>권 · 잘못 꽂힌 비율 <b className="mono text-ink">{(stat.rate * 100).toFixed(1)}</b>%
           </p>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 shrink-0">

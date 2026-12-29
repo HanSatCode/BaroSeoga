@@ -37,7 +37,7 @@ export function App() {
 function Onboarding() {
   const [i, setI] = useState(0)
   const pages = [
-    { icon: 'barcode_scanner', title: '책 찍기', body: '반납된 책 뒤의 바코드를 카메라로 찍어요. 여러 권을 연달아 찍어도 돼요.' },
+    { icon: 'barcode_scanner', title: '책 스캔하기', body: '반납된 책 뒤의 바코드를 카메라로 스캔해요. 여러 권을 연달아 스캔해도 돼요.' },
     { icon: 'grid_view', title: '칸 찾기', body: '몇 번 서가, 무슨 면, 몇 번째 단과 칸인지 그림으로 보여 드려요. 어느 책과 어느 책 사이인지도요.' },
     { icon: 'format_list_numbered', title: '차례대로 꽂기', body: '서가를 따라 한 권씩 안내해요. 꽂고 나서 다음을 누르면 다음 책으로 넘어가요.' },
   ]
@@ -182,7 +182,7 @@ function Main() {
   const flipTheme = () => {
     const d = !dark
     localStorage.setItem('guide-theme', d ? 'dark' : 'light')
-    applyDark(d, d ? '#07142c' : '#0a66ff', () => flushSync(() => setDark(d))) // 버튼 아이콘도 바뀐 뒤 화면을 찍어야 같이 페이드된다
+    applyDark(d, d ? '#07142c' : '#0a66ff', () => flushSync(() => setDark(d))) // 버튼 아이콘도 바뀐 뒤 화면을 캡처해야 같이 페이드된다
   }
   const onNext = () => {
     vibrate(30)
@@ -195,13 +195,13 @@ function Main() {
     const it = addBook(text)
     if (!it) {
       const b = normalize(text)
-      if (isIsbn(b)) return toast('책 뒤의 ISBN이에요. 도서관 바코드를 찍어 주세요')
+      if (isIsbn(b)) return toast('책 뒤의 ISBN이에요. 도서관 바코드를 스캔해 주세요')
       if (b && useGuide.getState().items.some((i) => i.loc.barcode === b)) toast(`${tag(b)}은(는) 이미 담았어요`)
       return
     }
     vibrate(30)
     const loc = it.loc
-    if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 찍힌 적 없는 책이에요`, 'bad')
+    if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 스캔된 적 없는 책이에요`, 'bad')
     else toast(`${tag(loc.barcode)} 담았어요 → ${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.col}칸 ${loc.cell.row}단`, 'ok')
   }
 
@@ -379,8 +379,8 @@ function List({ items }: { items: Item[] }) {
         <span className="w-20 h-20 rounded-[26px] bg-soft text-primary grid place-items-center animate-pop-in">
           <Icon name="menu_book" className="!text-[40px]" />
         </span>
-        <p className="text-lg font-bold">반납된 책을 찍어 주세요</p>
-        <p className="text-ink-2 text-sm">여러 권을 찍으면 서가를 따라 한 방향으로 돌 수 있게 순서대로 정리해 드려요.</p>
+        <p className="text-lg font-bold">반납된 책을 스캔해 주세요</p>
+        <p className="text-ink-2 text-sm">여러 권을 스캔하면 서가를 따라 한 방향으로 돌 수 있게 순서대로 정리해 드려요.</p>
       </div>
     )
   const left = items.filter((i) => !i.done && i.loc.kind !== 'none').length // 자리를 못 찾은 책은 꽂을 수 없으니 세지 않는다
@@ -404,7 +404,7 @@ function List({ items }: { items: Item[] }) {
               <span className="flex-1 min-w-0">
                 <span className="block font-bold truncate">{titleOf(it.loc.barcode)}</span>
                 {it.loc.kind === 'none' ? (
-                  <span className="block text-sm text-ink-2 truncate">이 자료실에서 찍힌 적 없는 책이에요</span>
+                  <span className="block text-sm text-ink-2 truncate">이 자료실에서 스캔된 적 없는 책이에요</span>
                 ) : (
                   <>
                     <span className="block mono font-bold truncate">{callOf(it.loc.barcode)}</span>
@@ -435,7 +435,7 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
         <span className="w-20 h-20 rounded-[26px] bg-bad-bg text-bad grid place-items-center animate-pop-in">
           <Icon name="search_off" className="!text-[40px]" />
         </span>
-        <p className="text-xl font-bold">이 자료실에서 찍힌 적 없는 책이에요</p>
+        <p className="text-xl font-bold">이 자료실에서 스캔된 적 없는 책이에요</p>
         <p className="text-ink-2 text-sm">
           '{titleOf(loc.barcode)}' {callOf(loc.barcode)}
           <br />
@@ -497,7 +497,7 @@ function Place({ loc }: { loc: Extract<Item['loc'], { cell: DbCell }> }) {
       {right && !alt && <BookTag barcode={right} />}
       {gap && alt && right && (
         <p className="text-sm text-ink-2 mt-1">
-          여기와 {alt.shelf}번 서가 {faceName(alt.face)} {alt.col}칸 {alt.row}단(<b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b>) 사이에 아직 안 찍은 칸이 있어 자리를 정확히 몰라요. 청구기호 순서를 보고 꽂아 주세요.
+          여기와 {alt.shelf}번 서가 {faceName(alt.face)} {alt.col}칸 {alt.row}단(<b className="mono text-ink">{callOf(right) || short(titleOf(right))}</b>) 사이에 아직 스캔하지 않은 칸이 있어 자리를 정확히 몰라요. 청구기호 순서를 보고 꽂아 주세요.
         </p>
       )}
       {alt && right && !gap && (
