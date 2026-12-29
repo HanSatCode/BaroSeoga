@@ -381,7 +381,7 @@ export function StartPage() {
             </span>
             <span className="flex-1">
               <span className="block font-bold">튜토리얼</span>
-              <span className="block text-xs text-ink-2">연습용 책으로 퀘스트를 깨며 배워요.</span>
+              <span className="block text-xs text-ink-2">연습용 책을 직접 스캔해 보며 사용법을 익혀요.</span>
             </span>
             <Icon name="chevron_right" className="text-ink-2" />
           </a>

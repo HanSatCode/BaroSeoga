@@ -532,7 +532,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
     tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })
   }, [count])
   return (
-    <div data-quest="spines" className="tile px-1 pb-3 lg:flex-1 lg:min-h-0 flex flex-col">
+    <div className="tile px-1 pb-3 lg:flex-1 lg:min-h-0 flex flex-col">
     <div ref={tray} className="overflow-x-auto flex-1 min-h-0 flex flex-col justify-end px-3 pt-5">
       <div
         className="flex items-end gap-2 w-max min-w-full min-h-[176px] lg:flex-1 border-b-[6px] border-beige pr-3" // 책이 많아 넘쳐도 받침대가 끝까지 이어지게
@@ -557,6 +557,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
           return (
             <div
               key={b}
+              data-quest={`spine-${b}`}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData(picked.length > 1 && picked.includes(b) ? DRAG_MANY : DRAG, b)

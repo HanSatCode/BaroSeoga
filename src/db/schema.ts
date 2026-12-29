@@ -7,7 +7,7 @@ export interface KV {
 }
 
 const params = new URLSearchParams(globalThis.location?.search)
-// 주소에 ?tutorial을 붙이면 퀘스트로 배우는 연습용. 데모와도 저장소가 달라 열 때마다 비우고 처음부터 시작한다
+// 주소에 ?tutorial을 붙이면 열리는 튜토리얼. 데모와도 저장소가 달라 열 때마다 비우고 처음부터 시작한다
 export const TUTORIAL = params.has('tutorial')
 // 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다
 export const DEMO = TUTORIAL || params.has('demo')

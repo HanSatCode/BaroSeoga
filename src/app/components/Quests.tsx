@@ -6,7 +6,7 @@ import { beep } from '../../shared/feedback'
 
 const NONE: string[] = []
 
-// 튜토리얼 퀘스트 창. 본문이 줄어들지 않게 화면마다 비어 있는 구석에 띄운다
+// 튜토리얼 안내 창. 본문이 줄어들지 않게 화면마다 비어 있는 구석에 띄운다
 export function Quests() {
   const s = useApp()
   const [step, setStep] = useState(0)
@@ -31,14 +31,15 @@ export function Quests() {
 
   return (
     <section aria-label="튜토리얼" className="no-print">
+      <Marker targets={q && !cleared ? q.targets : NONE} />
       <div
         key={String(s.page === 'start')}
-        className={cx('fixed z-30 w-[max(320px,calc(28vw-14px))] rounded-2xl bg-soft border border-primary/40 shadow-lg animate-fade-up', s.page === 'start' ? 'left-6 bottom-4' : s.page === 'scan' ? 'right-6 bottom-12' : 'right-6 bottom-4')}
+        className={cx('fixed z-35 w-[max(320px,calc(28vw-14px))] rounded-2xl bg-soft border border-primary/40 shadow-lg animate-fade-up', s.page === 'start' ? 'left-6 bottom-4' : s.page === 'scan' ? 'right-6 bottom-12' : 'right-6 bottom-4')}
       >
         <AutoHeight>
           <div className="p-4">
             <div className="flex items-center gap-2">
-              <p className="text-xs font-bold text-primary">{q ? `퀘스트 ${step + 1} / ${QUESTS.length}` : '모든 퀘스트 완료'}</p>
+              <p className="text-xs font-bold text-primary">{q ? `튜토리얼 ${step + 1} / ${QUESTS.length}` : '튜토리얼 완료'}</p>
               <p key={String(!q)} aria-hidden="true" className="flex stagger">
                 {QUESTS.map((x, i) => (
                   <span key={x.title} style={nth(i)} className="inline-flex">
@@ -94,41 +95,45 @@ export function Quests() {
           </div>
         </AutoHeight>
       </div>
-      <Marker targets={q && !cleared ? q.targets : NONE} />
     </section>
   )
 }
 
-// 지금 눌러야 할 곳을 테두리로 가리킨다. 화면이 바뀌거나 밀려도 따라가게 자리를 계속 다시 잰다
+// 지금 눌러야 할 곳만 밝게 두고 나머지는 어둡게 덮는다. 어두운 막은 안내 창 아래, 테두리는 안내 창 위에 있어서 창 안의 바코드도 가리킬 수 있다. 화면이 바뀌거나 밀려도 따라가게 자리를 계속 다시 잰다
 function Marker({ targets }: { targets: string[] }) {
-  const ref = useRef<HTMLSpanElement>(null)
+  const shade = useRef<HTMLSpanElement>(null)
+  const ring = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     let id = 0
-    let last: Element | null | undefined = null // 처음에는 가리킬 곳이 없어도 한 번은 지나가야 앞 퀘스트의 테두리가 지워진다
+    let last: Element | null | undefined = null // 처음에는 가리킬 곳이 없어도 한 번은 지나가야 앞 단계의 테두리가 지워진다
     const follow = () => {
       id = requestAnimationFrame(follow)
-      const box = ref.current
-      if (!box) return
+      if (!shade.current || !ring.current) return
+      const boxes = [shade.current, ring.current]
       const el = document.querySelector('[role=dialog]') ? undefined : targets.map((x) => document.querySelector(x)).find((x) => x?.getClientRects().length)
       if (el) {
         const r = el.getBoundingClientRect()
-        Object.assign(box.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` })
+        for (const box of boxes) Object.assign(box.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` })
       }
       if (el === last) return
       last = el
-      // 다른 곳을 가리킬 때는 날아가지 않고 그 자리에서 나타난다
-      box.getAnimations().forEach((x) => x.cancel())
-      box.style.opacity = el ? '1' : '0'
+      for (const box of boxes) box.style.opacity = el ? '1' : '0'
       el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      if (el) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' })
+      // 다른 곳을 가리킬 때 테두리는 날아가지 않고 그 자리에서 나타난다. 막까지 다시 나타나면 화면이 번쩍여서 그대로 둔다
+      ring.current.getAnimations().forEach((x) => x.cancel())
+      if (el) ring.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease' })
     }
     follow()
     return () => cancelAnimationFrame(id)
   }, [targets])
   return (
-    <span ref={ref} aria-hidden="true" style={{ opacity: 0 }} className="fixed z-40 pointer-events-none transition-opacity duration-200">
-      <span className="block w-full h-full rounded-2xl border-[3px] border-mis animate-pulse" />
-    </span>
+    <>
+      <span ref={shade} aria-hidden="true" style={{ opacity: 0 }} className="fixed z-30 rounded-2xl shadow-[0_0_0_200vmax_rgb(0_0_0/0.45)] pointer-events-none transition-opacity duration-200" />
+      <span ref={ring} aria-hidden="true" style={{ opacity: 0 }} className="fixed z-40 pointer-events-none transition-opacity duration-200">
+        <span className="absolute inset-0 rounded-2xl ring-8 ring-sky/50 animate-pulse" />
+        <span className="block w-full h-full rounded-2xl border-4 border-sky" />
+      </span>
+    </>
   )
 }
 

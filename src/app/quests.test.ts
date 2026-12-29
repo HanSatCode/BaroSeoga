@@ -27,7 +27,7 @@ it('화면에 띄운 바코드를 해독하면 원래 등록번호가 나온다'
   }
 })
 
-it('튜토리얼: 안내대로 하면 퀘스트가 차례로 깨지고, 하기 전에는 깨지지 않는다', async () => {
+it('튜토리얼: 안내대로 하면 단계가 차례로 끝나고, 하기 전에는 끝나지 않는다', async () => {
   await seedDemo()
   const scanAll = async (q: (typeof QUESTS)[number]) => {
     for (const b of q.codes!) {
