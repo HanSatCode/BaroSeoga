@@ -483,7 +483,7 @@ function ResultBanner({ result, onGo }: { result: ScanResult | null; onGo: (r: C
 // 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다.
 const spineColor = (i: number) => `hsl(${Math.round((i * 137.508 + 215) % 360)} 62% 52%)`
 
-// 옮길 자리 안내에서 기준이 되는 책 이름을 그 책의 책등 번호와 색으로 적는다. 다른 칸에 있는 책은 책등이 안 보이므로 그대로 둔다
+// 옮길 자리 안내에서 기준이 되는 책 이름을 그 책의 책등 번호와 색으로 적는다. 번호는 지금 놓인 자리라 완료를 누를 때마다 책등과 함께 바뀐다. 다른 칸에 있는 책은 책등이 안 보이므로 그대로 둔다
 function MoveLine({ text, near, order }: { text: string; near?: string; order: string[] }) {
   const name = bookName(useApp((s) => s.books), near)
   const i = near ? order.indexOf(near) : -1
@@ -659,15 +659,13 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
   )
 }
 
-// 책등 번호 칩. 책등 위쪽 띠와 같은 색이라 옮길 책이 어느 책등인지 바로 보인다.
-function SpineChip({ at }: { at: number }) {
-  return (
-    <span className="h-6 min-w-8 px-1.5 rounded-md mono text-xs font-bold text-white grid place-items-center shrink-0" style={{ background: spineColor(at) }}>
-      #{at + 1}
-    </span>
-  )
+// 책 배치에서 그 책이 가운데 오게 스크롤한다
+function showSpine(barcode: string) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.querySelector(`[data-quest="${CSS.escape(`spine-${barcode}`)}"]`)?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' })
 }
 
+// 줄 왼쪽 띠는 책등 테두리와 같은 색이라 어느 책인지 찾을 수 있다. 줄을 누르면 책 배치가 그 책으로 옮겨 간다
 function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => void }) {
   const { books, shelves } = useApp()
   const [leaving, setLeaving] = useState<string | null>(null)
@@ -689,20 +687,22 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
           <li
             key={m.barcode}
             style={{ ...nth(i), borderLeftColor: spineColor(order.indexOf(m.barcode)) }}
-            className={cx('tile p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving === m.barcode && 'opacity-0 translate-x-6')}
+            className={cx('tile relative p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving === m.barcode && 'opacity-0 translate-x-6')}
           >
-            <SpineChip at={order.indexOf(m.barcode)} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
+            {
+              // after로 누르는 영역을 줄 전체로 넓힌다. 완료 버튼은 그 위에 있다
+            }
+            <button className="min-w-0 flex-1 text-left after:absolute after:inset-0" onClick={() => showSpine(m.barcode)} title="책 배치에서 이 책을 보여 줘요">
+              <span className="flex items-center gap-1.5">
                 <span className={cx('px-1.5 py-0.5 rounded-md text-[11px] font-bold shrink-0', other ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{other ? '다른 칸' : '순서'}</span>
                 <span className="text-[15px] font-bold truncate">{book.title}</span>
-              </div>
-              <div className="mono text-xs text-ink-2 truncate mt-0.5">{book.callNumber}</div>
-              <div className="text-sm font-semibold text-primary mt-1 leading-5"><MoveLine text={moveText(m, books, shelves)} near={m.after ?? m.before} order={order} /></div>
-            </div>
+              </span>
+              <span className="block mono text-xs text-ink-2 truncate mt-0.5">{book.callNumber}</span>
+              <span className="block text-sm font-semibold text-primary mt-1 leading-5"><MoveLine text={moveText(m, books, shelves)} near={m.after ?? m.before} order={order} /></span>
+            </button>
             <button
               data-quest="done"
-              className="self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
+              className="relative z-10 self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
               disabled={!!leaving}
               onClick={() => {
                 // 줄이 밀려나는 걸 보여 준 뒤 기록에 반영한다
@@ -720,11 +720,12 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
         )
       })}
       {unknown.map((b, i) => (
-        <li key={b} style={{ ...nth(moves.length + i), borderLeftColor: spineColor(order.indexOf(b)) }} className="tile p-3 flex items-center gap-2.5 border-l-4">
-          <SpineChip at={order.indexOf(b)} />
+        <li key={b} style={{ ...nth(moves.length + i), borderLeftColor: spineColor(order.indexOf(b)) }} className="tile relative p-3 flex items-center gap-2.5 border-l-4">
           <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-bad-bg text-bad shrink-0">목록에 없음</span>
-          <span className="mono text-sm flex-1 truncate">{b}</span>
-          <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => onAddUnknown(b)}>
+          <button className="mono text-sm text-left flex-1 min-w-0 truncate after:absolute after:inset-0" onClick={() => showSpine(b)} title="책 배치에서 이 책을 보여 줘요">
+            {b}
+          </button>
+          <button className="relative z-10 btn-ghost h-8 px-2.5 text-xs" onClick={() => onAddUnknown(b)}>
             추가
           </button>
         </li>
