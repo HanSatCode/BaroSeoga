@@ -776,7 +776,7 @@ function ShelfMap(p: MapProps) {
   const curId = cellId(p.current)
   const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
   const [landed, setLanded] = useState<{ id: string; colors: string[] } | null>(null) // 방금 책 묶음을 놓은 칸
-  // 같은 서가에서 면만 바뀌면 칸을 하나씩 뒤집고, 서가가 바뀌면 칸이 차례로 나타난다
+  // 같은 서가에서 면만 바뀌면 칸을 왼쪽 열부터 차례로 뒤집고(출발 시각이 여러 개로 갈릴수록 화면이 끊긴다), 서가가 바뀌면 칸이 차례로 나타난다
   const [shown, setShown] = useState({ ...p.view, flip: false })
   if (shown.shelfId !== p.view.shelfId || shown.face !== p.view.face) setShown({ ...p.view, flip: shown.shelfId === p.view.shelfId })
   // 한 칸의 모양과 내용. 뒤집을 때는 이전 면도 같이 그린다
@@ -811,8 +811,11 @@ function ShelfMap(p: MapProps) {
           {c?.status === 'done' && !isCur && !bad && <Icon name="check" className="!text-[12px]" />}
           {label}
         </span>
+        {
+          // 뒤집을 때 배지까지 따로 움직이면 화면이 끊겨서 그때는 끈다
+        }
         {bad > 0 && !isCur && (
-          <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white grid place-items-center animate-pop-in bg-bad" title={`옮길 책 ${bad}권`}>
+          <span className={cx('absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold text-white grid place-items-center bg-bad', !shown.flip && 'animate-pop-in')} title={`옮길 책 ${bad}권`}>
             {bad}
           </span>
         )}
@@ -859,10 +862,10 @@ function ShelfMap(p: MapProps) {
           const ref: CellRef = { shelfId: p.view.shelfId, face: p.view.face, row: Math.floor(i / p.cols) + 1, col: (i % p.cols) + 1 }
           const { id, skipped, isCur, look, label, body } = tile(ref)
           const isPick = p.pick && cellId(p.pick) === id
-          const delay = { animationDelay: `${(ref.row + ref.col) * 22}ms` }
           const back = shown.flip && tile({ ...ref, face: ref.face === 'A' ? 'B' : 'A' })
+          const delay = { animationDelay: `${(ref.row + ref.col) * 22}ms` }
           return (
-            <div key={id} style={delay} className={cx('relative grid grid-cols-1 grid-rows-1 h-11 lg:h-auto lg:min-h-0', back && 'transform-3d animate-flip-in')}>
+            <div key={id} style={{ animationDelay: `${(ref.col - 1) * 40}ms` }} className={cx('relative grid grid-cols-1 grid-rows-1 h-11 lg:h-auto lg:min-h-0', back && 'transform-3d animate-flip-in')}>
               <button
                 role="gridcell"
                 disabled={skipped}
