@@ -20,6 +20,13 @@ export interface RoomIndex {
   books: LocationDb['books']
 }
 
+// 숫자만 직접 입력해도 "Y1904523"처럼 앞글자가 붙은 책을 찾아 준다. 숫자가 같은 책이 둘 이상이면 어느 책인지 알 수 없어 입력한 그대로 둔다
+export function fullBarcode(books: LocationDb['books'], barcode: string): string {
+  if (!/^\d+$/.test(barcode) || books[barcode]) return barcode
+  const same = Object.keys(books).filter((b) => b.replace(/^\D+/, '') === barcode)
+  return same.length === 1 ? same[0] : barcode
+}
+
 // 앱과 같은 순서가 되게 출판년도 넣어 정렬 키를 만든다
 const keyOf = (book?: LocationDb['books'][string]): SortKey | null => {
   const key = book ? parseCallNumber(book[0]) : null

@@ -319,7 +319,7 @@ describe('칸 순회', () => {
 })
 
 describe('반납 가이드', async () => {
-  const { indexRoom, locate } = await import('./guide/locate')
+  const { fullBarcode, indexRoom, locate } = await import('./guide/locate')
   const db = {
     app: 'shelf-arranger', kind: 'location-db', schemaVersion: 1, baseDate: '2026-12-21',
     rooms: [{ id: 'r', name: '제1자료실', type: 'domestic', shelves: [{ no: 1, rows: 5, cols: 5, faces: 2 }],
@@ -327,6 +327,11 @@ describe('반납 가이드', async () => {
     books: { a: ['100 ㄱ1', 'A'], b: ['100 ㄱ2', 'B'], c: ['100 ㄱ3', 'C'], d: ['100 ㄱ4', 'D'], e: ['100 ㄱ5', 'E'], x: ['900 ㄱ1', 'X'] },
   } as const
   const idx = indexRoom(db as never, 'r')!
+  it('숫자만 입력하면 앞글자를 붙이고, 어느 책인지 모르면 그대로 둔다', () => {
+    const books = Object.fromEntries(['Y1904523', 'Y0060259', 'E0000001', 'Y0000001', '1234567'].map((b) => [b, ['', '']])) as never
+    expect(['1904523', '0060259', '0000001', '1234567', '9999999', 'Y1904523'].map((b) => fullBarcode(books, b))).toEqual(['Y1904523', 'Y0060259', '0000001', '1234567', '9999999', 'Y1904523'])
+  })
+
   it('스캔된 책은 그 자리, 스캔되지 않은 책은 들어갈 자리, 범위 밖은 없음', () => {
     expect(locate(idx, 'a')).toMatchObject({ kind: 'found', right: 'b' })
     const c = locate(idx, 'c')

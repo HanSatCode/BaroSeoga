@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, isIsbn, titleOf, callOf, type Item } from './store'
+import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
-import { normalize } from '../core/input/hangul2eng'
 import { Camera } from './Camera'
 import { HOLD_MS, HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
 import { vibrate } from '../shared/feedback'
@@ -194,7 +193,7 @@ function Main() {
   const onAdd = (text: string) => {
     const it = addBook(text)
     if (!it) {
-      const b = normalize(text)
+      const b = barcodeOf(text)
       if (isIsbn(b)) return toast('책 뒤의 ISBN이에요. 도서관 바코드를 스캔해 주세요')
       if (b && useGuide.getState().items.some((i) => i.loc.barcode === b)) toast(`${tag(b)}은(는) 이미 담았어요`)
       return

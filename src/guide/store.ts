@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { create } from 'zustand'
 import type { LocationDb } from '../core/export/locationDb'
-import { indexRoom, locate, type Located, type RoomIndex } from '../core/guide/locate'
+import { fullBarcode, indexRoom, locate, type Located, type RoomIndex } from '../core/guide/locate'
 import { normalize } from '../core/input/hangul2eng'
 
 const gdb = new Dexie('baroseoga-guide') as Dexie & { kv: EntityTable<{ key: string; value: unknown }, 'key'> }
@@ -73,6 +73,9 @@ useGuide.subscribe((s, prev) => {
   localStorage.setItem(itemsKey(s.roomId), JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
 })
 
+// 스캔하거나 직접 입력한 값을 목록에 있는 바코드로
+export const barcodeOf = (raw: string) => fullBarcode(get().db?.books ?? {}, normalize(raw))
+
 // 책 뒤의 ISBN(978·979로 시작하는 13자리). 도서관 바코드가 아니므로 담지 않는다
 export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !get().db?.books[barcode]
 
@@ -80,7 +83,7 @@ export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !ge
 export function addBook(raw: string): Item | null {
   const { index, items } = get()
   if (!index) return null
-  const barcode = normalize(raw)
+  const barcode = barcodeOf(raw)
   if (!barcode || isIsbn(barcode) || items.some((i) => i.loc.barcode === barcode)) return null
   const item: Item = { loc: locate(index, barcode), done: false }
   const seqOf = (i: Item) => (i.loc.kind === 'none' ? Infinity : i.loc.cell.seq * 10_000 + i.loc.rank)

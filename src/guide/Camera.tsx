@@ -184,7 +184,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
       >
         <label className="flex-1 min-w-0 relative">
           <Icon name="keyboard" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60 !text-[20px]" />
-          <input className="w-full h-14 rounded-2xl bg-white/10 text-white placeholder:text-white/50 pl-11 pr-3 font-mono text-lg outline-none focus:bg-white/20 transition-colors" placeholder="바코드 직접 입력" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input className="w-full h-14 rounded-2xl bg-white/10 text-white placeholder:text-white/50 pl-11 pr-3 font-mono text-lg outline-none focus:bg-white/20 transition-colors" inputMode="numeric" aria-label="바코드 숫자 입력" placeholder="바코드 숫자 입력" value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} />
         </label>
         <button className="h-14 px-5 text-lg rounded-2xl bg-primary text-white font-bold whitespace-nowrap shrink-0 active:scale-95 transition-transform">{props.continuous && !typed.trim() ? '다 스캔했어요' : '확인'}</button>
       </form>
