@@ -144,7 +144,6 @@ describe('판정', () => {
     const j = judgeRoom([c1, c2], books, cmp)
     expect(j.verdicts.get('d')).toEqual({ kind: 'misordered' })
     expect(j.verdicts.get('g')).toMatchObject({ kind: 'otherCell', targetCellId: '2', after: 'f' })
-    expect(j.incoming.get('2')).toBe(1)
     const moves = cellMoves(c1, j, books, cmp)
     expect(applyMoves(c1.barcodes, moves)).toEqual(['a', 'b', 'c', 'd', 'e'])
     expect(moves.find((m) => m.barcode === 'd')).toMatchObject({ steps: 2, dir: '뒤', after: 'c' })

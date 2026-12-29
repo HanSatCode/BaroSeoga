@@ -187,7 +187,6 @@ export function ScanPage() {
 
   const tone = result ? TONE[result.kind] : null
   const unknownHere = curCell?.barcodes.filter((b) => !books.has(b)) ?? []
-  const incoming = judgement.incoming.get(cellId(current)) ?? 0
 
   return (
     <div ref={page} className={cx(PAGE_GRID, 'lg:grid-rows-[minmax(0,1fr)_auto]')}>
@@ -409,11 +408,6 @@ export function ScanPage() {
               <Icon name="move_down" className="!text-[16px]" /> 경계 조정 <kbd className="font-mono opacity-60">F4</kbd>
             </button>
           </header>
-          {incoming >= settings.crowdedThreshold && (
-            <p className="text-sm font-semibold text-mis bg-mis-bg rounded-xl px-3.5 py-2.5 flex items-center gap-2 animate-grow-in">
-              <Icon name="inventory" /> 다른 칸에서 이 칸으로 {incoming}권이 와야 해요. 공간이 모자랄 수 있어요.
-            </p>
-          )}
           <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
         </section>
 

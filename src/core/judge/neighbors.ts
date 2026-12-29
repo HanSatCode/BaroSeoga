@@ -11,7 +11,6 @@ export type Verdict =
 
 export interface Judgement {
   verdicts: Map<string, Verdict>
-  incoming: Map<string, number> // 다른 칸에서 이 칸으로 와야 하는 책 수 (FR-508)
   ranges: Map<string, [string, string]> // 칸별 순서가 맞는 책의 첫·마지막 바코드
 }
 
@@ -46,7 +45,6 @@ export function judgeRoom(cellsInOrder: Cell[], books: Map<string, Book>, cmp: C
     else ranges.set(x.cell, [x.b, x.b])
   }
 
-  const incoming = new Map<string, number>()
   seq.forEach((x, i) => {
     if (inLis[i]) return verdicts.set(x.b, OK)
     let lo = 0
@@ -62,8 +60,7 @@ export function judgeRoom(cellsInOrder: Cell[], books: Map<string, Book>, cmp: C
     if (pred?.cell === x.cell || succ?.cell === x.cell) return verdicts.set(x.b, { kind: 'misordered' })
     const target = (pred ?? succ).cell
     verdicts.set(x.b, { kind: 'otherCell', targetCellId: target, after: pred?.b, before: pred ? undefined : succ?.b })
-    incoming.set(target, (incoming.get(target) ?? 0) + 1)
   })
 
-  return { verdicts, incoming, ranges }
+  return { verdicts, ranges }
 }

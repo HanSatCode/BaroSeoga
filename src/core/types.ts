@@ -90,7 +90,6 @@ export interface Inspection {
 export interface Settings {
   defaultShelfSize: { rows: number; cols: number }
   skipBottomRow: boolean
-  crowdedThreshold: number
   cumulative: boolean // 결과보기에서 이미 옮기거나 추가한 책까지 센다
   volume: number // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 }
@@ -100,7 +99,6 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   defaultShelfSize: { rows: 6, cols: 6 },
   skipBottomRow: false,
-  crowdedThreshold: 5,
   cumulative: false,
   volume: 0.7,
   autoBackup: { enabled: false, interval: 'cell' },

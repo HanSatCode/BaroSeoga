@@ -64,11 +64,6 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
           </Row>
         </Group>
         <Group icon="barcode_scanner" title="스캔" i={i++}>
-          <Row label="공간 부족 표시" sub="옮겨 올 책이 이 권수 이상이면 알려요.">
-            <span className="flex items-center gap-1.5 text-sm text-ink-2">
-              <input className="field bg-surface w-16 h-9 text-center mono" type="number" min={1} aria-label="공간 부족 표시 기준 권수" value={s.crowdedThreshold} onChange={(e) => saveSettings({ crowdedThreshold: Math.max(1, Number(e.target.value)) })} />권
-            </span>
-          </Row>
           <Row label="알림음 크기">
             <span className="flex items-center gap-2.5">
               <input type="range" min={0} max={1} step={0.05} aria-label="알림음 크기" value={s.volume} className="w-32 accent-primary" onChange={(e) => saveSettings({ volume: Number(e.target.value) })} />

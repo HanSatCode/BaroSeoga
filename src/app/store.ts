@@ -46,7 +46,7 @@ interface State {
   persisted: boolean | null
 }
 
-const EMPTY_J: Judgement = { verdicts: new Map(), incoming: new Map(), ranges: new Map() }
+const EMPTY_J: Judgement = { verdicts: new Map(), ranges: new Map() }
 let resultSeq = 0
 
 export const useApp = create<State>(() => ({
