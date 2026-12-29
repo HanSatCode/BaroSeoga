@@ -67,7 +67,7 @@ export function setupPwa() {
       if (!r) return
       void check()
       // 하루 종일 켜 둔 탭, 오프라인으로 쓰다 다시 연결된 탭도 새 버전을 알아채게
-      setInterval(() => void check(), 60 * 60_000)
+      setInterval(() => void check(), 10 * 60_000)
       window.addEventListener('online', () => void check())
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void check())
     },
