@@ -179,8 +179,8 @@ export function ResultsPage() {
         </section>
         <section className="card p-4 flex flex-col gap-2 shrink-0">
           <Heading icon="ios_share" title="내보내기" />
-          <ExportRow icon="print" title="작업지시서 인쇄" onClick={() => window.print()} />
-          <ExportRow icon="table_view" title="결과 엑셀" onClick={exportXlsx} />
+          <ExportRow icon="print" title="작업지시서 인쇄하기" onClick={() => window.print()} />
+          <ExportRow icon="table_view" title="서가 정보 시트로 내보내기" onClick={exportXlsx} />
           <ExportRow icon="smartphone" title="폰 가이드용 위치 DB" onClick={exportLocation} />
         </section>
       </div>
@@ -284,7 +284,7 @@ export function ResultsPage() {
             </table>
           )}
           {count === 0 && <p className="py-10 text-center text-ink-2">{tab === 'moves' && stat.books > 0 ? '모두 제자리에 있어요' : '해당하는 책이 없어요'}</p>}
-          {count > SHOWN && <p className="px-4 py-2.5 text-xs text-ink-2 bg-tile">{count.toLocaleString()}권 중 {SHOWN}권만 보여요. 전체는 결과 엑셀에 있어요.</p>}
+          {count > SHOWN && <p className="px-4 py-2.5 text-xs text-ink-2 bg-tile">{count.toLocaleString()}권 중 {SHOWN}권만 보여요. 전체는 "서가 정보 시트로 내보내기"로 볼 수 있어요.</p>}
           {!all && (tab === 'missing' || tab === 'manual') && <p className="px-4 py-2.5 text-xs text-ink-2 bg-tile">서가 위치가 없는 목록이라 자료실 전체를 보여요.</p>}
           {tab === 'missing' && count > 0 && <p className="px-4 py-2.5 text-xs text-ink-2 bg-tile">분실로 단정하지 않아요. 대출 중이거나 다른 곳에 있을 수 있어요.</p>}
         </div>
