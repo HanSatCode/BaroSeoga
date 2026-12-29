@@ -255,6 +255,28 @@ it('가로로 스캔한 면을 바로잡으면 스캔한 순서대로 가로로 
   expect(await saved()).toEqual(old)
 })
 
+it("'다음 칸'을 누르지 않고 다른 칸이나 새 서가로 넘어가도 스캔한 칸은 완료가 된다", async () => {
+  const start = S().current!
+  const status = (c = start) => S().cells.get(cellId(c))?.status
+  const other = { ...start, col: 2 }
+  await app.scan('A')
+  await app.gotoCell(start) // 같은 칸을 다시 고르면 아직 스캔 중이다
+  expect(status()).toBe('scanning')
+  await app.gotoCell(other)
+  expect(status()).toBe('done')
+  expect((await db.cells.get(cellId(start)))!.status).toBe('done')
+  await app.undo()
+  expect([status(), S().current]).toEqual(['scanning', start])
+
+  await app.gotoCell(other)
+  await app.gotoCell(start) // 스캔하지 않고 지나간 칸은 그대로 둔다
+  expect(status(other)).toBeUndefined()
+  await app.gotoCell(other)
+  await app.scan('B')
+  await app.addShelf()
+  expect(status(other)).toBe('done')
+})
+
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
   await app.scan('A')
   await app.nextCellAction()

@@ -127,6 +127,7 @@ export function ScanPage() {
   if (chosen.length) count.current = chosen.length // 안내가 접히는 동안 0권으로 바뀌지 않게 마지막 권수를 둔다
   const next = current && nextCell(current, shelves, settings)
   const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
+  const goTo = (r: CellRef) => queue(() => gotoCell(r)) // 떠나는 칸도 저장하므로 앞선 스캔이 저장된 뒤에 이동한다
   const sendTo = (id: string) =>
     queue(async () => {
       await moveBooks(chosen, id)
@@ -148,7 +149,7 @@ export function ScanPage() {
         if (e.key === 'Enter') {
           e.preventDefault()
           setPick(null)
-          void gotoCell(pick)
+          void goTo(pick)
           return
         }
         if (e.key === 'Escape') return setPick(null)
@@ -248,7 +249,7 @@ export function ScanPage() {
             onPick={(r) => {
               setPick(null)
               if (chosen.length && cellId(r) !== cellId(current)) void sendTo(cellId(r))
-              else void gotoCell(r)
+              else void goTo(r)
             }}
             onDropMany={(id) => void sendTo(id)}
             onEdit={() => setDialog('shelf')}
@@ -338,7 +339,7 @@ export function ScanPage() {
             </button>
           </div>
           <AutoHeight pad>
-            <ResultBanner result={result} />
+            <ResultBanner result={result} onGo={goTo} />
           </AutoHeight>
         </div>
 
@@ -445,7 +446,7 @@ function Mini({ label, value, tone }: { label: string; value: number; tone?: str
 }
 
 // 판정 결과. 멀리서도 보이게 크게, 다음 스캔 전까지 남겨 둔다 (설계 6.2)
-function ResultBanner({ result }: { result: ScanResult | null }) {
+function ResultBanner({ result, onGo }: { result: ScanResult | null; onGo: (r: CellRef) => void }) {
   const current = useApp((s) => s.current)
   const order = useApp((s) => s.current && s.cells.get(cellId(s.current))?.barcodes)
   if (!result)
@@ -470,7 +471,7 @@ function ResultBanner({ result }: { result: ScanResult | null }) {
         {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}><MoveLine text={result.message} near={result.near} order={order ?? []} /></p>}
       </div>
       {result.at && result.at !== (current && cellId(current)) && (
-        <button className="btn-ghost h-10 px-3.5 text-sm shrink-0 self-center" onClick={() => void gotoCell(parseCellId(result.at!))}>
+        <button className="btn-ghost h-10 px-3.5 text-sm shrink-0 self-center" onClick={() => onGo(parseCellId(result.at!))}>
           <Icon name="near_me" className="!text-[18px]" />
           해당 칸으로 이동
         </button>

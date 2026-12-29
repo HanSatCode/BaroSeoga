@@ -396,6 +396,7 @@ async function createShelf(size: Pick<Shelf, 'rows' | 'cols'> & Partial<Shelf> =
 
 export async function addShelf() {
   const before = get()
+  await finishCell()
   const shelf = await createShelf()
   remember(`${shelf.no}번 서가 추가`, before)
 }
@@ -622,11 +623,22 @@ export async function moveBooks(barcodes: string[], toCellId: string) {
   showResult({ kind: 'info', label: '책 옮김', title: `${moved.length}권`, message: `${describeCell(target, s.shelves)}으로 옮겼어요. Ctrl+Z로 되돌릴 수 있어요` })
 }
 
+// 책을 스캔한 칸을 떠나면 '다음 칸'을 누르지 않았어도 완료로 남긴다 (FR-403)
+async function finishCell() {
+  const cell = currentCell()
+  if (!cell?.barcodes.length || cell.status === 'done') return
+  await saveCells({ ...cell, status: 'done', updatedAt: Date.now() })
+  const { enabled, interval } = get().settings.autoBackup
+  if (enabled && interval === 'cell') void autoBackup()
+}
+
 export async function gotoCell(ref: CellRef) {
   const before = get()
   ref = usableCell(ref, before.shelves, before.settings) // 중복 스캔 안내는 크기 밖 칸을 가리킬 수 있다
+  const moved = !before.current || cellId(before.current) !== cellId(ref)
+  if (moved) await finishCell()
   set({ current: ref })
-  if (!before.current || cellId(before.current) !== cellId(ref)) remember('칸 이동', before)
+  if (moved) remember('칸 이동', before)
   await savePosition()
   showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
 }
