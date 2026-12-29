@@ -24,6 +24,7 @@ export interface ScanResult {
   title: string
   code?: string
   message: string
+  near?: string // 옮길 자리를 알려 줄 때 기준이 되는 책의 바코드
   at?: string // 중복 스캔: 이미 스캔된 칸 id. 그 칸으로 가는 버튼을 보여 준다
 }
 
@@ -486,7 +487,7 @@ export function announce(barcode: string, quietOk = false) {
   const cell = currentCell()!
   const move = cellMoves(cell, s.judgement, s.books, compare).find((m) => m.barcode === barcode)
   const message = move ? moveText(move, s.books, s.shelves) : ''
-  if (v.kind === 'misordered') return showResult({ ...base, kind: 'misordered', label: '순서 틀림', message }, 'misordered')
+  if (v.kind === 'misordered') return showResult({ ...base, kind: 'misordered', label: '순서 틀림', message, near: move?.after ?? move?.before }, 'misordered')
   showResult({ ...base, kind: 'otherCell', label: '다른 칸 책', message }, 'otherCell')
 }
 

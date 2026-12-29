@@ -8,7 +8,7 @@ import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId, usableRows } from '../../core/layout/traverse'
 import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
-import { moveText } from '../../core/judge/text'
+import { bookName, moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
 import { AddBookDialog, BoundaryDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
@@ -459,6 +459,7 @@ function Mini({ label, value, tone }: { label: string; value: number; tone?: str
 // 판정 결과. 멀리서도 보이게 크게, 다음 스캔 전까지 남겨 둔다 (설계 6.2)
 function ResultBanner({ result }: { result: ScanResult | null }) {
   const current = useApp((s) => s.current)
+  const order = useApp((s) => s.current && s.cells.get(cellId(s.current))?.barcodes)
   if (!result)
     return (
       <div className="rounded-2xl p-4 bg-tile text-ink-2 flex items-center gap-3">
@@ -478,7 +479,7 @@ function ResultBanner({ result }: { result: ScanResult | null }) {
           {result.code && <span className={cx('mono text-sm opacity-80', t.fg)}>{result.code}</span>}
         </div>
         <p className="text-xl leading-7 font-bold text-ink truncate" title={result.title}>{result.title}</p>
-        {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}>{result.message}</p>}
+        {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}><MoveLine text={result.message} near={result.near} order={order ?? []} /></p>}
       </div>
       {result.at && result.at !== (current && cellId(current)) && (
         <button className="btn-ghost h-10 px-3.5 text-sm shrink-0 self-center" onClick={() => void gotoCell(parseCellId(result.at!))}>
@@ -492,6 +493,23 @@ function ResultBanner({ result }: { result: ScanResult | null }) {
 
 // 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다.
 const spineColor = (i: number) => `hsl(${Math.round((i * 137.508 + 215) % 360)} 62% 52%)`
+
+// 옮길 자리 안내에서 기준이 되는 책 이름을 그 책의 책등 번호와 색으로 적는다. 다른 칸에 있는 책은 책등이 안 보이므로 그대로 둔다
+function MoveLine({ text, near, order }: { text: string; near?: string; order: string[] }) {
+  const name = bookName(useApp((s) => s.books), near)
+  const i = near ? order.indexOf(near) : -1
+  const at = text.indexOf(name)
+  if (i < 0 || at < 0) return text
+  return (
+    <>
+      {text.slice(0, at)}
+      <span style={{ color: `oklch(from ${spineColor(i)} var(--name-l, 0.5) c h)` }}>
+        {i + 1}번 {name}
+      </span>
+      {text.slice(at + name.length)}
+    </>
+  )
+}
 
 function hash(s: string) {
   let h = 0
@@ -662,7 +680,7 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
                 <span className="text-[15px] font-bold truncate">{book.title}</span>
               </div>
               <div className="mono text-xs text-ink-2 truncate mt-0.5">{book.callNumber}</div>
-              <div className="text-sm font-semibold text-primary mt-1 leading-5">{moveText(m, books, shelves)}</div>
+              <div className="text-sm font-semibold text-primary mt-1 leading-5"><MoveLine text={moveText(m, books, shelves)} near={m.after ?? m.before} order={order} /></div>
             </div>
             <button
               data-quest="done"

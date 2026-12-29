@@ -227,6 +227,7 @@ body.sky::after {
     --color-dup: #a0a4ae;
     --color-dup-bg: #2a2d34;
     --cell-mix: 88%;
+    --name-l: 0.78;
   }
   .card { box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -18px rgb(0 0 0 / 0.6); }
   body.sky { --color-primary: #3d8bff; --color-primary-2: #2f7af0; --color-soft: #16294a; --color-soft-2: #1d3560; }
