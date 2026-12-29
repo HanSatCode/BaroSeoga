@@ -38,6 +38,7 @@ export function parseCallNumber(call: string, volcopy = '', prefix = ''): SortKe
     classNo: Number(m[2].replace(',', '.')),
     author: parseAuthor(authorTok),
     year,
+    pubYear: 0, // 청구기호에는 없다. fillPubYears가 채운다
     volume,
     extra: extra.join(' '),
     copy: copy || 1,

@@ -16,7 +16,7 @@ export interface LocationDb {
     shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[]
     cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 스캔하지 않은 칸이 있다
   }[]
-  books: Record<string, [string, string]> // 바코드 → [청구기호, 서명]. 이용자 정보는 넣지 않는다 (NFR-08)
+  books: Record<string, [string, string, number?]> // 바코드 → [청구기호, 서명, 연도 기호 대신 비교할 출판년]. 이용자 정보는 넣지 않는다 (NFR-08)
 }
 
 // 모바일 가이드용 위치 DB (설계 5.2, FR-906)
@@ -49,6 +49,6 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, set
           .map((c, i, all) => (i && gap(all[i - 1].seq, c.seq) ? { ...c, gap: true } : c)),
       }
     }),
-    books: Object.fromEntries([...books.values()].map((b) => [b.barcode, [b.callNumber, b.title]])),
+    books: Object.fromEntries([...books.values()].map((b) => [b.barcode, b.key.pubYear ? [b.callNumber, b.title, b.key.pubYear] : [b.callNumber, b.title]])),
   }
 }

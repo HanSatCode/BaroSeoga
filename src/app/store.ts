@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { db, kvGet, kvSet, uid } from '../db/schema'
 import { inspectionName, writeBackup } from '../db/backup'
 import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Face, type Room, type Settings, type Shelf } from '../core/types'
-import { compare } from '../core/callnumber/compare'
+import { compare, fillPubYears } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, chainCells, describeCell, makeSeq, nextCell, parseCellId, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
 import { joinRooms, leaveRoom, replaceList } from '../core/export/report'
@@ -198,7 +198,7 @@ export async function init() {
     settings: { ...DEFAULT_SETTINGS, ...settings },
     rooms: rooms.sort((a, b) => a.createdAt - b.createdAt),
     // 저장된 정렬 키는 예전 규칙으로 만든 것일 수 있어 청구기호에서 다시 읽는다. 백업 복원도 새로고침하며 여기를 지난다
-    books: new Map(books.map((b) => [b.barcode, { ...b, key: parseCallNumber(b.callNumber) ?? b.key }])),
+    books: fillPubYears(new Map(books.map((b) => [b.barcode, { ...b, key: parseCallNumber(b.callNumber) ?? b.key }]))),
     ready: true,
   })
   if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
@@ -352,7 +352,7 @@ async function saveBooks(next: Map<string, Book>) {
 // 빈 목록이면(목록 지우기) 남긴 원본도 지운다
 export async function importBooks(list: Book[]) {
   const roomId = get().roomId ?? undefined
-  const books = replaceList(get().books, list, roomId)
+  const books = fillPubYears(replaceList(get().books, list, roomId))
   await db.transaction('rw', db.books, () => saveBooks(books))
   if (roomId) await db.kv.bulkDelete([mergedFilesKey(roomId), ...(list.length ? [] : [listFileKey(roomId)])])
   set({ books, dirty: true })
@@ -372,7 +372,7 @@ export async function addManualBook(input: { barcode?: string; callNumber: strin
   if (!key) throw new Error('분류번호가 없는 청구기호예요')
   const book: Book = { barcode, callNumber: joinCallNumber(input.callNumber), title: input.title.trim(), key, source: 'manual', addedAt: Date.now(), ...(roomId && { roomIds: [roomId] }) }
   await db.books.put(book)
-  set({ books: new Map(books).set(barcode, book), dirty: true })
+  set({ books: fillPubYears(new Map(books).set(barcode, book)), dirty: true })
   rejudge()
   return book
 }

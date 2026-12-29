@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { composeCallNumber, parseCallNumber } from './callnumber/parse'
-import { compare } from './callnumber/compare'
+import { compare, fillPubYears } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
 import { applyMove, applyMoves, cellMoves, cellProblem, roomMoves } from './judge/cell'
@@ -56,6 +56,16 @@ describe('청구기호', () => {
     expect(cmp(b, a)).toBeLessThan(0)
     expect(cmp(key('500 ㄱ1ㅅ -1974'), key('500 ㄱ1ㅅ -2001'))).toBeLessThan(0)
     expect(cmp(key('500 ㄱ1ㅅ', 'V2'), key('500 ㄱ1ㅅ', 'V10'))).toBeLessThan(0)
+  })
+
+  it('연도 기호가 없으면 출판년으로 비교하되, 같은 전집은 권차 순서를 지킨다', () => {
+    const inYearOrder = (list: [string, number?][]) => {
+      const books = new Map(list.map(([c, pubYear]): [string, Book] => [c, { barcode: c, callNumber: c, title: c, pubYear, key: key(c), source: 'list' }]))
+      expect([...fillPubYears(books).values()].reverse().sort((a, b) => cmp(a.key, b.key)).map((b) => b.barcode)).toEqual(list.map(([c]) => c))
+    }
+    inYearOrder([['404 ㄱ433ㄱㄴ -2023', 2023], ['404 ㄱ433ㄱㄴ v.2', 2023], ['404 ㄱ433ㄱㄴ v.2 C2', 2024], ['404 ㄱ433ㄱㄴ v.3', 2024]])
+    inYearOrder([['500 ㄱ1ㅅ v.1', 2005], ['500 ㄱ1ㅅ v.2', 2001], ['500 ㄱ1ㅅ v.3'], ['500 ㄱ1ㅅ -2010 v.1', 2010], ['500 ㄱ1ㅅ -2010 v.2', 2012], ['500 ㄱ1ㅅ -2015', 2015]])
+    inYearOrder([['500 ㄱ1ㅅ -2018'], ['500 ㄱ1ㅅ -2019 v.1'], ['500 ㄱ1ㅅ -2019 v.2'], ['500 ㄱ1ㅅ -2020']])
   })
 
   it('별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순이다', () => {

@@ -1,4 +1,4 @@
-import type { AuthorKey, SortKey } from '../types'
+import type { AuthorKey, Book, SortKey } from '../types'
 import { headOrder } from './author'
 
 export type Compare = (a: SortKey, b: SortKey) => number
@@ -34,14 +34,26 @@ function compareAuthor(a: AuthorKey, b: AuthorKey): number {
   return a.edition - b.edition || natural(a.rest, b.rest)
 }
 
-// 별치기호 → 분류번호 → 저자기호(서명·판차·번역자) → 연도 → 권차 → 부록 등 → 복본. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305)
+// 별치기호 → 분류번호 → 저자기호(서명·판차·번역자) → 연도(없으면 출판년) → 권차 → 부록 등 → 복본. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305)
 export const compare: Compare = (a, b) =>
     Number(!!a.prefix) - Number(!!b.prefix) ||
     natural(a.prefix, b.prefix) ||
     a.classNo - b.classNo ||
     compareAuthor(a.author, b.author) ||
-    a.year - b.year ||
+    (a.year || a.pubYear) - (b.year || b.pubYear) ||
     natural(a.volume, b.volume) ||
     natural(a.extra, b.extra) ||
     a.copy - b.copy ||
     natural(a.raw, b.raw)
+
+// 연도 기호가 없는 책에 출판년을 채운다(FR-307). 저자기호까지 같은 책끼리는 가장 이른 출판년을 함께 써서, 권마다 출판년이 달라도 권차 순서가 흐트러지지 않는다.
+// 출판년을 모르면 0이라 맨 앞에 온다. 바뀌지 않은 책은 같은 객체다
+export function fillPubYears(books: Map<string, Book>): Map<string, Book> {
+  const group = ({ key: { prefix, classNo, author: a } }: Book) => [prefix, classNo, a.head, a.digits, a.work, a.edition, a.rest].join('|')
+  const first = new Map<string, number>()
+  for (const b of books.values()) if (!b.key.year && b.pubYear) first.set(group(b), Math.min(first.get(group(b)) ?? Infinity, b.pubYear))
+  return new Map([...books].map(([k, b]) => {
+    const pubYear = b.key.year ? 0 : (first.get(group(b)) ?? 0)
+    return [k, b.key.pubYear === pubYear ? b : { ...b, key: { ...b.key, pubYear } }]
+  }))
+}

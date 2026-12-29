@@ -20,6 +20,12 @@ export interface RoomIndex {
   books: LocationDb['books']
 }
 
+// 앱과 같은 순서가 되게 출판년도 넣어 정렬 키를 만든다
+const keyOf = (book?: LocationDb['books'][string]): SortKey | null => {
+  const key = book ? parseCallNumber(book[0]) : null
+  return key && { ...key, pubYear: book![2] ?? 0 }
+}
+
 export function indexRoom(db: LocationDb, roomId: string): RoomIndex | null {
   const room = db.rooms.find((r) => r.id === roomId)
   if (!room) return null
@@ -27,7 +33,7 @@ export function indexRoom(db: LocationDb, roomId: string): RoomIndex | null {
   const placed: Placed[] = []
   for (const cell of room.cells) {
     for (const barcode of cell.books) {
-      const key = db.books[barcode] && parseCallNumber(db.books[barcode][0])
+      const key = keyOf(db.books[barcode])
       if (key) placed.push({ barcode, key, cell })
     }
   }
@@ -57,8 +63,7 @@ export function locate(idx: RoomIndex, barcode: string): Located {
     const i = hit.cell.books.indexOf(barcode)
     return { kind: 'found', barcode, cell: hit.cell, left: hit.cell.books[i - 1], right: hit.cell.books[i + 1], rank: idx.sorted.indexOf(hit) }
   }
-  const info = idx.books[barcode]
-  const key = info && parseCallNumber(info[0])
+  const key = keyOf(idx.books[barcode])
   if (!key) return { kind: 'none', barcode }
   const p = upperBound(idx, key)
   const pred = idx.sorted[p - 1]

@@ -25,6 +25,7 @@ export interface SortKey {
   classNo: number
   author: AuthorKey
   year: number // 없으면 0
+  pubYear: number // 연도 기호가 없을 때 대신 비교할 출판년. 모르면 0
   volume: string // V36, V상 → '36', '상'
   extra: string // 부록, Pt.1, 연도 뒤 글자(-2002A) 등 권차처럼 책을 가르는 나머지
   copy: number // 없으면 1
@@ -35,6 +36,7 @@ export interface Book {
   barcode: string
   callNumber: string // 별치기호 + 청구기호 + VOLCOPY
   title: string
+  pubYear?: number // 목록의 출판년
   key: SortKey
   source: 'list' | 'manual'
   addedAt?: number

@@ -7,6 +7,7 @@ export const FIELDS = {
   title: { label: '서명', names: ['서명', '도서명'], required: true },
   volcopy: { label: '권차·복본', names: ['VOLCOPY'], required: false },
   prefix: { label: '별치기호', names: ['별치기호'], required: false },
+  pubYear: { label: '출판년', names: ['출판년'], required: false },
   type: { label: '자료유형코드', names: ['자료유형코드', '자료유형1'], required: false },
   location: { label: '소장위치', names: ['소장위치', '소장위치명'], required: false },
 } as const
@@ -87,10 +88,12 @@ export function analyze(
     const dup = seen.get(barcode)
     if (dup) return void errors.push({ row: rowNo, barcode, reason: `바코드 중복 (${dup}행과 같음)` })
     seen.set(barcode, rowNo)
+    const pubYear = Number(get(r, 'pubYear').match(/\d{4}/)?.[0]) // "c2005", "[1998]"처럼 적힌 것도 있다
     books.push({
       barcode,
       callNumber: joinCallNumber(call, get(r, 'volcopy'), get(r, 'prefix')),
       title: get(r, 'title'),
+      ...(pubYear && { pubYear }),
       key,
       source: 'list',
     })
