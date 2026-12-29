@@ -243,6 +243,7 @@ body.sky::after {
 /* 낮밤 전환 페이드 (가이드의 flipTheme) */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.5s; animation-timing-function: ease-in-out; }
 
+@page { size: A4; margin: 8mm 6mm 12mm; @bottom-center { content: counter(page) ' / ' counter(pages); font: 10px sans-serif; color: #555; } }
 @media print {
   html, body { background: #fff !important; background-image: none !important; }
   body::before, body::after { display: none; }

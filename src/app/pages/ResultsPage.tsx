@@ -9,6 +9,7 @@ import { readInWorker } from '../components/ImportDialog'
 import { buildLocationDb } from '../../core/export/locationDb'
 import { describeCell, parseCellId } from '../../core/layout/traverse'
 import { moveText } from '../../core/judge/text'
+import type { Book } from '../../core/types'
 import { download, today } from '../../shared/download'
 import { Heading } from './StartPage'
 
@@ -321,35 +322,97 @@ function ExportRow({ icon, title, onClick }: { icon: string; title: string; onCl
 }
 
 // 인쇄용 작업지시서 (FR-905). 화면에는 안 보이고 인쇄할 때만 나온다.
+// 흑백 프린터와 어두운 테마에서도 똑같이 나오게 색은 테마 변수 대신 검정과 회색으로 직접 적는다
 function WorkOrder({ r }: { r: Report }) {
   const books = useApp((s) => s.books)
+  const shelves = r.data.shelves
   const cells = r.ordered.filter((c) => r.moves.get(c.id)?.length)
+  const moves = cells.flatMap((c) => r.moves.get(c.id)!)
+  const other = moves.filter((m) => m.kind === 'otherCell').length
   return (
-    <section className="print-only lg:col-span-full text-[12px]">
-      <h1 className="text-xl font-bold">
-        {r.data.room.name} 서가정리 작업지시서 · {today()}
-      </h1>
-      <p className="mb-3">옮길 책 {cells.reduce((n, c) => n + r.moves.get(c.id)!.length, 0)}권</p>
-      {cells.map((c) => (
-        <div key={c.id} className="mb-3 break-inside-avoid">
-          <h2 className="font-bold border-b border-ink py-1">{describeCell(c, r.data.shelves)}</h2>
-          <table className="w-full">
-            <tbody>
-              {r.moves.get(c.id)!.map((m, i) => (
-                <tr key={m.barcode} className="border-b border-line">
-                  <td className="w-6 py-1 align-top">☐ {i + 1}</td>
-                  <td className="py-1 align-top w-[38%]">
-                    {books.get(m.barcode)?.title}
-                    <br />
-                    <span className="mono">{books.get(m.barcode)?.callNumber}</span>
-                  </td>
-                  <td className="py-1 align-top">{moveText(m, books, r.data.shelves)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <section className="print-only lg:col-span-full text-[12px] leading-snug text-black [print-color-adjust:exact]">
+      <header className="flex items-end justify-between gap-6 border-b-[3px] border-black pb-2.5">
+        <div>
+          <p className="text-[13px] font-semibold text-[#555]">{r.data.room.name}</p>
+          <h1 className="text-[24px] leading-tight font-bold">서가정리 작업지시서</h1>
         </div>
-      ))}
+        <dl className="grid grid-cols-[auto_120px] gap-x-3 gap-y-1.5">
+          <dt className="text-[#555]">인쇄한 날</dt>
+          <dd className="font-semibold">{today()}</dd>
+          <dt className="text-[#555]">작업자</dt>
+          <dd className="border-b border-[#888]" />
+        </dl>
+      </header>
+      <div className="flex items-baseline justify-between gap-6 py-2.5">
+        <p>
+          옮길 책 <b className="text-[17px]">{moves.length.toLocaleString()}</b>권 <span className="text-[#555]">(순서 틀림 {moves.length - other} · 다른 칸 {other}) · 들를 칸 {cells.length}개</span>
+        </p>
+        {moves.length > 0 && <p className="font-semibold">번호 순서대로 옮기고, 옮긴 책은 네모에 표시해 주세요.</p>}
+      </div>
+      {!moves.length && <p className="py-10 text-center text-[14px]">옮길 책이 없어요.</p>}
+      {moves.length > 0 && (
+        <table className="w-full table-fixed border-collapse">
+          <colgroup>
+            <col className="w-[58px]" />
+            <col className="w-[44%]" />
+            <col />
+          </colgroup>
+          {
+            // 머리글은 쪽이 넘어갈 때마다 다시 인쇄된다
+          }
+          <thead className="text-[11px] text-left text-[#555]">
+            <tr>
+              <th className="py-1 font-semibold">순서</th>
+              <th className="py-1 font-semibold">옮길 책</th>
+              <th className="py-1 font-semibold">꽂을 자리</th>
+            </tr>
+          </thead>
+          {cells.map((c) => (
+            <tbody key={c.id} className="break-inside-avoid">
+              <tr className="break-after-avoid">
+                <th colSpan={3} className="border-t-2 border-black bg-[#eee] px-2 py-1 text-left text-[14px] font-bold">
+                  {describeCell(c, shelves)} <span className="ml-1 text-[12px] font-medium text-[#555]">{r.moves.get(c.id)!.length}권</span>
+                </th>
+              </tr>
+              {r.moves.get(c.id)!.map((m, i) => {
+                const near = m.after ?? (m.kind === 'otherCell' ? m.before : undefined)
+                return (
+                  <tr key={m.barcode} className="break-inside-avoid border-b border-[#bbb] align-top">
+                    <td className="py-1.5 pl-2">
+                      <span className="flex items-center gap-2">
+                        <span className="w-[15px] h-[15px] border-[1.5px] border-black rounded-[3px]" />
+                        <b className="mono">{i + 1}</b>
+                      </span>
+                    </td>
+                    <td className="py-1.5 pr-4">
+                      <BookLine book={books.get(m.barcode)} />
+                    </td>
+                    <td className="py-1.5">
+                      {m.kind === 'otherCell' && <span className="inline-block mb-0.5 px-1.5 border-[1.5px] border-black rounded-[4px] text-[13px] font-bold">→ {describeCell(parseCellId(m.targetCellId!), shelves)}</span>}
+                      <span className="flex gap-2.5">
+                        {m.kind === 'misordered' && <span className="w-[74px] shrink-0 whitespace-nowrap text-[13px] leading-[19px] font-bold">{m.steps ? `${m.steps}권 ${m.dir === '앞' ? '앞으로' : '뒤로'}` : '이 칸'}</span>}
+                        <span className="min-w-0">{near ? <BookLine book={books.get(near)} tail={m.after ? '다음에' : '앞에'} /> : <b className="text-[14px]">칸 맨 앞에</b>}</span>
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          ))}
+        </table>
+      )}
     </section>
+  )
+}
+
+// 서가에서는 책등의 청구기호로 책을 찾으므로 서명보다 크게 적는다
+function BookLine({ book, tail }: { book?: Book; tail?: string }) {
+  return (
+    <>
+      <span className="block mono text-[14px] font-bold">
+        {book?.callNumber} {tail && <span className="text-[12px] font-semibold">{tail}</span>}
+      </span>
+      <span className="line-clamp-2 text-[#333]">{book?.title}</span>
+    </>
   )
 }
