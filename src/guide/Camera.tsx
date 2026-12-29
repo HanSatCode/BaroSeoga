@@ -1,6 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser'
-import { Icon, cx } from '../shared/ui'
+import { BarcodeFormat, BinaryBitmap, DecodeHintType, GlobalHistogramBinarizer, MultiFormatOneDReader, RGBLuminanceSource } from '@zxing/library'
+import { Icon, Spinner, cx } from '../shared/ui'
+
+// 도서관 라벨에 쓰는 종류만 찾는다. EAN-13은 책 뒤의 ISBN을 스캔했을 때 알려 주려고 넣는다
+const reader = new MultiFormatOneDReader(
+  new Map<DecodeHintType, unknown>([
+    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_39, BarcodeFormat.CODE_128, BarcodeFormat.EAN_13]],
+    [DecodeHintType.TRY_HARDER, true],
+  ]),
+)
+// 인식기는 가로에서 10도쯤 기운 것까지만 읽어서 화면을 15도씩 돌려 가며 본다. 세로 라벨이 많아 90도를 앞에 둔다
+const ANGLES = [90, 15, -15, 75, 105, 30, -30, 60, 120, 45, -45, 0]
+// 화질을 말하지 않으면 640×480으로 열리는 폰이 있어 작은 바코드를 못 읽는다. focusMode는 표준 타입에 아직 없다
+const videoWith = (focusMode: string) => ({ facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode } as MediaTrackConstraintSet] })
+
+const canvas = document.createElement('canvas')
+// 화면 가운데를 angle만큼 돌린 띠로 잘라 읽는다. 못 읽으면 null
+function read(video: HTMLVideoElement, angle: number): string | null {
+  const side = Math.min(video.videoWidth, video.videoHeight)
+  if (!side) return null
+  const w = (canvas.width = Math.min(side, 1080))
+  const h = (canvas.height = w >> 1)
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  g.translate(w / 2, h / 2)
+  g.rotate((angle * Math.PI) / 180)
+  g.scale(w / side, w / side)
+  g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
+  const pixels = new Int32Array(g.getImageData(0, 0, w, h).data.buffer)
+  try {
+    return reader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(new RGBLuminanceSource(pixels, w, h)))).getText()
+  } catch {
+    return null // 이번 화면에는 바코드가 없다
+  }
+}
 
 // 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
 // continuous면 닫을 때까지 계속 스캔한다(여러 권 스캔하기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
@@ -13,6 +45,9 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
   const [hit, setHit] = useState(0)
   const [last, setLast] = useState<string | null>(null) // 방금 읽은 바코드
   const [fresh, setFresh] = useState(false) // 방금 읽어 모서리가 파란 동안
+  const track = useRef<MediaStreamTrack>(undefined)
+  const [focusing, setFocusing] = useState(false)
+  const [opened, setOpened] = useState(0) // 바뀌면 카메라를 다시 연다
   useEffect(() => {
     if (!hit) return
     setFresh(true)
@@ -27,33 +62,62 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
   }, [])
 
   useEffect(() => {
-    let controls: IScannerControls | undefined
+    let stream: MediaStream | undefined
+    let timer = 0
     let done = false
     let last = { text: '', at: 0 }
-    new BrowserMultiFormatReader()
-      .decodeFromConstraints({ video: { facingMode: 'environment' } }, video.current!, (res) => {
-        if (!res || done) return
-        const text = res.getText()
-        if (text === last.text && Date.now() - last.at < 1500) return
-        last = { text, at: Date.now() }
-        setHit((h) => h + 1)
-        setLast(text)
-        if (!props.continuous) {
-          done = true
-          controls?.stop()
-        }
-        cb.current(text)
-      })
-      .then((c) => {
-        controls = c
-        if (done) c.stop()
-      })
-      .catch((e: Error) => setError(e.name === 'NotAllowedError' ? '카메라 권한을 허용해 주세요' : '카메라를 열 수 없어요. 아래에 바코드를 직접 입력해도 돼요'))
-    return () => {
+    let best = 0 // 마지막으로 읽힌 각도. 여러 권을 이어 스캔하면 비슷하게 들고 있으므로 한 번씩 번갈아 먼저 본다
+    let turn = 0
+    const stop = () => {
       done = true
-      controls?.stop()
+      clearTimeout(timer)
+      stream?.getTracks().forEach((t) => t.stop())
     }
-  }, [props.continuous])
+    const look = () => {
+      const angle = turn % 2 ? ANGLES[(turn >> 1) % ANGLES.length] : best
+      turn++
+      const text = read(video.current!, angle)
+      if (text) {
+        best = angle
+        if (text !== last.text || Date.now() - last.at >= 1500) {
+          last = { text, at: Date.now() }
+          setHit((h) => h + 1)
+          setLast(text)
+          if (!props.continuous) stop()
+          cb.current(text)
+        }
+      }
+      if (!done) timer = window.setTimeout(look, 60)
+    }
+    const open = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: videoWith('continuous') })
+        if (done) return stop() // 카메라가 열리기 전에 창을 닫았다
+        track.current = stream.getVideoTracks()[0]
+        video.current!.srcObject = stream
+        await video.current!.play()
+        setError(null)
+        look()
+      } catch (e) {
+        if (!done) setError((e as Error).name === 'NotAllowedError' ? '카메라 권한을 허용해 주세요' : '카메라를 열 수 없어요. 아래에 바코드를 직접 입력해도 돼요')
+      } finally {
+        setFocusing(false)
+      }
+    }
+    void open()
+    return stop
+  }, [props.continuous, opened])
+
+  const focus = async () => {
+    setFocusing(true)
+    const t = track.current
+    const modes = (t?.getCapabilities?.() as { focusMode?: string[] } | undefined)?.focusMode
+    if (!t || !modes?.includes('single-shot')) return setOpened((n) => n + 1) // iPhone처럼 초점을 직접 시킬 수 없으면 카메라를 다시 열어 새로 맞추게 한다
+    await t.applyConstraints(videoWith('single-shot')).catch(() => {})
+    await new Promise((r) => setTimeout(r, 1200))
+    await t.applyConstraints(videoWith('continuous')).catch(() => {}) // 다음 책은 거리가 다르므로 자동 초점으로 되돌린다
+    setFocusing(false)
+  }
 
   const corners = ['top-0 left-0 border-r-0 border-b-0 rounded-tl-[26px]', 'top-0 right-0 border-l-0 border-b-0 rounded-tr-[26px]', 'bottom-0 left-0 border-r-0 border-t-0 rounded-bl-[26px]', 'bottom-0 right-0 border-l-0 border-t-0 rounded-br-[26px]']
   return (
@@ -98,8 +162,12 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
             <span className="mono">{last}</span>
           </span>
         ) : (
-          <p className="relative h-10 grid place-items-center text-sm font-medium text-white/90">바코드를 틀 안에 가로로 맞춰 주세요</p>
+          <p className="relative h-10 grid place-items-center text-sm font-medium text-white/90">바코드를 틀 안에 맞춰 주세요</p>
         )}
+        <button className="pointer-events-auto relative h-12 px-5 rounded-full bg-black/35 ring-1 ring-white/20 text-white text-sm font-semibold inline-flex items-center gap-2 active:scale-95 transition-transform disabled:opacity-60" disabled={focusing} onClick={() => void focus()}>
+          {focusing ? <Spinner className="!w-4 !h-4" /> : <Icon name="radio_button_checked" className="!text-[20px]" />}
+          초점 맞추기
+        </button>
         {error && <p className="absolute bottom-6 mx-6 text-center text-white bg-black/70 rounded-2xl px-4 py-3 text-sm animate-fade-up">{error}</p>}
       </div>
 
