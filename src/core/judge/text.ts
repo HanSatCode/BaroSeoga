@@ -12,7 +12,7 @@ export function moveText(m: Move, books: Map<string, Book>, shelves: Shelf[]): s
   const ref = m.after ? `${bookName(books, m.after)} 다음에` : m.before ? `${bookName(books, m.before)} 앞에` : '칸 맨 앞에'
   if (m.kind === 'otherCell') {
     const where = m.targetCellId ? describeCell(parseCellId(m.targetCellId), shelves) : '다른 칸'
-    return `${where}으로 · ${ref} 꽂아 주세요`
+    return `${where}, ${ref} 꽂아 주세요`
   }
   const steps = m.steps ? `${m.steps}권 ${m.dir}, ` : ''
   return `${steps}${m.after ? ref : '칸 맨 앞에'} 꽂아 주세요`

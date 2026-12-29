@@ -479,9 +479,9 @@ export function announce(barcode: string, quietOk = false) {
   const book = s.books.get(barcode)
   const v = s.judgement.verdicts.get(barcode)
   if (!book || !v || v.kind === 'unknown')
-    return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '목록에 없는 바코드예요. 칸을 다 스캔한 뒤 F7이나 옮길 책 목록의 "추가"로 등록해 주세요.' }, 'unknown')
+    return showResult({ kind: 'unknown', label: '목록에 없음', title: barcode, code: barcode, message: '칸을 다 스캔한 뒤 F7을 눌러 등록해 주세요' }, 'unknown')
   const base = { title: `'${book.title || book.barcode}'`, code: book.callNumber }
-  if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리예요' }, quietOk ? undefined : 'ok')
+  if (v.kind === 'ok') return showResult({ ...base, kind: 'ok', label: '정상', message: '제자리에 있어요' }, quietOk ? undefined : 'ok')
   if (v.kind === 'free') return showResult({ ...base, kind: 'free', label: '정렬 제외 칸', message: '이 칸은 순서를 보지 않고 기록만 해요' }, 'ok')
   const cell = currentCell()!
   const move = cellMoves(cell, s.judgement, s.books, compare).find((m) => m.barcode === barcode)

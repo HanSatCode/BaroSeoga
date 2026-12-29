@@ -358,7 +358,7 @@ export function StartPage() {
                 <Spinner className="w-6 h-6 shrink-0" />
                 <span key={loading} className="text-sm leading-5 animate-fade-in">
                   <span className="block font-semibold">{loading}</span>
-                  <span className="block text-xs opacity-80">목록이 크면 몇 초 걸려요.</span>
+                  <span className="block text-xs opacity-80">책이 많으면 시간이 조금 걸릴 수 있어요.</span>
                 </span>
               </>
             ) : (
