@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
@@ -170,6 +170,15 @@ function Main() {
   const item = items.find((i) => i.loc.barcode === active)
   const [confirmClear, setConfirmClear] = useState(false)
   const dbRef = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false) // 위치 DB 파일을 고르거나 읽는 중. 고르다 취소하면 true로 남는데, 그때는 다음에 앱을 열 때 업데이트된다
+  // 자동 업데이트: 스캔한 책이 없고 카메라나 안내 창도 닫혀 있을 때만 새 버전으로 바꾼다
+  const { needRefresh, update } = usePwa()
+  const canUpdate = needRefresh && !items.length && !picking
+  useEffect(() => {
+    if (!canUpdate) return
+    const t = setInterval(() => !document.querySelector('[aria-modal]') && update(), 5_000)
+    return () => clearInterval(t)
+  }, [canUpdate, update])
   // 정리 차례: 목록 순서(서가를 따라 한 방향)대로 한 권씩. 자리를 못 찾은 책은 꽂을 수 없으니 뺀다
   const queue = items.filter((i) => i.loc.kind !== 'none')
   const pos = item ? queue.indexOf(item) : -1
@@ -262,7 +271,7 @@ function Main() {
         }
         {!items.length && (
           <>
-            <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => dbRef.current?.click()} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
+            <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => (setPicking(true), dbRef.current?.click())} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
               <Icon name="upload_file" className="!text-[20px]" />
             </button>
             <input
@@ -274,6 +283,7 @@ function Main() {
                 const f = e.target.files?.[0]
                 e.target.value = ''
                 if (f && (await openDbFile(f))) toast('위치 DB를 바꿨어요', 'ok')
+                setPicking(false)
               }}
             />
           </>
