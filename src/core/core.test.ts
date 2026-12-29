@@ -232,12 +232,12 @@ describe('판정', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 1, faces: 1 }
     const list = new Map([book('EM001', '100 ㄱ1'), { ...book('NEW', '200 ㄴ1'), source: 'manual' as const }].map((b) => [b.barcode, b]))
     const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells: [cell('1', ['EM001', 'NEW'])], adjustments: [] }, list, DEFAULT_SETTINGS)
-    const source = [['자료 리스트'], ['No.', '등록번호', '저자명', 'ISBN', '청구기호', 'VOLCOPY', '대출횟수', '최종배가위치'], ['7', 'em001', '김 & <이>\x0b', '0012345678', '100 ㄱ1', 'C2', '9', 'SA1']]
+    const source = [['자료 리스트'], ['No.', '등록번호', '저자명', 'ISBN', '청구기호', 'VOLCOPY', '대출횟수', '자료유형코드'], ['7', 'em001', '김 & <이>\x0b', '9788900000000', '100 ㄱ1', 'C2', '9', '0012']]
     const [head, listed, added] = readXlsx(reportXlsx(r, list, listRows([source])))
-    const pick = (row: string[]) => ['칸 안 순서', '판정', 'No.', '등록번호', '저자명', 'ISBN', '청구기호', 'VOLCOPY', '최종배가위치'].map((h) => row[head.indexOf(h)] ?? '')
-    expect(pick(listed)).toEqual(['1', '정상', '7', 'em001', '김 & <이>', '0012345678', '100 ㄱ1', 'C2', 'SA1'])
-    expect(pick(added)).toEqual(['2', '정상', '', 'NEW', '', '', '200 ㄴ1', '', ''])
-    expect(head).not.toContain('대출횟수')
+    const pick = (row: string[]) => ['칸 안 순서', '판정', 'No.', '등록번호', '저자명', '청구기호', 'VOLCOPY', '자료유형코드'].map((h) => row[head.indexOf(h)] ?? '')
+    expect(pick(listed)).toEqual(['1', '정상', '7', 'em001', '김 & <이>', '100 ㄱ1', 'C2', '0012'])
+    expect(pick(added)).toEqual(['2', '정상', '', 'NEW', '', '200 ㄴ1', '', ''])
+    expect(head.slice(4)).toEqual(['No.', '등록번호', '서명', '저자명', '출판사', '출판년', '별치기호', '청구기호', 'VOLCOPY', '소장위치', '소장위치명', '자료유형1', '복본수', '자료유형코드', '서지번호'])
   })
 
   it('목록에 없음: 누적으로 보면 추가한 책도 세고, 임시 번호 책은 세지 않는다', () => {
