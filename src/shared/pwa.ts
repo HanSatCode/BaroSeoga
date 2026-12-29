@@ -7,7 +7,11 @@ export const BUILD_TIME: string | undefined = import.meta.env.VITE_BUILD_TIME ||
 
 export type CheckResult = 'new' | 'latest' | 'offline' | 'error'
 
+// 아직 표준이 아니라 TypeScript에 없는 이벤트. 안드로이드와 PC의 크롬 계열 브라우저만 보낸다
+type InstallEvent = Event & { prompt: () => Promise<unknown> }
+
 interface Pwa {
+  installEvent: InstallEvent | null // 있으면 설치 창을 띄울 수 있다
   needRefresh: boolean
   lastCheck: number | null // 마지막으로 서버에 확인한 시각. 오프라인이면 그대로 남는다
   update: () => void
@@ -18,13 +22,30 @@ const LAST_CHECK = 'lastUpdateCheck'
 
 // 새 버전을 언제 적용할지는 앱이 정한다(작업 중 강제로 새로고침하지 않는다, 설계 9장). 여기서는 확인과 적용 수단만 둔다
 export const usePwa = create<Pwa>(() => ({
+  installEvent: null,
   needRefresh: false,
   lastCheck: Number(localStorage.getItem(LAST_CHECK)) || null,
   update: () => {},
   check: async () => 'error',
 }))
 
+export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone
+// iPad는 스스로를 Mac이라고 알리므로 터치가 되는지로 가린다
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+
+// 설치 창은 이벤트 하나로 한 번만 띄울 수 있다. 취소하면 브라우저가 이벤트를 다시 보낼 때 버튼이 돌아온다
+export async function install() {
+  const e = usePwa.getState().installEvent
+  usePwa.setState({ installEvent: null })
+  await e?.prompt()
+}
+
 export function setupPwa() {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault() // 브라우저가 띄우는 설치 안내 대신 앱의 버튼을 쓴다
+    usePwa.setState({ installEvent: e as InstallEvent })
+  })
+  window.addEventListener('appinstalled', () => usePwa.setState({ installEvent: null }))
   let reg: ServiceWorkerRegistration | undefined
   const check = async (): Promise<CheckResult> => {
     if (!navigator.onLine) return 'offline'

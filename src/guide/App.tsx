@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useRef, useState, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
@@ -8,6 +8,7 @@ import { HOLD_MS, HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence
 import { vibrate } from '../shared/feedback'
 import { useWakeLock } from '../shared/wakeLock'
 import { applyDark } from '../shared/theme'
+import { install, isIos, isStandalone, usePwa } from '../shared/pwa'
 
 const md = (iso: string) => {
   const [, m, d] = iso.split('-').map(Number)
@@ -112,6 +113,7 @@ function LoadDb() {
         {busy ? <Spinner /> : <Icon name="folder_open" />}
         파일 고르기
       </button>
+      <InstallButton />
     </div>
   )
 }
@@ -336,35 +338,75 @@ function Main() {
   )
 }
 
-// 반납 목록 지우기: 아래에서 올라오는 큰 창. 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다
-function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: number; onClear: () => void; onClose: () => void }) {
+// 홈 화면에 설치하는 버튼. 이미 설치한 앱이나 설치할 수 없는 브라우저에서는 보이지 않는다.
+// iPhone은 버튼으로 설치 창을 띄울 수 없어 방법을 알려 준다
+function InstallButton() {
+  const canInstall = usePwa((s) => !!s.installEvent)
+  const [guide, setGuide] = useState(false)
+  if (isStandalone() || !(canInstall || isIos())) return null
+  return (
+    <>
+      <button className="btn-ghost self-center h-12 px-5 text-base rounded-2xl mt-2" onClick={() => (canInstall ? void install() : setGuide(true))}>
+        <Icon name="download" /> 앱으로 설치하기
+      </button>
+      <Sheet open={guide} label="앱으로 설치하기" onClose={() => setGuide(false)}>
+        <h2 className="text-2xl font-bold text-left">홈 화면에 추가해 주세요</h2>
+        <ol className="mt-4 flex flex-col gap-3 text-left text-[17px] leading-relaxed list-decimal pl-6">
+          <li>
+            Safari의 공유 버튼 <Icon name="ios_share" className="!text-[20px] align-text-bottom text-primary" />을 눌러요. 안 보이면 ⋯ 버튼 안에 있어요.
+          </li>
+          <li>
+            <b>홈 화면에 추가</b>를 고르고 <b>추가</b>를 눌러요.
+          </li>
+          <li>홈 화면에 생긴 앱을 열고 위치 DB를 불러와요. Safari에서 불러온 것은 앱으로 옮겨지지 않아요.</li>
+        </ol>
+        <button className="btn-primary w-full h-16 text-lg rounded-2xl mt-6" onClick={() => setGuide(false)}>
+          알겠어요
+        </button>
+      </Sheet>
+    </>
+  )
+}
+
+// 아래에서 올라오는 큰 창. 움직이는 요소 안에서는 fixed가 화면에 붙지 않으므로 body에 띄운다
+function Sheet({ open, label, onClose, children }: { open: boolean; label: string; onClose: () => void; children: ReactNode }) {
   const { mounted, leaving } = usePresence(open, 260)
   if (!mounted) return null
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       <div className={cx('absolute inset-0 bg-black/40', leaving ? 'animate-scrim-out' : 'animate-scrim-in')} onClick={onClose} />
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="반납 목록 지우기"
+        aria-label={label}
         className={cx('relative mx-auto w-full max-w-lg bg-surface rounded-t-[28px] px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]', leaving ? 'animate-sheet-out' : 'animate-sheet-in')}
       >
         <span className="block mx-auto w-10 h-1.5 rounded-full bg-line-2 mb-5" />
-        <span className="w-14 h-14 rounded-2xl bg-surface ring-1 ring-line-2 text-bad grid place-items-center">
-          <Icon name="delete_sweep" className="!text-[30px]" />
-        </span>
-        <h2 className="text-2xl font-bold mt-4">반납 목록을 지울까요?</h2>
-        <p className="text-ink-2 mt-2 leading-relaxed">스캔한 {count}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
-        <div className="flex flex-col gap-2.5 mt-6">
-          <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label="지우기" onHold={() => (onClear(), onClose())}>
-            <Icon name="delete" /> {HOLD_MS / 1000}초 동안 눌러서 지우기
-          </HoldButton>
-          <button className="btn-ghost w-full h-16 text-lg rounded-2xl" onClick={onClose}>
-            그만두기
-          </button>
-        </div>
+        {children}
       </section>
-    </div>
+    </div>,
+    document.body,
+  )
+}
+
+// 반납 목록 지우기: 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다
+function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: number; onClear: () => void; onClose: () => void }) {
+  return (
+    <Sheet open={open} label="반납 목록 지우기" onClose={onClose}>
+      <span className="w-14 h-14 rounded-2xl bg-surface ring-1 ring-line-2 text-bad grid place-items-center">
+        <Icon name="delete_sweep" className="!text-[30px]" />
+      </span>
+      <h2 className="text-2xl font-bold mt-4">반납 목록을 지울까요?</h2>
+      <p className="text-ink-2 mt-2 leading-relaxed">스캔한 {count}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
+      <div className="flex flex-col gap-2.5 mt-6">
+        <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label="지우기" onHold={() => (onClear(), onClose())}>
+          <Icon name="delete" /> {HOLD_MS / 1000}초 동안 눌러서 지우기
+        </HoldButton>
+        <button className="btn-ghost w-full h-16 text-lg rounded-2xl" onClick={onClose}>
+          그만두기
+        </button>
+      </div>
+    </Sheet>
   )
 }
 
@@ -383,6 +425,7 @@ function List({ items }: { items: Item[] }) {
         </span>
         <p className="text-lg font-bold">반납된 책을 스캔해 주세요</p>
         <p className="text-ink-2 text-sm">여러 권을 스캔하면 서가를 따라 한 방향으로 돌 수 있게 순서대로 정리해 드려요.</p>
+        <InstallButton />
       </div>
     )
   const left = items.filter((i) => !i.done && i.loc.kind !== 'none').length // 자리를 못 찾은 책은 꽂을 수 없으니 세지 않는다
