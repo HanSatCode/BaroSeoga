@@ -14,7 +14,7 @@ export function parseAuthor(token: string): AuthorKey {
   const tail = m ? m[3] : token
   const korean = m && !/[A-Za-z]/.test(m[1])
   const [, work, edition, rest] = tail.match(korean ? /^([ㄱ-ㅎ가-힣A-Za-z]*)-?(\d*)(.*)$/ : /^([ㄱ-ㅎA-Za-z]*)-?(\d*)(.*)$/)!
-  const parts = { tail, work: rank(headOrder(work)), edition: Number(edition), rest: rank(rest) }
+  const parts = { tail, work: rank(headOrder(work)), edition: Number(edition), rest: rank(headOrder(rest)) }
   if (!m) return { script: 0, head: '', digits: '', ...parts }
   return { script: korean ? 0 : 1, head: m[1].toUpperCase(), digits: m[2], ...parts }
 }
