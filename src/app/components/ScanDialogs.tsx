@@ -18,7 +18,7 @@ const CALL_FIELDS: { id: keyof typeof NO_CALL; label: string; hint: string; drop
   { id: 'copy', label: '복본', hint: '예: 2', drop: /\D/g },
 ]
 
-/** 목록에 없는 책 등록 (FR-108, FR-109). barcode가 있으면 이미 칸에 들어간 미등록 바코드다. */
+// 목록에 없는 책 등록 (FR-108, FR-109). barcode가 있으면 이미 칸에 들어간 미등록 바코드다.
 export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barcode: string | null; onClose: () => void }) {
   const [code, setCode] = useState('')
   const [parts, setParts] = useState(NO_CALL)
@@ -106,7 +106,7 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
   )
 }
 
-/** 바코드가 훼손된 책을 서명·청구기호로 찾아 지금 칸에 넣는다 (FR-410) */
+// 바코드가 훼손된 책을 서명·청구기호로 찾아 지금 칸에 넣는다 (FR-410)
 export function SearchDialog({ open, onClose, onNew }: { open: boolean; onClose: () => void; onNew: () => void }) {
   const books = useApp((s) => s.books)
   const [q, setQ] = useState('')
@@ -160,7 +160,7 @@ export function SearchDialog({ open, onClose, onNew }: { open: boolean; onClose:
   )
 }
 
-/** 칸 경계 조정 (FR-507) */
+// 칸 경계 조정 (FR-507)
 export function BoundaryDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useApp()
   const [n, setN] = useState(1)
@@ -244,7 +244,7 @@ function Edge({ label, items, highlight, end }: { label: string; items: string[]
   )
 }
 
-/** 서가 크기 고치기 (FR-413) */
+// 서가 크기 고치기 (FR-413)
 export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Shelf | undefined; onClose: () => void }) {
   const [draft, setDraft] = useState(shelf)
   useEffect(() => void (open && setDraft(shelf)), [open, shelf])

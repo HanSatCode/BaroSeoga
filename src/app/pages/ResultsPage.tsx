@@ -123,7 +123,9 @@ export function ResultsPage() {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)]">
-      {/* 왼쪽: 서가 고르기(고른 서가만 오른쪽에 나온다) · 내보내기 */}
+      {
+        // 왼쪽: 서가 고르기(고른 서가만 오른쪽에 나온다) · 내보내기
+      }
       <div className="flex flex-col gap-4 no-print lg:min-h-0">
         <section className="card p-4 flex flex-col gap-3 lg:flex-1 lg:min-h-0">
           <Heading icon="shelves" title="서가" />
@@ -140,7 +142,9 @@ export function ResultsPage() {
                       onClick={() => toggle(id)}
                       className={cx('w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 border-2 text-left transition-colors duration-200', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
                     >
-                      {/* 체크 상자: 켜지면 파랗게 차고 체크가 톡 튀어나온다 */}
+                      {
+                        // 체크 상자: 켜지면 파랗게 차고 체크가 톡 튀어나온다
+                      }
                       <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center shrink-0 transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_rgb(5_53_132/0.6)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
                         <Icon name="check" className={cx('!text-[16px] text-white [font-variation-settings:"wght"_700] transition-[scale,opacity] duration-300 ease-[var(--ease-spring)]', on ? 'scale-100 opacity-100' : 'scale-50 opacity-0')} />
                       </span>
@@ -181,7 +185,9 @@ export function ResultsPage() {
         </section>
       </div>
 
-      {/* 오른쪽: 숫자를 누르면 그 목록이 아래에 나온다 */}
+      {
+        // 오른쪽: 숫자를 누르면 그 목록이 아래에 나온다
+      }
       <section className="card p-4 flex flex-col gap-3 no-print lg:min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <div className="flex flex-wrap items-center gap-3">
@@ -314,7 +320,7 @@ function ExportRow({ icon, title, onClick }: { icon: string; title: string; onCl
   )
 }
 
-/** 인쇄용 작업지시서 (FR-905). 화면에는 안 보이고 인쇄할 때만 나온다. */
+// 인쇄용 작업지시서 (FR-905). 화면에는 안 보이고 인쇄할 때만 나온다.
 function WorkOrder({ r }: { r: Report }) {
   const books = useApp((s) => s.books)
   const cells = r.ordered.filter((c) => r.moves.get(c.id)?.length)

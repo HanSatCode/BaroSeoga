@@ -38,7 +38,7 @@ export function finishOnboarding() {
   set({ onboarded: true })
 }
 
-/** 노트북에서 내보낸 위치 DB(.json)를 휴대폰에서 바로 불러온다 (FR-702) */
+// 노트북에서 내보낸 위치 DB(.json)를 휴대폰에서 바로 불러온다 (FR-702)
 export async function loadDbFile(file: File) {
   const db = JSON.parse(await file.text()) as LocationDb
   if (db.app !== 'shelf-arranger' || db.kind !== 'location-db') throw new Error('바로서가 위치 DB 파일이 아니에요')
@@ -73,10 +73,10 @@ useGuide.subscribe((s, prev) => {
   localStorage.setItem(itemsKey(s.roomId), JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
 })
 
-/** 책 뒤의 ISBN(978·979로 시작하는 13자리). 도서관 바코드가 아니므로 담지 않는다 */
+// 책 뒤의 ISBN(978·979로 시작하는 13자리). 도서관 바코드가 아니므로 담지 않는다
 export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !get().db?.books[barcode]
 
-/** 여러 권을 찍으면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710) */
+// 여러 권을 찍으면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
 export function addBook(raw: string): Item | null {
   const { index, items } = get()
   if (!index) return null

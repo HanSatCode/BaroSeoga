@@ -17,7 +17,7 @@ interface BenchRecord {
   loadMs: number // 파일 읽기 + 책 정보 분석 + 저장
   scanMs: number // 목록을 다 꽂은 자료실에서 한 권 찍을 때
 }
-/** 측정 기록. 새로고침하면 사라진다 */
+// 측정 기록. 새로고침하면 사라진다
 export const benchHistory: BenchRecord[] = []
 export const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}초` : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`)
 
@@ -43,10 +43,8 @@ interface View {
 const START: View = { step: 0, times: [], total: 0, looks: [], points: [] }
 const wait = (ms = 0) => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, ms)))
 
-/**
- * 스캔 화면을 가상 자료실로 바꿔 도서 목록의 책을 실제로 찍어 보이고, 화면 아래에서 단계별 시간을 보여 준다.
- * 화면 상태와 임시 저장소만 써서 지금 목록과 스캔 기록은 건드리지 않는다. 닫으면 보던 화면으로 돌아간다.
- */
+// 스캔 화면을 가상 자료실로 바꿔 도서 목록의 책을 실제로 찍어 보이고, 화면 아래에서 단계별 시간을 보여 준다.
+// 화면 상태와 임시 저장소만 써서 지금 목록과 스캔 기록은 건드리지 않는다. 닫으면 보던 화면으로 돌아간다.
 export function BenchPanel({ file, onClose }: { file: File; onClose: () => void }) {
   const [view, setView] = useState(START)
   const [round, setRound] = useState(0) // 다시 재기
@@ -235,7 +233,7 @@ async function run(file: File, signal: AbortSignal, show: (v: Partial<View>) => 
   benchHistory.splice(6)
 }
 
-/** 지금 도는 단계의 지난 시간 */
+// 지금 도는 단계의 지난 시간
 function Elapsed() {
   const [start] = useState(() => performance.now())
   const [ms, setMs] = useState(0)
@@ -246,7 +244,7 @@ function Elapsed() {
   return <>{(ms / 1000).toFixed(1)}초</>
 }
 
-/** 자료실의 모든 칸. 수천 칸을 다시 그리므로 canvas를 쓴다 */
+// 자료실의 모든 칸. 수천 칸을 다시 그리므로 canvas를 쓴다
 function CellMap({ looks }: { looks: Look[] }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
@@ -272,7 +270,7 @@ function CellMap({ looks }: { looks: Look[] }) {
   return <canvas ref={ref} role="img" aria-label={`전체 ${looks.length.toLocaleString()}칸 중 ${done.toLocaleString()}칸 처리`} className="w-full h-[84px]" />
 }
 
-/** 책이 늘 때 한 권 찍는 시간이 어떻게 변하는지. 점선은 목표 */
+// 책이 늘 때 한 권 찍는 시간이 어떻게 변하는지. 점선은 목표
 function TimeChart({ points, total }: { points: Point[]; total: number }) {
   const [hover, setHover] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)

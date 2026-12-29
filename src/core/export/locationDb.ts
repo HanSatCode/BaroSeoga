@@ -19,7 +19,7 @@ export interface LocationDb {
   books: Record<string, [string, string]> // 바코드 → [청구기호, 서명]. 이용자 정보는 넣지 않는다 (NFR-08)
 }
 
-/** 모바일 가이드용 위치 DB (설계 5.2, FR-906) */
+// 모바일 가이드용 위치 DB (설계 5.2, FR-906)
 export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, settings: Settings, baseDate: string): LocationDb {
   return {
     app: 'shelf-arranger',

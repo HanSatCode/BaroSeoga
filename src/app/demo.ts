@@ -16,7 +16,7 @@ const SUBJECTS: [number, string[]][] = [
 ]
 const JA = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊ'
 
-/** 지어낸 책 3,000권. 등록번호는 꽂는 순서대로라 다음 책 번호를 짐작해 직접 칠 수 있다 */
+// 지어낸 책 3,000권. 등록번호는 꽂는 순서대로라 다음 책 번호를 짐작해 직접 칠 수 있다
 export function demoBooks(): Book[] {
   const calls = Array.from({ length: 3000 }, (_, i) => {
     const [cls, titles] = SUBJECTS[i % SUBJECTS.length]
@@ -29,7 +29,7 @@ export function demoBooks(): Book[] {
   return calls.sort((a, b) => compare(a.key, b.key)).map((b, i) => ({ ...b, barcode: `D${String(i + 1).padStart(4, '0')}`, source: 'list' }))
 }
 
-/** 연습용 저장소가 비어 있으면 채운다. 자료실을 지우고 새로고침하면 처음 상태로 다시 채워진다. 채웠으면 true */
+// 연습용 저장소가 비어 있으면 채운다. 자료실을 지우고 새로고침하면 처음 상태로 다시 채워진다. 채웠으면 true
 export async function seedDemo() {
   if (useApp.getState().rooms.length) return false
   await createRoom('연습용 자료실')

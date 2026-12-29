@@ -17,13 +17,13 @@ const PATTERNS: Record<Sound, { f: number | number[]; d: number; gap: number; n:
 
 let ctx: AudioContext | null = null
 
-/** 브라우저는 사용자 동작 전에는 소리를 막으므로 첫 클릭·키 입력에서 깨운다. */
+// 브라우저는 사용자 동작 전에는 소리를 막으므로 첫 클릭·키 입력에서 깨운다.
 export function unlockAudio() {
   ctx ??= new AudioContext()
   if (ctx.state === 'suspended') void ctx.resume()
 }
 
-/** delay(초)만큼 뒤에 낸다. 두 소리를 이어서 낼 때 겹치지 않게 */
+// delay(초)만큼 뒤에 낸다. 두 소리를 이어서 낼 때 겹치지 않게
 export function beep(tone: Sound, volume: number, delay = 0) {
   if (!ctx || volume <= 0) return
   const p = PATTERNS[tone]
@@ -43,5 +43,5 @@ export function beep(tone: Sound, volume: number, delay = 0) {
   }
 }
 
-/** 진동이 없는 iPhone은 false를 돌려준다 → 화면 번쩍임으로 대신한다 (FR-709). */
+// 진동이 없는 iPhone은 false를 돌려준다 → 화면 번쩍임으로 대신한다 (FR-709).
 export const vibrate = (pattern: number | number[]) => ('vibrate' in navigator ? navigator.vibrate(pattern) : false)

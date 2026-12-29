@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 
-/** 안의 내용이 커지거나 줄면 박스 높이가 부드럽게 따라간다. CSS만으로는 내용 변화에 따른 높이 변화를 애니메이션할 수 없어서 높이를 재서 넣는다. */
+// 안의 내용이 커지거나 줄면 박스 높이가 부드럽게 따라간다. CSS만으로는 내용 변화에 따른 높이 변화를 애니메이션할 수 없어서 높이를 재서 넣는다.
 export function AutoHeight({ children, pad }: { children: ReactNode; pad?: boolean }) {
   const inner = useRef<HTMLDivElement>(null)
   const [h, setH] = useState<number>()
@@ -19,10 +19,10 @@ export function AutoHeight({ children, pad }: { children: ReactNode; pad?: boole
   )
 }
 
-/** 스캔 화면의 3단 틀: 양쪽 28%씩 같은 폭 · 가운데 나머지. 넓은 화면에서는 창 높이에 맞춘다 */
+// 스캔 화면의 3단 틀: 양쪽 28%씩 같은 폭 · 가운데 나머지. 넓은 화면에서는 창 높이에 맞춘다
 export const PAGE_GRID = 'grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,28%)_minmax(0,1fr)_minmax(320px,28%)]'
 
-/** 차례로 나타나는 목록의 순번 (.stagger 안에서) */
+// 차례로 나타나는 목록의 순번 (.stagger 안에서)
 export const nth = (i: number) => ({ '--i': i }) as CSSProperties
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
@@ -35,7 +35,7 @@ export function Icon({ name, className, fill }: { name: string; className?: stri
   )
 }
 
-/** 닫힐 때도 애니메이션이 끝날 때까지 남겨 둔다. */
+// 닫힐 때도 애니메이션이 끝날 때까지 남겨 둔다.
 export function usePresence(show: boolean, ms = 180) {
   const [mounted, setMounted] = useState(show)
   useEffect(() => {
@@ -46,7 +46,7 @@ export function usePresence(show: boolean, ms = 180) {
   return { mounted: mounted || show, leaving: mounted && !show }
 }
 
-/** 꾹 눌러야 실행되는 버튼. 되돌릴 수 없는 삭제를 실수로 누르지 않게. 누르는 동안 연한 빨강 위로 진한 빨강이 차오르고, 찬 부분의 글씨는 흰색이 된다. */
+// 꾹 눌러야 실행되는 버튼. 되돌릴 수 없는 삭제를 실수로 누르지 않게. 누르는 동안 연한 빨강 위로 진한 빨강이 차오르고, 찬 부분의 글씨는 흰색이 된다.
 export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }: { onHold: () => unknown; ms?: number; className?: string; children: ReactNode; label: string }) {
   const [held, setHeld] = useState(false)
   const timer = useRef<number>(undefined)
@@ -81,7 +81,9 @@ export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }:
       title={`꾹 눌러서 ${label}`}
     >
       <span className="relative inline-flex items-center justify-center gap-1">{children}</span>
-      {/* 같은 글씨를 흰색으로 한 겹 더 두고, 차오른 만큼만 보이게 잘라 경계에서 글씨 색이 바뀐다 */}
+      {
+        // 같은 글씨를 흰색으로 한 겹 더 두고, 차오른 만큼만 보이게 잘라 경계에서 글씨 색이 바뀐다
+      }
       <span
         aria-hidden
         className="absolute inset-0 bg-bad text-white flex items-center justify-center pointer-events-none"
@@ -93,9 +95,9 @@ export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }:
   )
 }
 
-/** 삭제 경고 창. 내용을 읽고 "삭제"를 꾹 눌러야 지워진다. */
-/** 꾹 눌러야 실행되는 확인 창. action은 버튼 글자·아이콘(기본: 삭제) */
-/** 꾹 눌러 지우는 버튼은 모두 3초 */
+// 삭제 경고 창. 내용을 읽고 "삭제"를 꾹 눌러야 지워진다.
+// 꾹 눌러야 실행되는 확인 창. action은 버튼 글자·아이콘(기본: 삭제)
+// 꾹 눌러 지우는 버튼은 모두 3초
 export const HOLD_MS = 3000
 
 export function ConfirmDialog(p: { open: boolean; title: string; message: ReactNode; onConfirm: () => unknown; onClose: () => void; holdMs?: number; action?: { label: string; icon: string } }) {
@@ -186,7 +188,7 @@ export function Drawer(props: { open: boolean; onClose: () => void; title: strin
   )
 }
 
-/** 선택된 칸 아래로 흰 알약이 미끄러져 가는 탭/세그먼트 */
+// 선택된 칸 아래로 흰 알약이 미끄러져 가는 탭/세그먼트
 export function Segmented<T extends string>(props: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pill, setPill] = useState<{ x: number; w: number } | null>(null)
@@ -233,7 +235,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   )
 }
 
-/** 0에서 목표값까지 부드럽게 세어 올라가는 숫자 */
+// 0에서 목표값까지 부드럽게 세어 올라가는 숫자
 export function useCountUp(target: number, ms = 700) {
   const [v, setV] = useState(0)
   const from = useRef(0)
@@ -254,7 +256,7 @@ export function useCountUp(target: number, ms = 700) {
   return v
 }
 
-/** 값이 바뀌면 이전 값에서 새 값까지 숫자가 세어 올라간다(내려간다) */
+// 값이 바뀌면 이전 값에서 새 값까지 숫자가 세어 올라간다(내려간다)
 export function CountUp({ value, ms = 500 }: { value: number; ms?: number }) {
   return <>{Math.round(useCountUp(value, ms)).toLocaleString()}</>
 }
@@ -275,7 +277,7 @@ export function toast(text: string, tone: Toast['tone'] = 'info') {
   setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((t) => t.id !== id) })), 3450)
 }
 
-/** bottom: 아래에 큰 단추가 있는 화면(모바일 가이드)은 그 위로 띄운다 */
+// bottom: 아래에 큰 단추가 있는 화면(모바일 가이드)은 그 위로 띄운다
 export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
   const list = useToasts((s) => s.list)
   return (
@@ -297,7 +299,7 @@ export function Toasts({ bottom = 'bottom-5' }: { bottom?: string }) {
   )
 }
 
-/** 진행 막대: 너비가 부드럽게 늘어난다 */
+// 진행 막대: 너비가 부드럽게 늘어난다
 export function Progress({ value, label, className }: { value: number; label: string; className?: string }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100)
   return (

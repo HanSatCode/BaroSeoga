@@ -9,17 +9,17 @@ export function parseCellId(id: string): CellRef {
   return { shelfId, face: face as Face, row: Number(row), col: Number(col) }
 }
 
-/** 맨 아랫단 비움이 켜져 있으면 스캔하는 단은 하나 적다 (FR-405). */
+// 맨 아랫단 비움이 켜져 있으면 스캔하는 단은 하나 적다 (FR-405).
 export const usableRows = (s: Shelf, l: Layout) => (l.skipBottomRow && s.rows > 1 ? s.rows - 1 : s.rows)
 
-/** 면이 이어지는 순서는 앞면 → 뒷면 → 다음 서가로 고정이다: 1A 1B 2A 2B… */
+// 면이 이어지는 순서는 앞면 → 뒷면 → 다음 서가로 고정이다: 1A 1B 2A 2B…
 export function faceSequence(shelves: Shelf[]): { shelf: Shelf; face: Face }[] {
   const sorted = [...shelves].sort((a, b) => a.no - b.no)
   const faces = (s: Shelf): Face[] => (s.faces === 2 ? ['A', 'B'] : ['A'])
   return sorted.flatMap((shelf) => faces(shelf).map((face) => ({ shelf, face })))
 }
 
-/** 자료실 안 칸 순서 번호. 책은 한 칸 줄을 위에서 아래로 채운 뒤 오른쪽 줄로 이어진다(실제 서가에서 확인). 서가 크기·설정이 바뀌어도 맞도록 저장하지 않고 그때그때 계산한다. 범위 밖 칸은 null. */
+// 자료실 안 칸 순서 번호. 책은 한 칸 줄을 위에서 아래로 채운 뒤 오른쪽 줄로 이어진다(실제 서가에서 확인). 서가 크기·설정이 바뀌어도 맞도록 저장하지 않고 그때그때 계산한다. 범위 밖 칸은 null.
 export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | null {
   const offset = new Map<string, number>()
   let acc = 0
@@ -36,7 +36,7 @@ export function makeSeq(shelves: Shelf[], l: Layout): (r: CellRef) => number | n
   }
 }
 
-/** 앞 자료실이 끝난 바로 다음 칸부터 뒤 자료실 칸을 이어 붙인다. 서가는 앞에서부터 채우고 끝에 남는 빈 서가는 뺀다. moveId는 원래 칸 id를 받아 옮겨 간 칸 id를 돌려준다 */
+// 앞 자료실이 끝난 바로 다음 칸부터 뒤 자료실 칸을 이어 붙인다. 서가는 앞에서부터 채우고 끝에 남는 빈 서가는 뺀다. moveId는 원래 칸 id를 받아 옮겨 간 칸 id를 돌려준다
 export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layout) {
   const shelves = rooms.flatMap((r) => r.shelves).map((s, i) => ({ ...s, no: i + 1 }))
   const slots = faceSequence(shelves).flatMap(({ shelf, face }) => {
@@ -67,7 +67,7 @@ export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layo
   return { shelves: shelves.slice(0, end + 1), cells, moveId }
 }
 
-/** 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 찍는 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 찍을 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507). */
+// 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 찍는 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 찍을 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507).
 export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s) return null
@@ -79,10 +79,8 @@ export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | nul
   return n ? { shelfId: n.shelf.id, face: n.face, row: 1, col: 1 } : null
 }
 
-/**
- * 크기 밖이나 건너뛰는 단에 서 있으면 찍어도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
- * 건너뛰는 단이면 이어서 찍을 다음 칸, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
- */
+// 크기 밖이나 건너뛰는 단에 서 있으면 찍어도 판정에서 빠지므로 쓸 수 있는 칸으로 옮긴다.
+// 건너뛰는 단이면 이어서 찍을 다음 칸, 그 밖에는 그 서가 첫 칸. 쓸 수 있는 칸이면 그대로 돌려준다.
 export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
   const s = shelves.find((x) => x.id === r.shelfId)
   if (!s || makeSeq(shelves, l)(r) !== null) return r
@@ -90,10 +88,10 @@ export function usableCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef {
   return (skipped && nextCell(r, shelves, l)) || { shelfId: s.id, face: 'A', row: 1, col: 1 }
 }
 
-/** 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로. */
+// 화면에는 A/B 대신 앞면/뒷면으로 보여 준다. 저장·내보내기 값은 A/B 그대로.
 export const faceName = (f: Face) => (f === 'A' ? '앞면' : '뒷면')
 
-/** 칸 → 단 순으로 적는다. 찍는 방향(위 → 아래)으로 번호가 1-1, 1-2로 이어진다 */
+// 칸 → 단 순으로 적는다. 찍는 방향(위 → 아래)으로 번호가 1-1, 1-2로 이어진다
 export function describeCell(r: CellRef, shelves: Shelf[], long = false): string {
   const no = shelves.find((x) => x.id === r.shelfId)?.no ?? '?'
   return long

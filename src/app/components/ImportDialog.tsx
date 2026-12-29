@@ -4,7 +4,7 @@ import { FIELDS, analyze, autoMap, columnValues, findHeaderRow, type Field, type
 import { readTable } from '../../core/input/readTable'
 import type { Book } from '../../core/types'
 
-/** 큰 목록은 Web Worker에서 읽어 화면이 멈추지 않게 한다. 워커가 안 되면 여기서 읽는다. */
+// 큰 목록은 Web Worker에서 읽어 화면이 멈추지 않게 한다. 워커가 안 되면 여기서 읽는다.
 export function readInWorker(file: File): Promise<string[][]> {
   return new Promise((resolve, reject) => {
     let w: Worker
@@ -30,7 +30,7 @@ export interface Table {
   rows: string[][]
 }
 
-/** 머리글 행·열 맞춤·자료유형 거르기의 기본값. 창 없이 바로 불러올 때도 같은 값을 쓴다 */
+// 머리글 행·열 맞춤·자료유형 거르기의 기본값. 창 없이 바로 불러올 때도 같은 값을 쓴다
 export function importDefaults(rows: string[][]) {
   const headerRow = findHeaderRow(rows)
   const mapping = autoMap(rows[headerRow] ?? [])
@@ -41,7 +41,7 @@ export function importDefaults(rows: string[][]) {
   return { headerRow, mapping, types, missing }
 }
 
-/** 읽은 표로 열을 맞추고 거를 것을 고른다. 읽기·저장은 부른 쪽이 하고 로딩도 거기서 보여 준다 */
+// 읽은 표로 열을 맞추고 거를 것을 고른다. 읽기·저장은 부른 쪽이 하고 로딩도 거기서 보여 준다
 export function ImportDialog({ open, table, onClose, onImport }: { open: boolean; table: Table | null; onClose: () => void; onImport: (books: Book[]) => void }) {
   const [headerRow, setHeaderRow] = useState(0)
   const [mapping, setMapping] = useState<Mapping | null>(null)

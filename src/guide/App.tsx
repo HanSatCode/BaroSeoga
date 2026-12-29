@@ -33,7 +33,7 @@ export function App() {
   )
 }
 
-/** 처음 실행하면 보여주는 3장 안내 (FR-712) */
+// 처음 실행하면 보여주는 3장 안내 (FR-712)
 function Onboarding() {
   const [i, setI] = useState(0)
   const pages = [
@@ -69,7 +69,7 @@ function Onboarding() {
   )
 }
 
-/** 위치 DB 파일을 불러온다. 잘못된 파일이면 알리고 false */
+// 위치 DB 파일을 불러온다. 잘못된 파일이면 알리고 false
 async function openDbFile(f: File) {
   try {
     await loadDbFile(f)
@@ -143,7 +143,7 @@ function RoomSelect() {
   )
 }
 
-/** 위치 DB의 기준 날짜 (FR-703) */
+// 위치 DB의 기준 날짜 (FR-703)
 function BaseDate() {
   const db = useGuide((s) => s.db)!
   return (
@@ -209,8 +209,12 @@ function Main() {
   return (
     <>
       <header className="sticky top-0 z-20 bg-surface/95 px-5 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex items-center gap-2 border-b border-line">
-        {/* 뒤로가기는 꽂을 책을 보고 있을 때만. 폭이 0↔48px로 줄고 늘며 옆 글자도 부드럽게 밀린다 */}
-        {/* 양옆을 같은 폭으로 둬서 제목이 화면 가운데에 온다 */}
+        {
+          // 뒤로가기는 꽂을 책을 보고 있을 때만. 폭이 0↔48px로 줄고 늘며 옆 글자도 부드럽게 밀린다
+        }
+        {
+          // 양옆을 같은 폭으로 둬서 제목이 화면 가운데에 온다
+        }
         <div className="flex-1 basis-0 flex items-center">
         <div inert={!showBack} className={cx('-ml-2 grid transition-[grid-template-columns,opacity] duration-300 ease-[var(--ease-out)]', showBack ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0')}>
           <div className="overflow-hidden min-w-0">
@@ -219,7 +223,9 @@ function Main() {
             </button>
           </div>
         </div>
-        {/* 다크 모드 전환은 스캔하기 전에만 */}
+        {
+          // 다크 모드 전환은 스캔하기 전에만
+        }
         {!items.length && (
           <button className="w-11 h-11 ml-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={flipTheme} aria-label={dark ? '밝은 화면으로' : '어두운 화면으로'} title={dark ? '밝은 화면으로' : '어두운 화면으로'}>
             <Icon name={dark ? 'light_mode' : 'dark_mode'} className="!text-[20px]" />
@@ -228,7 +234,9 @@ function Main() {
         </div>
         <div className="min-w-0 text-center">
           <div className="text-xs font-semibold text-primary">{md(db!.baseDate)} 점검 기준</div>
-          {/* 자료실이 여러 개면 눌러서 바꿀 수 있다는 걸 바로 알게 '바꾸기'를 붙인다 */}
+          {
+            // 자료실이 여러 개면 눌러서 바꿀 수 있다는 걸 바로 알게 '바꾸기'를 붙인다
+          }
           {db!.rooms.length > 1 ? (
             <button className="mt-1 h-11 max-w-full pl-3 pr-1.5 rounded-full bg-soft inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform" onClick={() => chooseRoom(null)} aria-label={`${room.name}, 자료실 바꾸기`}>
               <Icon name="meeting_room" className="text-primary !text-[24px]" />
@@ -245,7 +253,9 @@ function Main() {
           )}
         </div>
         <div className="flex-1 basis-0 flex justify-end">
-        {/* 스캔하기 전에는 위치 DB 바꾸기, 스캔한 뒤에는 모두 지우기 */}
+        {
+          // 스캔하기 전에는 위치 DB 바꾸기, 스캔한 뒤에는 모두 지우기
+        }
         {!items.length && (
           <>
             <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => dbRef.current?.click()} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
@@ -324,7 +334,7 @@ function Main() {
   )
 }
 
-/** 반납 목록 지우기: 아래에서 올라오는 큰 창. 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다 */
+// 반납 목록 지우기: 아래에서 올라오는 큰 창. 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다
 function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: number; onClear: () => void; onClose: () => void }) {
   const { mounted, leaving } = usePresence(open, 260)
   if (!mounted) return null
@@ -382,7 +392,9 @@ function List({ items }: { items: Item[] }) {
       <ul className="flex flex-col gap-2.5 stagger">
         {items.map((it, i) => (
           <li key={it.loc.barcode} style={nth(i)}>
-            {/* 서가가 바뀌는 곳에 머리글: 한 서가씩 돌며 꽂으면 된다 */}
+            {
+              // 서가가 바뀌는 곳에 머리글: 한 서가씩 돌며 꽂으면 된다
+            }
             {group(it) !== group(items[i - 1]) && <p className={cx('text-sm font-bold text-ink px-1 mb-2', i > 0 && 'mt-3')}>{group(it)}</p>}
             <div className="flex items-center gap-1">
             <button disabled={it.loc.kind === 'none'} onClick={() => openItem(it.loc.barcode)} className={cx('flex-1 min-w-0 text-left tile p-4 flex items-center gap-3 enabled:active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
@@ -442,7 +454,9 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
             <b className="mono text-ink">{callOf(loc.barcode)}</b> {titleOf(loc.barcode)}
           </p>
         </div>
-        {/* "3번 서가, 앞면, 위에서 2번째 단, 왼쪽에서 4번째 칸" (FR-706) */}
+        {
+          // "3번 서가, 앞면, 위에서 2번째 단, 왼쪽에서 4번째 칸" (FR-706)
+        }
         <h1 className="text-[26px] leading-8 font-bold tracking-tight mt-2">
           {c.shelf}번 서가 <span className="text-primary">{faceName(c.face)}</span>
         </h1>
@@ -451,7 +465,9 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
           <br />
           왼쪽에서 <span className="text-primary">{c.col}번째</span> 칸
         </p>
-        {/* 어느 책 옆인지가 가장 중요하니 칸 그림보다 먼저, 아래 단추에 가리지 않는 곳에 둔다 */}
+        {
+          // 어느 책 옆인지가 가장 중요하니 칸 그림보다 먼저, 아래 단추에 가리지 않는 곳에 둔다
+        }
         <div className="border-t border-line mt-3 pt-3">
           <Place loc={loc} />
         </div>
@@ -464,7 +480,7 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
   )
 }
 
-/** 어디에 꽂을지: 서가에서 눈으로 찾는 건 책등의 청구기호라서 청구기호를 크게, 제목은 짧게 덧붙인다 */
+// 어디에 꽂을지: 서가에서 눈으로 찾는 건 책등의 청구기호라서 청구기호를 크게, 제목은 짧게 덧붙인다
 function Place({ loc }: { loc: Extract<Item['loc'], { cell: DbCell }> }) {
   const { left, right, alt, gap } = loc
   const head = gap ? '이 책 뒤에서 맞는 자리를 찾아 주세요' : alt ? '이 책 뒤, 칸 맨 끝에 꽂아 주세요' : left && right ? '이 두 책 사이에 꽂아 주세요' : left ? '이 책 바로 오른쪽에 꽂아 주세요' : right ? '이 책 바로 왼쪽에 꽂아 주세요' : '칸 안 아무 곳에나 꽂아 주세요'
@@ -502,7 +518,7 @@ function BookTag({ barcode }: { barcode: string }) {
   )
 }
 
-/** 서가 크기에 맞는 칸 그림에서 꽂을 칸을 색칠한다 (FR-706) */
+// 서가 크기에 맞는 칸 그림에서 꽂을 칸을 색칠한다 (FR-706)
 function MiniShelf({ rows, cols, cell }: { rows: number; cols: number; cell: DbCell }) {
   return (
     <div className="tile p-3 animate-fade-up" style={{ animationDelay: '120ms' }}>

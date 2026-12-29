@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser'
 import { Icon, cx } from '../shared/ui'
 
-/**
- * 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
- * continuous면 닫을 때까지 계속 찍는다(여러 권 찍기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
- */
+// 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
+// continuous면 닫을 때까지 계속 찍는다(여러 권 찍기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
 export function Camera(props: { title: string; hint: string; continuous?: boolean; count?: number; onResult: (text: string) => void; onClose: () => void; leaving?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const cb = useRef(props.onResult)
@@ -79,7 +77,9 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
         )}
       </div>
 
-      {/* 조준 틀: 바깥은 어둡게 눌러 틀에 눈이 가게 하고, 인식하면 모서리가 파랗게 번쩍인다 */}
+      {
+        // 조준 틀: 바깥은 어둡게 눌러 틀에 눈이 가게 하고, 인식하면 모서리가 파랗게 번쩍인다
+      }
       <div className="relative flex-1 flex flex-col items-center justify-center gap-5 pointer-events-none">
         <div className="relative w-[80%] max-w-sm h-40 rounded-[26px] shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)]">
           {corners.map((c) => (
@@ -89,7 +89,11 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
           {hit > 0 && <span key={hit} className="absolute inset-0 rounded-[26px] bg-primary/30 animate-flash" />}
         </div>
         {last ? (
-          <span key={hit} className="relative inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-[#1a1b20] font-semibold shadow-lg animate-pop-in" /* 카메라 화면은 늘 어두워 칩은 다크 모드에서도 흰 바탕·검은 글자 */>
+          <span
+            key={hit}
+            // 카메라 화면은 늘 어두워 칩은 다크 모드에서도 흰 바탕·검은 글자
+            className="relative inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white text-[#1a1b20] font-semibold shadow-lg animate-pop-in"
+          >
             <Icon name="check_circle" fill className="text-ok !text-[20px]" />
             <span className="mono">{last}</span>
           </span>

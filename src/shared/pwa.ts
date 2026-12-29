@@ -1,7 +1,7 @@
 import { registerSW } from 'virtual:pwa-register'
 import { create } from 'zustand'
 
-/** 배포 워크플로가 빌드할 때 넣는 커밋 해시·빌드 시각. 로컬 개발에서는 dev */
+// 배포 워크플로가 빌드할 때 넣는 커밋 해시·빌드 시각. 로컬 개발에서는 dev
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION || 'dev'
 export const BUILD_TIME: string | undefined = import.meta.env.VITE_BUILD_TIME || undefined
 
@@ -16,7 +16,7 @@ interface Pwa {
 
 const LAST_CHECK = 'lastUpdateCheck'
 
-/** 새 버전을 언제 적용할지는 앱이 정한다(작업 중 강제로 새로고침하지 않는다, 설계 9장). 여기서는 확인과 적용 수단만 둔다 */
+// 새 버전을 언제 적용할지는 앱이 정한다(작업 중 강제로 새로고침하지 않는다, 설계 9장). 여기서는 확인과 적용 수단만 둔다
 export const usePwa = create<Pwa>(() => ({
   needRefresh: false,
   lastCheck: Number(localStorage.getItem(LAST_CHECK)) || null,

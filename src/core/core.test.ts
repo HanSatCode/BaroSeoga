@@ -336,7 +336,7 @@ it('옮길 책 완료: 칸 기록에 반영', () => {
   expect(applyMove(['m'], { barcode: 'm', kind: 'otherCell', targetCellId: 't', before: 'z' }, ['p', 'q']).to).toEqual(['p', 'q', 'm'])
 })
 
-/** 가상의 책. 시드가 같으면 늘 같은 책이 나온다 */
+// 가상의 책. 시드가 같으면 늘 같은 책이 나온다
 function syntheticBooks(n: number): Book[] {
   let s = 7
   const r = (m: number) => ((s = (s * 16807) % 2147483647), s % m)

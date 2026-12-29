@@ -2,11 +2,9 @@ import type { Book, Cell } from '../types'
 import type { Compare } from '../callnumber/compare'
 import type { Judgement } from './neighbors'
 
-/**
- * 서가에서 확인 안 됨 (FR-509). 칸 순서가 끊기지 않고 이어서 끝난 칸 묶음마다
- * 첫 책~마지막 책 범위를 만들고, 그 범위에 드는데 어디서도 찍히지 않은 책을 모은다.
- * 사이에 아직 찍지 않은 칸이 있으면 묶음이 끊겨 그 구간은 누락으로 잡히지 않는다.
- */
+// 서가에서 확인 안 됨 (FR-509). 칸 순서가 끊기지 않고 이어서 끝난 칸 묶음마다
+// 첫 책~마지막 책 범위를 만들고, 그 범위에 드는데 어디서도 찍히지 않은 책을 모은다.
+// 사이에 아직 찍지 않은 칸이 있으면 묶음이 끊겨 그 구간은 누락으로 잡히지 않는다.
 export function findMissing(
   cells: (Cell & { seq: number })[],
   j: Judgement,

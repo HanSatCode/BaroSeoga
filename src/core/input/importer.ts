@@ -14,13 +14,13 @@ export const FIELDS = {
 export type Field = keyof typeof FIELDS
 export type Mapping = Record<Field, number> // 열 번호, 없으면 -1
 
-/** 도서관 목록은 1행이 제목인 경우가 있어 앞쪽 20행에서 머리글을 찾는다. */
+// 도서관 목록은 1행이 제목인 경우가 있어 앞쪽 20행에서 머리글을 찾는다.
 export function findHeaderRow(rows: string[][]): number {
   const i = rows.slice(0, 20).findIndex((r) => r.some((c) => c.trim() === '등록번호' || c.trim() === '청구기호'))
   return Math.max(0, i)
 }
 
-/** 이름이 정확히 같은 열만 고른다. "청구기호(공백제외)"는 토큰을 나누기 어려워 쓰지 않는다 (설계 4.14). */
+// 이름이 정확히 같은 열만 고른다. "청구기호(공백제외)"는 토큰을 나누기 어려워 쓰지 않는다 (설계 4.14).
 export function autoMap(header: string[]): Mapping {
   const h = header.map((c) => c.trim())
   const m = {} as Mapping

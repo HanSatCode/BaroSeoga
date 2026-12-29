@@ -60,7 +60,7 @@ export function readXlsx(data: Uint8Array): string[][] {
   return Array.from(rows, (r) => r ?? [])
 }
 
-/** CSV: UTF-8로 먼저 읽고 깨지면 EUC-KR로 읽는다 (FR-101). */
+// CSV: UTF-8로 먼저 읽고 깨지면 EUC-KR로 읽는다 (FR-101).
 export function decodeText(data: Uint8Array): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/^\uFEFF/, '')

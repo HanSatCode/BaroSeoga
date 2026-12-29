@@ -17,7 +17,7 @@ export const placed = (s: State, barcode: string) => !!cellOf(s, barcode)
 const TO_SCAN = '[data-quest=nav-scan]:not([aria-current])' // 다른 화면에 가 있으면 스캔 화면으로 부른다
 const CODE = '[data-quest=code]' // 화면에 뜬 바코드
 
-/** 튜토리얼 퀘스트. 연습용 자료실(demo.ts)의 3번 서가 앞면까지 찍은 상태에서 시작한다. 누른 버튼이 아니라 결과를 보고 완료로 친다 */
+// 튜토리얼 퀘스트. 연습용 자료실(demo.ts)의 3번 서가 앞면까지 찍은 상태에서 시작한다. 누른 버튼이 아니라 결과를 보고 완료로 친다
 export const QUESTS: Quest[] = [
   {
     title: '스캔 화면 열기',
@@ -72,7 +72,7 @@ const CODE39: Record<string, string> = {
   '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn', '4': 'nnnwwnnnw', '5': 'wnnwwnnnn',
   '6': 'nnwwwnnnn', '7': 'nnnwnnwnw', '8': 'wnnwnnwnn', '9': 'nnwwnnwnn', D: 'nnnnwwnnw', '*': 'nwnnwnwnn',
 }
-/** 등록번호를 Code 39 바코드로 바꾼다. shortcut: 연습용 번호에 쓰는 D와 숫자만 그린다. 다른 글자가 필요하면 표에 더한다 */
+// 등록번호를 Code 39 바코드로 바꾼다. shortcut: 연습용 번호에 쓰는 D와 숫자만 그린다. 다른 글자가 필요하면 표에 더한다
 export function code39(text: string) {
   const bars: { x: number; w: number }[] = []
   let x = 10 // 양옆에 비워 두는 자리. 없으면 스캐너가 시작과 끝을 못 찾는다

@@ -110,7 +110,9 @@ export function StartPage() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[576px_minmax(0,1fr)] xl:grid-cols-[696px_minmax(0,1fr)]">
       <div className="flex flex-col gap-4 lg:min-h-0 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
-        {/* 자료실: 한 열을 세로로 다 쓰고 길어지면 스크롤 */}
+        {
+          // 자료실: 한 열을 세로로 다 쓰고 길어지면 스크롤
+        }
         <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:min-h-0', lock)}>
           <div className="flex items-center justify-between">
             <Heading icon="meeting_room" title="자료실" />
@@ -247,7 +249,9 @@ export function StartPage() {
         </section>
 
         <div className="flex flex-col gap-4 shrink-0 lg:min-h-0 lg:overflow-y-auto lg:-m-1 lg:p-1">
-        {/* 서가 설정: 크기 · 맨 아랫단 */}
+        {
+          // 서가 설정: 크기 · 맨 아랫단
+        }
         <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0', lock)}>
           <Heading icon="grid_view" title="서가 설정" />
           <div className="grid grid-cols-2 gap-2.5">
@@ -261,7 +265,9 @@ export function StartPage() {
               )
             })}
           </div>
-          {/* 직접 입력 칸: 높이가 0↔제 높이로 접히고 펴지며 서서히 나타나고 사라진다. 접힐 때는 위 간격(gap-3)도 함께 없앤다 */}
+          {
+            // 직접 입력 칸: 높이가 0↔제 높이로 접히고 펴지며 서서히 나타나고 사라진다. 접힐 때는 위 간격(gap-3)도 함께 없앤다
+          }
           <div inert={sizeId !== 'custom'} className={cx('grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[var(--ease-out)]', sizeId === 'custom' ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 -mt-3')}>
             <div className="min-h-0 overflow-hidden -m-1">
               <div className="grid grid-cols-2 gap-2.5 p-1">
@@ -283,7 +289,9 @@ export function StartPage() {
           </div>
         </section>
 
-        {/* 도서 목록 */}
+        {
+          // 도서 목록
+        }
         <section
           className="card p-4 flex flex-col gap-3 shrink-0"
           onDragOver={(e) => {
@@ -308,7 +316,9 @@ export function StartPage() {
                   <Icon name="delete" className="!text-[16px]" />목록 지우기
                 </button>
               )}
-              {/* 목록을 불러오기 전에는 맞출 열이 없어 숨긴다 */}
+              {
+                // 목록을 불러오기 전에는 맞출 열이 없어 숨긴다
+              }
               {listed > 0 && (
               <button
                 className="btn-text w-8 h-8 !rounded-full group animate-pop-in"
@@ -379,7 +389,9 @@ export function StartPage() {
         </div>
       </div>
 
-      {/* 스캔: 미리보기(서가가 있으면 칸 상태) · 시작 */}
+      {
+        // 스캔: 미리보기(서가가 있으면 칸 상태) · 시작
+      }
       <section inert={!!loading} className={cx('card p-4 flex flex-col gap-4 lg:min-h-0', lock)}>
         <Heading icon="barcode_scanner" title="스캔" />
         <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} skipBottomRow={settings.skipBottomRow} />}</div>
@@ -420,7 +432,9 @@ export function StartPage() {
           <>
             {merging.names} 순서로 합쳐요. 어떻게 이을지 골라 주세요.
             <span className="relative grid auto-rows-fr gap-2 my-3">
-              {/* 고른 쪽으로 미끄러지는 선택 표시 */}
+              {
+                // 고른 쪽으로 미끄러지는 선택 표시
+              }
               <span aria-hidden className={cx('absolute z-10 inset-x-0 top-0 h-[calc(50%-4px)] rounded-2xl border-2 border-primary bg-primary/10 pointer-events-none transition-transform duration-300 ease-[var(--ease-out)]', byCell && 'translate-y-[calc(100%+8px)]')} />
               {[
                 { cell: false, label: '서가로 잇기', sub: '다음 자료실을 새 서가부터 시작해요.' },
@@ -472,7 +486,7 @@ export function StartPage() {
   )
 }
 
-/** 자료실 이름 아래 한 줄. 나타날 때는 펴지고 사라질 때는 접힌다 */
+// 자료실 이름 아래 한 줄. 나타날 때는 펴지고 사라질 때는 접힌다
 function SubLine({ show, children }: { show: boolean; children: ReactNode }) {
   const last = useRef(children)
   if (show) last.current = children // 접히는 동안 다른 자료실의 숫자로 바뀌지 않게 마지막 내용을 둔다
@@ -535,7 +549,7 @@ function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean 
   )
 }
 
-/** 합치기 방식을 보여 주는 그림. 서가 두 개에서 앞 자료실(파란 칸)이 끝난 뒤 다음 자료실(보라 칸)이 어디부터 차는지 되풀이해 보여 준다 */
+// 합치기 방식을 보여 주는 그림. 서가 두 개에서 앞 자료실(파란 칸)이 끝난 뒤 다음 자료실(보라 칸)이 어디부터 차는지 되풀이해 보여 준다
 function MergePreview({ byCell }: { byCell: boolean }) {
   const [used, size, more] = [7, 12, 5]
   const from = byCell ? used : size
@@ -554,7 +568,7 @@ function MergePreview({ byCell }: { byCell: boolean }) {
   )
 }
 
-/** 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다 */
+// 고른 크기·설정대로 서가 2개를 어떤 순서로 찍는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다
 function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
   const layout = { skipBottomRow }
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
@@ -607,12 +621,12 @@ function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: numbe
 }
 
 const HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-line-2)_0_3px,transparent_3px_6px)]'
-/** 건너뛰는 단의 빗금. 그라데이션은 색 전환이 안 돼서 늘 깔아 두고 투명도로 켜고 끈다(맨 아랫단 비움을 누를 때 왼쪽부터 번진다) */
+// 건너뛰는 단의 빗금. 그라데이션은 색 전환이 안 돼서 늘 깔아 두고 투명도로 켜고 끈다(맨 아랫단 비움을 누를 때 왼쪽부터 번진다)
 function Hatch({ on, style }: { on: boolean; style?: CSSProperties }) {
   return <span aria-hidden="true" style={style} className={cx('absolute inset-0 transition-opacity duration-300', HATCH, on ? 'opacity-100' : 'opacity-0')} />
 }
 
-/** 스캔 화면 칸 그림과 같은 분류. 칸이 작고 글자가 없어 색은 진하게 쓴다 */
+// 스캔 화면 칸 그림과 같은 분류. 칸이 작고 글자가 없어 색은 진하게 쓴다
 const CELL_LOOK = {
   done: ['bg-cell-ok', '완료'],
   misordered: ['bg-cell-mis', '순서'],
@@ -623,7 +637,7 @@ const CELL_LOOK = {
   none: ['bg-line', '안 찍음'],
 } as const
 
-/** 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다 */
+// 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다
 function RoomMap() {
   const shelves = useApp((s) => s.shelves)
   const cells = useApp((s) => s.cells)
@@ -659,7 +673,9 @@ function RoomMap() {
         <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
-        {/* 칸이 MAX_CELL보다 커지지 않게 서가 폭에 상한을 두고 가운데로 모은다 */}
+        {
+          // 칸이 MAX_CELL보다 커지지 않게 서가 폭에 상한을 두고 가운데로 모은다
+        }
         <div className="grid gap-3 justify-center stagger" style={{ gridTemplateColumns: `repeat(${perLine}, minmax(0, ${trackWidth(MAX_CELL, maxCols)}px))` }}>
           {shelves.map((s, i) => (
             <div key={s.id} style={nth(Math.min(i, 10))} className="flex flex-col gap-1.5">

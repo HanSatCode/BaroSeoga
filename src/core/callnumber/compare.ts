@@ -3,7 +3,7 @@ import { headOrder } from './author'
 
 export type Compare = (a: SortKey, b: SortKey) => number
 
-/** 숫자 덩어리는 숫자로, 나머지는 글자 코드 순으로. 짧은 쪽이 앞. (c2 < c12, ㅅ < ㄴㅅ) */
+// 숫자 덩어리는 숫자로, 나머지는 글자 코드 순으로. 짧은 쪽이 앞. (c2 < c12, ㅅ < ㄴㅅ)
 export function natural(a: string, b: string): number {
   if (a === b) return 0
   const ra = a.match(/\d+|\D+/g) ?? []
@@ -34,7 +34,7 @@ function compareAuthor(a: AuthorKey, b: AuthorKey): number {
   return a.edition - b.edition || natural(a.rest, b.rest)
 }
 
-/** 별치기호 → 분류번호 → 저자기호(서명·판차·번역자) → 연도 → 권차 → 부록 등 → 복본. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305) */
+// 별치기호 → 분류번호 → 저자기호(서명·판차·번역자) → 연도 → 권차 → 부록 등 → 복본. 별치기호 없는 책이 먼저, 별치기호끼리는 알파벳 순(FR-305)
 export const compare: Compare = (a, b) =>
     Number(!!a.prefix) - Number(!!b.prefix) ||
     natural(a.prefix, b.prefix) ||

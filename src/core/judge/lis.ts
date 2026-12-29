@@ -1,4 +1,4 @@
-/** 최장 비감소 부분수열의 인덱스(오름차순). 인내 정렬 O(n log n), 같은 값을 허용하려고 upper bound를 쓴다 (FR-503). */
+// 최장 비감소 부분수열의 인덱스(오름차순). 인내 정렬 O(n log n), 같은 값을 허용하려고 upper bound를 쓴다 (FR-503).
 export function lisIndices<T>(items: T[], cmp: (a: T, b: T) => number): number[] {
   const tails: number[] = []
   const prev = new Int32Array(items.length)

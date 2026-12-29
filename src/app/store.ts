@@ -96,7 +96,7 @@ function blankCell(ref: CellRef): Cell {
   return { ...ref, id: cellId(ref), roomId: get().roomId!, status: 'scanning', excludeSort: false, barcodes: [], updatedAt: Date.now() }
 }
 
-/** 저장이 끝난 뒤에만 화면에 반영한다. 저장 안 된 결과를 보여주면 새로고침 뒤 기록이 사라져 혼란스럽다 (설계 8.1). */
+// 저장이 끝난 뒤에만 화면에 반영한다. 저장 안 된 결과를 보여주면 새로고침 뒤 기록이 사라져 혼란스럽다 (설계 8.1).
 async function saveCells(...given: Cell[]) {
   // '빈 칸'으로 표시한 칸에 책을 옮기면 더는 빈 칸이 아니다
   const list = given.map((c): Cell => (c.status === 'empty' && c.barcodes.length ? { ...c, status: 'done' } : c))
@@ -127,15 +127,13 @@ interface Undo extends Pick<State, 'shelves' | 'cells' | 'current'> {
 // 새로고침하거나 자료실을 바꾸면 비운다. shortcut: 최근 50번까지만, 더 멀리 되돌려야 하면 늘린다
 let undos: Undo[] = []
 
-/**
- * 동작이 저장된 뒤에 부른다. before는 동작 전 상태(get()).
- * 되돌리기는 서가·칸을 통째로 before로 맞추므로, 서가나 칸을 바꾸는 동작은 빠짐없이 남겨야 한다.
- */
+// 동작이 저장된 뒤에 부른다. before는 동작 전 상태(get()).
+// 되돌리기는 서가·칸을 통째로 before로 맞추므로, 서가나 칸을 바꾸는 동작은 빠짐없이 남겨야 한다.
 function remember(label: string, { shelves, cells, current }: State, more?: Pick<Undo, 'title' | 'addAdj' | 'delAdj'>) {
   undos = [...undos, { label, shelves, cells, current, ...more }].slice(-50)
 }
 
-/** Ctrl+Z: 스캔·칸 이동·책 옮기기·서가 삭제 등 마지막 동작을 하나씩 되돌린다 */
+// Ctrl+Z: 스캔·칸 이동·책 옮기기·서가 삭제 등 마지막 동작을 하나씩 되돌린다
 export async function undo() {
   const u = undos.at(-1)
   if (!u) return toast('되돌릴 동작이 없어요')
@@ -172,7 +170,7 @@ async function savePosition() {
 export const RESUME_PAGE = 'resumePage'
 
 const TAB_LOCK = `${db.name}-tab` // 저장소가 다르니 연습용과 실제는 같이 열 수 있다
-/** 탭마다 기록을 따로 들고 있어 둘을 같이 쓰면 서로 덮어쓴다. 먼저 연 탭이 닫힐 때까지 기다린다 */
+// 탭마다 기록을 따로 들고 있어 둘을 같이 쓰면 서로 덮어쓴다. 먼저 연 탭이 닫힐 때까지 기다린다
 export const onlyTab = () =>
   new Promise<void>((resolve) => {
     if (!navigator.locks) return resolve()
@@ -243,7 +241,7 @@ export async function selectRoom(roomId: string, lastCellId?: string) {
   await savePosition()
 }
 
-/** 자료실 삭제: 그 자료실의 서가·칸·경계 조정·점검 기록과 그 자료실 도서 목록을 지운다. 직접 추가한 책은 남긴다. */
+// 자료실 삭제: 그 자료실의 서가·칸·경계 조정·점검 기록과 그 자료실 도서 목록을 지운다. 직접 추가한 책은 남긴다.
 export async function renameRoom(roomId: string, name: string) {
   const n = name.trim()
   if (!n) return
@@ -269,7 +267,7 @@ export async function deleteRoom(roomId: string) {
   await kvSet('lastPosition', null)
 }
 
-/** 고른 자료실들을 첫 자료실 하나로 합친다. 서가를 고른 순서대로 잇고 1번부터 번호를 다시 붙인다. byCell이면 앞 자료실이 끝난 바로 다음 칸부터 잇는다. 되돌릴 수 없어 백업이 끝난 뒤에만 합친다. */
+// 고른 자료실들을 첫 자료실 하나로 합친다. 서가를 고른 순서대로 잇고 1번부터 번호를 다시 붙인다. byCell이면 앞 자료실이 끝난 바로 다음 칸부터 잇는다. 되돌릴 수 없어 백업이 끝난 뒤에만 합친다.
 export async function mergeRooms(ids: string[], byCell = false) {
   const [to, ...from] = ids
   if (!from.length) return
@@ -305,7 +303,7 @@ export async function mergeRooms(ids: string[], byCell = false) {
   toast(`자료실 ${ids.length}개를 합쳤어요`, 'ok')
 }
 
-/** 직접 추가한 책 삭제. 칸 기록은 남으므로 그 바코드는 "목록에 없음"으로 바뀐다. */
+// 직접 추가한 책 삭제. 칸 기록은 남으므로 그 바코드는 "목록에 없음"으로 바뀐다.
 export async function deleteManualBook(barcode: string) {
   await db.books.delete(barcode)
   const books = new Map(get().books)
@@ -317,42 +315,40 @@ export async function deleteManualBook(barcode: string) {
 export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
 
 // ───── 도서 목록 ─────
-/**
- * 목록을 바꿔도 칸 기록은 그대로 둔다(FR-106). 직접 추가한 책은 남기고, 새 목록에 같은 바코드가 있으면 새 목록을 쓴다(FR-110).
- * 지금 자료실의 목록만 바꾼다. 다른 자료실 목록은 건드리지 않는다(FR-112).
- */
+// 목록을 바꿔도 칸 기록은 그대로 둔다(FR-106). 직접 추가한 책은 남기고, 새 목록에 같은 바코드가 있으면 새 목록을 쓴다(FR-110).
+// 지금 자료실의 목록만 바꾼다. 다른 자료실 목록은 건드리지 않는다(FR-112).
 const listFileKey = (roomId: string) => `listFile:${roomId}`
 const mergedFilesKey = (roomId: string) => `mergedListFiles:${roomId}`
 
-/** 자료실마다 같은 목록을 불러온 경우가 많아 같은 파일은 하나만 남긴다 */
+// 자료실마다 같은 목록을 불러온 경우가 많아 같은 파일은 하나만 남긴다
 const onlyOnce = (files: File[]) => [...new Map(files.map((f) => [`${f.name}:${f.size}:${f.lastModified}`, f])).values()]
 
-/** 이 자료실의 목록 원본. 합친 자료실이면 합치기 전에 쓰던 파일도 준다. 결과 엑셀에 저자명 같은 열을 채울 때 읽는다 */
+// 이 자료실의 목록 원본. 합친 자료실이면 합치기 전에 쓰던 파일도 준다. 결과 엑셀에 저자명 같은 열을 채울 때 읽는다
 export async function listFiles(roomId: string): Promise<File[]> {
   const last = await kvGet<File>(listFileKey(roomId))
   return onlyOnce([...(last ? [last] : []), ...((await kvGet<File[]>(mergedFilesKey(roomId))) ?? [])])
 }
 
-/** 마지막으로 적용한 목록 원본 파일. 새로고침 뒤에도 열 맞추기·거르기를 다시 할 수 있게 자료실별로 둔다 */
+// 마지막으로 적용한 목록 원본 파일. 새로고침 뒤에도 열 맞추기·거르기를 다시 할 수 있게 자료실별로 둔다
 export const lastListFile = async () => {
   const roomId = get().roomId
   return roomId ? kvGet<File>(listFileKey(roomId)) : undefined
 }
 
-/** 읽은 목록 원본을 남긴다. 적용하지 않고 창을 닫아도 다음에 설정을 바로 열 수 있게 읽자마자 둔다 */
+// 읽은 목록 원본을 남긴다. 적용하지 않고 창을 닫아도 다음에 설정을 바로 열 수 있게 읽자마자 둔다
 export async function rememberListFile(file: File) {
   const roomId = get().roomId
   if (roomId) await kvSet(listFileKey(roomId), file)
 }
 
-/** 지금 책과 달라진 것만 저장소에 쓴다. 트랜잭션 안에서 부른다 */
+// 지금 책과 달라진 것만 저장소에 쓴다. 트랜잭션 안에서 부른다
 async function saveBooks(next: Map<string, Book>) {
   const now = get().books
   await db.books.bulkDelete([...now.keys()].filter((k) => !next.has(k)))
   await db.books.bulkPut([...next.values()].filter((b) => now.get(b.barcode) !== b))
 }
 
-/** 빈 목록이면(목록 지우기) 남긴 원본도 지운다 */
+// 빈 목록이면(목록 지우기) 남긴 원본도 지운다
 export async function importBooks(list: Book[]) {
   const roomId = get().roomId ?? undefined
   const books = replaceList(get().books, list, roomId)
@@ -403,7 +399,7 @@ export async function addShelf() {
   remember(`${shelf.no}번 서가 추가`, before)
 }
 
-/** 서가 크기를 고쳐도 찍은 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413). */
+// 서가 크기를 고쳐도 찍은 칸은 지우지 않는다. 새 크기 밖 칸은 "위치 확인 필요"로 남는다 (FR-413).
 export async function updateShelf(shelf: Shelf) {
   const before = get()
   if (before.shelves.some((s) => s.id !== shelf.id && s.no === shelf.no)) throw new Error(`${shelf.no}번 서가가 이미 있어요`)
@@ -413,7 +409,7 @@ export async function updateShelf(shelf: Shelf) {
   rejudge()
 }
 
-/** 서가 삭제: 그 서가의 칸 기록과 경계 조정 기록도 함께 지운다. 다른 서가 번호는 실제 표지와 맞아야 하므로 그대로 둔다. */
+// 서가 삭제: 그 서가의 칸 기록과 경계 조정 기록도 함께 지운다. 다른 서가 번호는 실제 표지와 맞아야 하므로 그대로 둔다.
 export async function deleteShelf(shelfId: string) {
   const prefix = shelfId + ':'
   const touches = (a: Adjustment) => a.fromCellId.startsWith(prefix) || a.toCellId.startsWith(prefix)
@@ -477,7 +473,7 @@ export async function scan(raw: string) {
   if (shifted) beep('shifted', get().settings.volume, 0.55)
 }
 
-/** 방금 찍은 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602). */
+// 방금 찍은 책의 판정을 큰 글씨·색·소리로 알린다 (FR-601, FR-602).
 export function announce(barcode: string, quietOk = false) {
   const s = get()
   const book = s.books.get(barcode)
@@ -515,7 +511,7 @@ export async function markEmpty() {
   await nextCellAction()
 }
 
-/** 지금 칸에서 책 한 권을 뺀다. 잘못 찍은 책을 마지막 것이 아니어도 지울 수 있게. */
+// 지금 칸에서 책 한 권을 뺀다. 잘못 찍은 책을 마지막 것이 아니어도 지울 수 있게.
 export async function removeFromCell(index: number) {
   const before = get()
   const cell = currentCell()
@@ -526,13 +522,13 @@ export async function removeFromCell(index: number) {
   showResult({ kind: 'info', label: '책 빼기', title: bookName(get().books, barcode) || barcode, message: '이 칸 기록에서 뺐어요' })
 }
 
-/** 틀린 책을 옮기기 전에 그 오류를 칸에 남긴다. 옮기면 판정에서 사라져 누적 결과에서 셀 수 없다 */
+// 틀린 책을 옮기기 전에 그 오류를 칸에 남긴다. 옮기면 판정에서 사라져 누적 결과에서 셀 수 없다
 function keepError(cell: Cell, barcode: string): Cell {
   const m = cellMoves(cell, get().judgement, get().books, compare).find((x) => x.barcode === barcode)
   return m ? { ...cell, fixed: [...(cell.fixed ?? []).filter((x) => x.barcode !== barcode), m] } : cell
 }
 
-/** 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다. */
+// 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다.
 export async function completeMove(m: Move) {
   const before = get()
   const found = currentCell()
@@ -550,9 +546,7 @@ export async function completeMove(m: Move) {
   beep('ok', get().settings.volume)
 }
 
-/**
- * 책 직접 옮기기(끌어 놓기). index가 있으면 그 자리 앞에, 없으면 받는 칸에서 청구기호 순서에 맞는 자리에 넣는다.
- */
+// 책 직접 옮기기(끌어 놓기). index가 있으면 그 자리 앞에, 없으면 받는 칸에서 청구기호 순서에 맞는 자리에 넣는다.
 export async function moveBook(barcode: string, toCellId: string, index?: number) {
   const s = get()
   const found = [...s.cells.values()].find((c) => c.barcodes.includes(barcode))
@@ -577,10 +571,8 @@ export async function moveBook(barcode: string, toCellId: string, index?: number
   if (!same) showResult({ kind: 'info', label: '책 옮김', title: bookName(s.books, barcode) || barcode, message: `${describeCell(parseCellId(toCellId), s.shelves)}으로 옮겼어요` })
 }
 
-/**
- * 지금 칸에서 고른 책들을 찍은 순서 그대로 다른 칸으로 옮긴다. 뒤 칸으로 보내면 그 칸 맨 앞에, 앞 칸으로 보내면 맨 뒤에 붙인다.
- * 다음 칸을 누르지 않고 이어 찍은 기록을 바로잡는 일이라 누적 결과에 오류로 남기지 않는다.
- */
+// 지금 칸에서 고른 책들을 찍은 순서 그대로 다른 칸으로 옮긴다. 뒤 칸으로 보내면 그 칸 맨 앞에, 앞 칸으로 보내면 맨 뒤에 붙인다.
+// 다음 칸을 누르지 않고 이어 찍은 기록을 바로잡는 일이라 누적 결과에 오류로 남기지 않는다.
 export async function moveBooks(barcodes: string[], toCellId: string) {
   const s = get()
   const from = currentCell()
@@ -624,7 +616,7 @@ export async function toggleExclude() {
   toast(cell.excludeSort ? '정렬 판정을 다시 켰어요' : '정렬 제외 칸으로 표시했어요 (신착·전시)')
 }
 
-/** 칸 경계 조정 (FR-507): toNext=이 칸 마지막 n권을 다음 칸 앞으로, 아니면 다음 칸 첫 n권을 이 칸 뒤로 */
+// 칸 경계 조정 (FR-507): toNext=이 칸 마지막 n권을 다음 칸 앞으로, 아니면 다음 칸 첫 n권을 이 칸 뒤로
 export async function adjustBoundary(n: number, toNext: boolean) {
   const s = get()
   if (!s.current) return
@@ -664,7 +656,7 @@ export async function undoAdjustment(adj: Adjustment) {
   toast('경계 조정을 되돌렸어요', 'ok')
 }
 
-/** 새 크기 밖으로 벗어난 칸의 책을 지금 칸 뒤에 붙인다 (FR-413) */
+// 새 크기 밖으로 벗어난 칸의 책을 지금 칸 뒤에 붙인다 (FR-413)
 export async function moveOrphanHere(orphan: Cell) {
   const s = get()
   if (!s.current) return
@@ -679,7 +671,7 @@ export async function moveOrphanHere(orphan: Cell) {
 }
 
 // ───── 성능 테스트 ─────
-/** 화면 상태만 빈 가상 자료실로 바꾼다. DB에는 쓰지 않는다. 돌려준 함수를 부르면 보던 화면으로 돌아간다 */
+// 화면 상태만 빈 가상 자료실로 바꾼다. DB에는 쓰지 않는다. 돌려준 함수를 부르면 보던 화면으로 돌아간다
 export function enterBench() {
   const { page, rooms, roomId, books, shelves, cells, current, judgement, settings } = get()
   const room: Room = { id: 'bench', name: '성능 테스트', type: 'domestic', createdAt: 0 }
@@ -693,7 +685,7 @@ export function benchShow(s: Pick<State, 'shelves' | 'cells' | 'current'> & Part
   rejudge()
 }
 
-/** scan()에서 저장만 뺀 것. 여러 칸을 한 번에 채울 수 있고, 마지막 칸의 barcode를 방금 찍은 책으로 알린다. prefer가 있으면 그 칸에서 그렇게 판정된 책을 대신 알린다 */
+// scan()에서 저장만 뺀 것. 여러 칸을 한 번에 채울 수 있고, 마지막 칸의 barcode를 방금 찍은 책으로 알린다. prefer가 있으면 그 칸에서 그렇게 판정된 책을 대신 알린다
 export function benchScan(filled: Cell[], barcode: string, prefer: 'misordered' | 'otherCell' | null) {
   const cells = new Map(get().cells)
   for (const c of filled) cells.set(c.id, c)
@@ -729,7 +721,7 @@ export async function autoBackup() {
   toast('자동 백업을 못 했어요. "지금 백업"을 누르거나 설정에서 백업 폴더를 다시 골라 주세요', 'bad')
 }
 
-/** 새 점검 시작 (FR-808): 백업이 끝난 뒤에만 비운다. 서가 구조와 설정은 남긴다. */
+// 새 점검 시작 (FR-808): 백업이 끝난 뒤에만 비운다. 서가 구조와 설정은 남긴다.
 export async function newInspection() {
   const { roomId, shelves } = get()
   if (!roomId || !(await backupNow(inspectionName()))) return

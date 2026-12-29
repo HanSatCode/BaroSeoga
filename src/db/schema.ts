@@ -7,9 +7,9 @@ export interface KV {
 }
 
 const params = new URLSearchParams(globalThis.location?.search)
-/** 주소에 ?tutorial을 붙이면 퀘스트로 배우는 연습용. 데모와도 저장소가 달라 열 때마다 비우고 처음부터 시작한다 */
+// 주소에 ?tutorial을 붙이면 퀘스트로 배우는 연습용. 데모와도 저장소가 달라 열 때마다 비우고 처음부터 시작한다
 export const TUTORIAL = params.has('tutorial')
-/** 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다 */
+// 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다
 export const DEMO = TUTORIAL || params.has('demo')
 
 export const db = new Dexie(TUTORIAL ? 'baroseoga-tutorial' : DEMO ? 'baroseoga-demo2' : 'baroseoga') as Dexie & {
@@ -38,7 +38,7 @@ export const kvSet = (key: string, value: unknown) => db.kv.put({ key, value })
 
 export const uid = () => crypto.randomUUID().slice(0, 8)
 
-/** 불러올 때처럼 책을 저장하고 다시 읽는 데 걸리는 시간(ms). 진짜 기록과 섞이지 않게 임시 DB에 쓰고 지운다 */
+// 불러올 때처럼 책을 저장하고 다시 읽는 데 걸리는 시간(ms). 진짜 기록과 섞이지 않게 임시 DB에 쓰고 지운다
 export async function timeBookSave(books: Book[], onProgress: (saved: number) => void) {
   const name = 'baroseoga-bench'
   await Dexie.delete(name) // 재다가 창을 닫아 남은 것

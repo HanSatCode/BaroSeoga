@@ -3,7 +3,7 @@ import type { Compare } from '../callnumber/compare'
 import type { Judgement } from './neighbors'
 
 export type Problem = 'otherCell' | 'misordered' | 'unknown'
-/** 칸 색을 정하는 문제 종류. 다른 칸 책 > 순서 틀림 > 목록에 없음 순으로 하나만. 스캔 화면과 시작 화면이 같이 쓴다 */
+// 칸 색을 정하는 문제 종류. 다른 칸 책 > 순서 틀림 > 목록에 없음 순으로 하나만. 스캔 화면과 시작 화면이 같이 쓴다
 export function cellProblem(c: Cell | undefined, verdicts: Judgement['verdicts']): Problem | null {
   const kinds = new Set(c?.barcodes.map((b) => verdicts.get(b)?.kind ?? 'unknown'))
   return (['otherCell', 'misordered', 'unknown'] as const).find((k) => kinds.has(k)) ?? null
@@ -19,11 +19,9 @@ export interface Move {
   targetCellId?: string
 }
 
-/**
- * 위에서부터 하나씩 옮기기만 하면 맞도록 만든 이동 목록 (FR-502, FR-504).
- * 다른 칸 책을 먼저 빼고(같은 책 다음에 여러 권이 가면 뒤 책부터 꽂아야 순서가 맞는다), 칸 안 책은 정렬 순서대로 "바로 앞 책 다음"에 넣는다.
- * 권수는 앞서 옮긴 책을 반영한 시뮬레이션 배열 기준이라 안내와 실제 서가가 어긋나지 않는다.
- */
+// 위에서부터 하나씩 옮기기만 하면 맞도록 만든 이동 목록 (FR-502, FR-504).
+// 다른 칸 책을 먼저 빼고(같은 책 다음에 여러 권이 가면 뒤 책부터 꽂아야 순서가 맞는다), 칸 안 책은 정렬 순서대로 "바로 앞 책 다음"에 넣는다.
+// 권수는 앞서 옮긴 책을 반영한 시뮬레이션 배열 기준이라 안내와 실제 서가가 어긋나지 않는다.
 export function cellMoves(cell: Cell, j: Judgement, books: Map<string, Book>, cmp: Compare): Move[] {
   const key = (b: string) => books.get(b)!.key
   const others = cell.barcodes
@@ -59,10 +57,8 @@ export function cellMoves(cell: Cell, j: Judgement, books: Map<string, Book>, cm
   return moves
 }
 
-/**
- * 자료실 전체 작업지시서(인쇄·엑셀). 칸마다 위에서부터 차례로 옮긴다고 보고, 앞서 꽂은 책까지 넣어 다음 책의 자리를 judgeRoom과 같은 규칙으로 정한다.
- * 스캔 화면은 한 권 끝날 때마다 다시 계산하고 아무 책이나 먼저 끝낼 수 있어서 cellMoves를 그대로 쓴다.
- */
+// 자료실 전체 작업지시서(인쇄·엑셀). 칸마다 위에서부터 차례로 옮긴다고 보고, 앞서 꽂은 책까지 넣어 다음 책의 자리를 judgeRoom과 같은 규칙으로 정한다.
+// 스캔 화면은 한 권 끝날 때마다 다시 계산하고 아무 책이나 먼저 끝낼 수 있어서 cellMoves를 그대로 쓴다.
 export function roomMoves(cells: Cell[], j: Judgement, books: Map<string, Book>, cmp: Compare): Map<string, Move[]> {
   const now = new Map(cells.map((c) => [c.id, [...c.barcodes]]))
   const line = cells.flatMap((c) => c.barcodes.filter((b) => j.verdicts.get(b)?.kind === 'ok').map((b) => ({ b, cell: c.id })))
@@ -95,7 +91,7 @@ export function roomMoves(cells: Cell[], j: Judgement, books: Map<string, Book>,
   return new Map(cells.map((c) => [c.id, cellMoves(c, j, books, cmp).map((m) => follow(c.id, m.barcode))]))
 }
 
-/** 이동 목록을 그대로 적용한 결과. 테스트와 미리보기용. */
+// 이동 목록을 그대로 적용한 결과. 테스트와 미리보기용.
 export function applyMoves(barcodes: string[], moves: Move[]): string[] {
   const sim = [...barcodes]
   for (const m of moves) {
@@ -106,10 +102,8 @@ export function applyMoves(barcodes: string[], moves: Move[]): string[] {
   return sim
 }
 
-/**
- * 사서가 실제로 옮긴 책 한 권을 칸 기록에도 반영한다 (옮길 책 "완료").
- * 칸 안 이동은 이 칸 순서만, 다른 칸 이동은 받는 칸의 맞는 자리에 넣는다.
- */
+// 사서가 실제로 옮긴 책 한 권을 칸 기록에도 반영한다 (옮길 책 "완료").
+// 칸 안 이동은 이 칸 순서만, 다른 칸 이동은 받는 칸의 맞는 자리에 넣는다.
 export function applyMove(from: string[], m: Move, to: string[] = []): { from: string[]; to: string[] } {
   const rest = from.filter((b) => b !== m.barcode)
   const at = (list: string[]) => {

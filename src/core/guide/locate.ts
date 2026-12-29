@@ -50,7 +50,7 @@ const upperBound = (idx: RoomIndex, key: SortKey) => {
   return lo
 }
 
-/** 반납 책 자리 찾기 (설계 4.12) */
+// 반납 책 자리 찾기 (설계 4.12)
 export function locate(idx: RoomIndex, barcode: string): Located {
   const hit = idx.byBarcode.get(barcode)
   if (hit) {

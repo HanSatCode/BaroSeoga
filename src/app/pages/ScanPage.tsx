@@ -27,7 +27,7 @@ export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; i
 }
 const PROBLEM_LOOK: Record<Problem, string> = { otherCell: 'cell-other', misordered: 'cell-mis', unknown: 'cell-bad' }
 const ALERT: ResultKind[] = ['misordered', 'otherCell', 'unknown', 'duplicate', 'error']
-/** 경고일 때 카드 바탕을 물들일 색 */
+// 경고일 때 카드 바탕을 물들일 색
 const TINT: Partial<Record<ResultKind, string>> = { misordered: 'mis', otherCell: 'other', unknown: 'bad', duplicate: 'dup', error: 'bad' }
 
 export function ScanPage() {
@@ -191,7 +191,9 @@ export function ScanPage() {
 
   return (
     <div ref={page} className={cx(PAGE_GRID, 'lg:grid-rows-[minmax(0,1fr)_auto]')}>
-      {/* ───── 왼쪽: 위치 · 칸 그림 · 요약 ───── */}
+      {
+        // ───── 왼쪽: 위치 · 칸 그림 · 요약 ─────
+      }
       <aside className="card p-4 flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
         <section className="flex flex-col gap-2.5">
           <div className="tile px-3 py-2 flex flex-col gap-0.5">
@@ -275,7 +277,9 @@ export function ScanPage() {
           </section>
         )}
 
-        {/* 성능 테스트 중(main이 inert)에는 아래 창에 자리를 내준다. 낮은 화면에서만 요약을 숨긴다 */}
+        {
+          // 성능 테스트 중(main이 inert)에는 아래 창에 자리를 내준다. 낮은 화면에서만 요약을 숨긴다
+        }
         <section className="tile p-3 flex flex-col gap-2 [@media(max-height:820px)]:in-[[inert]]:hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold">점검 요약</span>
@@ -290,7 +294,9 @@ export function ScanPage() {
         </section>
       </aside>
 
-      {/* ───── 오른쪽: 입력 · 결과 · 책등 · 옮길 책 ───── */}
+      {
+        // ───── 오른쪽: 입력 · 결과 · 책등 · 옮길 책 ─────
+      }
       <section className="flex flex-col gap-4 lg:min-h-0">
         <div className="card p-4 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
@@ -329,7 +335,9 @@ export function ScanPage() {
           </div>
           <AutoHeight pad>
             <ResultBanner result={result} />
-            {/* 마지막 서가의 마지막 칸: Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 눈에 띄게 알린다 */}
+            {
+              // 마지막 서가의 마지막 칸: Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 눈에 띄게 알린다
+            }
             {!next && (
               <div className="relative mt-3 rounded-2xl border-2 border-primary bg-soft p-3.5 [@media(max-height:760px)]:py-1.5 flex flex-wrap items-center gap-3 animate-fade-up">
                 <span className="absolute inset-0 rounded-2xl animate-ring [animation-iteration-count:3] [animation-delay:.4s] pointer-events-none" />
@@ -453,7 +461,7 @@ function Mini({ label, value, tone }: { label: string; value: number; tone?: str
   )
 }
 
-/** 판정 결과. 멀리서도 보이게 크게, 다음 스캔 전까지 남겨 둔다 (설계 6.2) */
+// 판정 결과. 멀리서도 보이게 크게, 다음 스캔 전까지 남겨 둔다 (설계 6.2)
 function ResultBanner({ result }: { result: ScanResult | null }) {
   const current = useApp((s) => s.current)
   if (!result)
@@ -487,7 +495,7 @@ function ResultBanner({ result }: { result: ScanResult | null }) {
   )
 }
 
-/** 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다. */
+// 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다.
 const spineColor = (i: number) => `hsl(${Math.round((i * 137.508 + 215) % 360)} 62% 52%)`
 
 function hash(s: string) {
@@ -496,10 +504,10 @@ function hash(s: string) {
   return Math.abs(h)
 }
 
-/** 칸 안 책을 서가처럼 세운다. 옮길 책은 색을 바꾸고 조금 튀어나오게 (설계 6.2) */
-/** 끌어 놓기로 옮기는 책의 바코드를 담는 형식 */
+// 칸 안 책을 서가처럼 세운다. 옮길 책은 색을 바꾸고 조금 튀어나오게 (설계 6.2)
+// 끌어 놓기로 옮기는 책의 바코드를 담는 형식
 const DRAG = 'text/x-barcode'
-/** 고른 책 여러 권을 끌 때의 형식. 칸 그림에만 놓을 수 있다 */
+// 고른 책 여러 권을 끌 때의 형식. 칸 그림에만 놓을 수 있다
 const DRAG_MANY = 'text/x-barcodes'
 
 function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked: string[]; onPicked: (b: string[]) => void }) {
@@ -564,7 +572,9 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
               className="animate-spine-in shrink-0 self-stretch flex items-end group relative cursor-grab active:cursor-grabbing select-none"
               style={{ animationDelay: i === count - 1 ? '0ms' : `${Math.min(i, 10) * 20}ms` }}
             >
-              {/* 놓을 자리 표시 */}
+              {
+                // 놓을 자리 표시
+              }
               {(over === i || (over === count && i === count - 1)) && (
                 <span className={cx('absolute top-2 bottom-0 w-[3px] rounded-full bg-primary animate-fade-in pointer-events-none', over === i ? '-left-[5.5px]' : '-right-[5.5px]')} />
               )}
@@ -598,7 +608,9 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
                 <span className="flex-1 min-h-0 overflow-hidden text-[12px] leading-tight font-medium text-ink-2 whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl' }}>
                   {book?.title ?? b}
                 </span>
-                {/* 청구기호를 크게: 분류번호 / 저자기호 / 권차 */}
+                {
+                  // 청구기호를 크게: 분류번호 / 저자기호 / 권차
+                }
                 <span className="mono text-[13px] leading-[1.2] font-bold text-ink text-center break-all">
                   <span className="block">{cls}</span>
                   <span className="block">{rest[0]}</span>
@@ -615,7 +627,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
   )
 }
 
-/** 책등 번호 칩. 책등 위쪽 띠와 같은 색이라 옮길 책이 어느 책등인지 바로 보인다. */
+// 책등 번호 칩. 책등 위쪽 띠와 같은 색이라 옮길 책이 어느 책등인지 바로 보인다.
 function SpineChip({ at }: { at: number }) {
   return (
     <span className="h-6 min-w-8 px-1.5 rounded-md mono text-xs font-bold text-white grid place-items-center shrink-0" style={{ background: spineColor(at) }}>
@@ -714,14 +726,14 @@ interface MapProps {
 
 const CELL = 'flex flex-col items-center justify-center rounded-[9px]'
 
-/** 서가 크기에 맞게 그린 칸 그림 (FR-406) */
+// 서가 크기에 맞게 그린 칸 그림 (FR-406)
 function ShelfMap(p: MapProps) {
   const curId = cellId(p.current)
   const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
   // 같은 서가에서 면만 바뀌면 칸을 하나씩 뒤집고, 서가가 바뀌면 칸이 차례로 나타난다
   const [shown, setShown] = useState({ ...p.view, flip: false })
   if (shown.shelfId !== p.view.shelfId || shown.face !== p.view.face) setShown({ ...p.view, flip: shown.shelfId === p.view.shelfId })
-  /** 한 칸의 모양과 내용. 뒤집을 때는 이전 면도 같이 그린다 */
+  // 한 칸의 모양과 내용. 뒤집을 때는 이전 면도 같이 그린다
   const tile = (ref: CellRef) => {
     const id = cellId(ref)
     const c = p.cells.get(id)
@@ -792,7 +804,9 @@ function ShelfMap(p: MapProps) {
         </div>
       </header>
 
-      {/* 칸이 정사각형에 가깝게: 그림 전체를 칸 수 비율(cols:rows)로 두고, 넓은 화면에서는 남는 상자에 맞게 줄여 가운데 놓는다 */}
+      {
+        // 칸이 정사각형에 가깝게: 그림 전체를 칸 수 비율(cols:rows)로 두고, 넓은 화면에서는 남는 상자에 맞게 줄여 가운데 놓는다
+      }
       <div className="grid place-items-center lg:flex-1 lg:min-h-[160px] lg:max-h-[420px] lg:[container-type:size]">
       <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 w-full lg:w-[min(100cqw,calc(100cqh*var(--ar)))]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))`, aspectRatio: `${p.cols} / ${p.rows}`, '--ar': p.cols / p.rows, '--flip': p.view.face === 'B' ? '180deg' : '-180deg' } as CSSProperties}>
         {Array.from({ length: p.rows * p.cols }, (_, i) => {
@@ -864,7 +878,7 @@ function ShelfMap(p: MapProps) {
   )
 }
 
-/** 전체에서 스크롤 막대를 숨겼으므로, 책이 넘칠 때 쓰는 가로 막대. 끌기·누르기·세로 휠로 좌우 이동 */
+// 전체에서 스크롤 막대를 숨겼으므로, 책이 넘칠 때 쓰는 가로 막대. 끌기·누르기·세로 휠로 좌우 이동
 function HScrollBar({ target }: { target: RefObject<HTMLDivElement | null> }) {
   const track = useRef<HTMLDivElement>(null)
   const [bar, setBar] = useState({ w: 1, x: 0 }) // 보이는 폭과 왼쪽 위치, 전체 대비 비율

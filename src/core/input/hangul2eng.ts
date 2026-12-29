@@ -11,7 +11,7 @@ const T = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆ�
 
 export const hasHangul = (s: string) => /[ㄱ-ㅣ가-힣]/.test(s)
 
-/** "ㅛ0060259" → "Y0060259". 바코드는 대문자라 결과도 대문자로 맞춘다. */
+// "ㅛ0060259" → "Y0060259". 바코드는 대문자라 결과도 대문자로 맞춘다.
 export function hangul2eng(s: string): string {
   let out = ''
   for (const ch of s) {
@@ -24,5 +24,5 @@ export function hangul2eng(s: string): string {
   return out.toUpperCase()
 }
 
-/** 찍거나 입력한 바코드를 저장하는 모양으로. 한글 상태로 찍혀도 영문으로 되돌린다 */
+// 찍거나 입력한 바코드를 저장하는 모양으로. 한글 상태로 찍혀도 영문으로 되돌린다
 export const normalize = (raw: string) => (hasHangul(raw) ? hangul2eng(raw.trim()) : raw.trim().toUpperCase())

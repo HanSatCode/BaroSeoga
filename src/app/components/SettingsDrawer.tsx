@@ -207,7 +207,9 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
         </Group>
       </div>
     </Drawer>
-    {/* 확인 창은 설정 창 위에 뜨도록 바깥에 둔다 */}
+    {
+      // 확인 창은 설정 창 위에 뜨도록 바깥에 둔다
+    }
     <ConfirmDialog
       open={!!restoring}
       title="백업으로 복원할까요?"
@@ -244,7 +246,7 @@ function Group({ icon, title, children, i }: { icon: string; title: string; chil
   )
 }
 
-/** 왼쪽에 이름·설명, 오른쪽에 조작. stack이면 조작을 아래로 내려 폭을 다 쓴다 */
+// 왼쪽에 이름·설명, 오른쪽에 조작. stack이면 조작을 아래로 내려 폭을 다 쓴다
 function Row({ label, sub, children, stack }: { label: string; sub?: string; children: ReactNode; stack?: boolean }) {
   return (
     <div className={cx('py-3 flex gap-3', stack ? 'flex-col' : 'items-center justify-between')}>
@@ -271,7 +273,7 @@ const SOUNDS: [Exclude<Sound, 'soundOn'>, string][] = [
 
 void db.kv.delete('benchHistory') // 예전 버전이 저장해 둔 기록 정리
 
-/** 도서 목록에 넣은 파일로 스캔 화면에서 성능 테스트를 돌린다 */
+// 도서 목록에 넣은 파일로 스캔 화면에서 성능 테스트를 돌린다
 function Bench({ onStart }: { onStart: (file: File) => void }) {
   const [file, setFile] = useState<File>()
   const roomId = useApp((x) => x.roomId)
@@ -312,7 +314,7 @@ function ago(t: number) {
   return `${Math.round(m / 60 / 24)}일 전`
 }
 
-/** 지금 버전·마지막 확인 시각과 자동 업데이트 켜기. 오프라인이면 확인을 미루고 다시 연결될 때 저절로 확인한다 */
+// 지금 버전·마지막 확인 시각과 자동 업데이트 켜기. 오프라인이면 확인을 미루고 다시 연결될 때 저절로 확인한다
 function Version() {
   const autoUpdate = useApp((x) => x.settings.autoUpdate)
   const { lastCheck, needRefresh, check } = usePwa()

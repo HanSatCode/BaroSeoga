@@ -9,14 +9,14 @@ const KIND: Record<string, string> = { ok: '정상', misordered: '순서 틀림'
 
 type Cols = [string, number][] // 머리글, 너비
 
-/** 도서관 목록에서 그대로 옮겨 적는 열 */
+// 도서관 목록에서 그대로 옮겨 적는 열
 const LIST_COLS: Cols = [
   ['No.', 8], ['등록번호', 14], ['서명', 40], ['저자명', 20], ['출판사', 16], ['출판년', 8], ['ISBN', 16], ['별치기호', 9], ['청구기호', 24], ['VOLCOPY', 10],
   ['소장위치', 9], ['소장위치명', 22], ['자료유형1', 13], ['소장위치변경일', 14], ['복본수', 8], ['자료유형코드', 12], ['서명1', 40], ['서지번호', 12], ['최종배가위치', 12],
 ]
 const NUMERIC = ['No.', '출판년', '복본수', '서지번호']
 
-/** 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이다 */
+// 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이다
 export function listRows(tables: string[][][]): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const rows of tables) {
@@ -38,11 +38,9 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 // 엑셀은 제어 문자가 하나라도 있으면 파일이 깨졌다고 한다
 const esc = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ESC[c])
 
-/**
- * 시트들을 엑셀 파일로 만든다. exceljs로는 7만 행 × 23열에 20초·2.4GB가 들어 XML을 직접 쓴다.
- * 글자 칸은 텍스트 서식이라 엑셀에서 고쳐도 앞자리 0이 사라지지 않는다.
- * shortcut: 열은 26개(A~Z)까지. 더 늘리면 AA부터 이름을 만들어야 한다.
- */
+// 시트들을 엑셀 파일로 만든다. exceljs로는 7만 행 × 23열에 20초·2.4GB가 들어 XML을 직접 쓴다.
+// 글자 칸은 텍스트 서식이라 엑셀에서 고쳐도 앞자리 0이 사라지지 않는다.
+// shortcut: 열은 26개(A~Z)까지. 더 늘리면 AA부터 이름을 만들어야 한다.
 function writeXlsx(sheets: { name: string; cols: Cols; rows: (string | number)[][] }[]): Uint8Array<ArrayBuffer> {
   const cell = (v: string | number, c: number, r: number, style: number) => {
     const at = String.fromCharCode(65 + c) + r
@@ -63,7 +61,7 @@ function writeXlsx(sheets: { name: string; cols: Cols; rows: (string | number)[]
   return zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(XML + xml)])))
 }
 
-/** 결과 엑셀 (설계 5.3). listed는 listRows()로 뽑은 목록 원본의 값 */
+// 결과 엑셀 (설계 5.3). listed는 listRows()로 뽑은 목록 원본의 값
 export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<string, string[]>): Uint8Array<ArrayBuffer> {
   const shelves: Shelf[] = r.data.shelves
   const where = (id: string) => describeCell(parseCellId(id), shelves)
@@ -71,7 +69,7 @@ export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<stri
 
   const sheets: Parameters<typeof writeXlsx>[0] = []
   const sheet = (name: string, cols: Cols, rows: (string | number)[][]) => sheets.push({ name, cols, rows })
-  /** 목록 열의 값. 목록에 없는 책은 앱이 아는 것만 채운다 */
+  // 목록 열의 값. 목록에 없는 책은 앱이 아는 것만 채운다
   const info = (barcode: string) => {
     const known: Record<string, string | undefined> = { 등록번호: barcode, 서명: books.get(barcode)?.title, 청구기호: books.get(barcode)?.callNumber }
     return LIST_COLS.map(([name], i) => {

@@ -100,7 +100,9 @@ export function App() {
             {DEMO && <span className="px-2 py-0.5 rounded-full bg-mis-bg text-mis text-xs font-bold whitespace-nowrap">연습용 · 실제 기록 아님</span>}
           </button>
 
-          {/* 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다 */}
+          {
+            // 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다
+          }
           <nav className="flex items-center gap-1.5">
             {(
               [

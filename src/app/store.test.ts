@@ -20,7 +20,7 @@ const book = (barcode: string, no: number): Book => ({ barcode, callNumber: `${n
 const LIST = ['A', 'B', 'C', 'D'].map((b, i) => book(b, 100 + i))
 const listed = () => [...S().books.keys()].sort().join('')
 
-/** 백업 폴더 흉내. 폴더 손잡이는 가짜 저장소에 넣을 수 없어 읽을 때 끼워 넣는다 */
+// 백업 폴더 흉내. 폴더 손잡이는 가짜 저장소에 넣을 수 없어 읽을 때 끼워 넣는다
 function fakeFolder() {
   const files = new Map<string, string>()
   const dir = {

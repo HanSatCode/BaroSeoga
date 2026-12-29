@@ -14,7 +14,7 @@ type Dir = FileSystemDirectoryHandle & {
 
 export const canPickFolder = () => 'showDirectoryPicker' in window
 
-/** books: 수만 권을 저장소에서 다시 읽으면 그동안 스캔 저장이 밀려 몇 초씩 멈춘다. 화면이 들고 있는 목록을 받는다 */
+// books: 수만 권을 저장소에서 다시 읽으면 그동안 스캔 저장이 밀려 몇 초씩 멈춘다. 화면이 들고 있는 목록을 받는다
 export async function snapshot(books: Book[]) {
   return {
     app: 'shelf-arranger',
@@ -33,7 +33,7 @@ export async function snapshot(books: Book[]) {
 
 export type Backup = Awaited<ReturnType<typeof snapshot>>
 
-/** 백업 파일로 전부 되돌린다. 기기마다 다른 값(백업 폴더, 마지막 위치)은 남긴다. */
+// 백업 파일로 전부 되돌린다. 기기마다 다른 값(백업 폴더, 마지막 위치)은 남긴다.
 export async function restore(data: Backup) {
   if (data?.app !== 'shelf-arranger' || data.kind !== 'backup') throw new Error('바로서가 백업 파일이 아니에요')
   if (data.schemaVersion !== 1) throw new Error(`지원하지 않는 백업 버전이에요 (${data.schemaVersion})`)
@@ -56,7 +56,7 @@ export async function pickBackupFolder() {
   return dir.name
 }
 
-/** interactive=false(자동 백업)면 권한을 묻지 않는다. 브라우저는 사용자 동작 없이 권한 창을 띄우지 못한다. */
+// interactive=false(자동 백업)면 권한을 묻지 않는다. 브라우저는 사용자 동작 없이 권한 창을 띄우지 못한다.
 async function folder(interactive: boolean): Promise<Dir | null> {
   const dir = await kvGet<Dir>('backupDir')
   if (!dir) return null
@@ -69,13 +69,13 @@ export async function backupFolderName() {
   return (await kvGet<Dir>('backupDir'))?.name ?? null
 }
 
-/** 자동 백업 폴더 권한이 풀렸으면(브라우저를 다시 열면 풀린다) 다시 묻는다. 클릭 안에서 불러야 한다 */
+// 자동 백업 폴더 권한이 풀렸으면(브라우저를 다시 열면 풀린다) 다시 묻는다. 클릭 안에서 불러야 한다
 export const askFolder = () => folder(true)
 
-/** 새 점검 전 백업 이름. 최근 10개만 남기는 정리에 걸리지 않게 앞 글자가 다르다 */
+// 새 점검 전 백업 이름. 최근 10개만 남기는 정리에 걸리지 않게 앞 글자가 다르다
 export const inspectionName = () => `${DEMO ? 'demo' : 'shelf'}-inspection-${stamp()}-${uid()}.json`
 
-/** 백업 폴더가 있으면 거기에 쓰고 최근 10개만 남긴다(FR-807). 없으면 내려받는다. */
+// 백업 폴더가 있으면 거기에 쓰고 최근 10개만 남긴다(FR-807). 없으면 내려받는다.
 export async function writeBackup(books: Book[], interactive: boolean, name = `${PREFIX}${stamp()}.json`): Promise<'folder' | 'download' | 'skipped'> {
   const dir = await folder(interactive)
   if (!dir && !interactive) return 'skipped'

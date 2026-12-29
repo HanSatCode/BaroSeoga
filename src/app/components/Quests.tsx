@@ -6,7 +6,7 @@ import { beep } from '../../shared/feedback'
 
 const NONE: string[] = []
 
-/** 튜토리얼 퀘스트 창. 본문이 줄어들지 않게 화면마다 비어 있는 구석에 띄운다 */
+// 튜토리얼 퀘스트 창. 본문이 줄어들지 않게 화면마다 비어 있는 구석에 띄운다
 export function Quests() {
   const s = useApp()
   const [step, setStep] = useState(0)
@@ -99,7 +99,7 @@ export function Quests() {
   )
 }
 
-/** 지금 눌러야 할 곳을 테두리로 가리킨다. 화면이 바뀌거나 밀려도 따라가게 자리를 계속 다시 잰다 */
+// 지금 눌러야 할 곳을 테두리로 가리킨다. 화면이 바뀌거나 밀려도 따라가게 자리를 계속 다시 잰다
 function Marker({ targets }: { targets: string[] }) {
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -132,7 +132,7 @@ function Marker({ targets }: { targets: string[] }) {
   )
 }
 
-/** 스캐너로 읽히는 진짜 바코드. 어두운 화면에서도 흰 바탕에 검은 줄로 그려야 읽힌다 */
+// 스캐너로 읽히는 진짜 바코드. 어두운 화면에서도 흰 바탕에 검은 줄로 그려야 읽힌다
 function Barcode({ text }: { text: string }) {
   const { bars, width } = code39(text)
   return (

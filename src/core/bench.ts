@@ -2,7 +2,7 @@ import type { Compare } from './callnumber/compare'
 import { cellId } from './layout/traverse'
 import type { Book, Cell, CellRef, Shelf } from './types'
 
-/** 책을 청구기호 순서대로 꽂은 가상의 자료실(양면 서가). 3%는 옆 책과 바꾸고 1%는 멀리 옮겨 실제처럼 틀린 책을 섞는다. */
+// 책을 청구기호 순서대로 꽂은 가상의 자료실(양면 서가). 3%는 옆 책과 바꾸고 1%는 멀리 옮겨 실제처럼 틀린 책을 섞는다.
 export function benchRoom(all: Book[], cmp: Compare, { rows, cols }: { rows: number; cols: number }, perCell = 25) {
   const sorted = [...all].sort((a, b) => cmp(a.key, b.key))
   let s = 11
