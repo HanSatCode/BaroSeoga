@@ -49,11 +49,15 @@ export function HoldButton({ onHold, ms = HOLD_MS, className, children, label }:
   const timer = useRef<number>(undefined)
   useEffect(() => () => clearTimeout(timer.current), []) // 누르던 중 Esc로 창이 닫히면 버튼이 사라져 손을 떼도 stop이 안 불린다
   const start = () => {
+    if (held) return // 실행이 끝나기 전에 다시 눌러 두 번 돌지 않게
     setHeld(true)
     timer.current = window.setTimeout(async () => {
       timer.current = undefined
-      await onHold() // 끝까지 찬 채로 두었다가 지운 뒤에 비운다
-      setHeld(false)
+      try {
+        await onHold() // 끝까지 찬 채로 두었다가 지운 뒤에 비운다
+      } finally {
+        setHeld(false)
+      }
     }, ms)
   }
   const stop = () => {
@@ -99,15 +103,16 @@ export const HOLD_MS = 3000
 
 export function ConfirmDialog(p: { open: boolean; title: string; message: ReactNode; onConfirm: () => unknown; onClose: () => void; holdMs?: number; action?: { label: string; icon: string } }) {
   const action = p.action ?? { label: '삭제', icon: 'delete' }
+  const [busy, setBusy] = useState(false)
   return (
     <Modal
       open={p.open}
-      onClose={p.onClose}
+      onClose={() => busy || p.onClose()} // 실행하는 동안 창이 닫히면 끝난 줄 안다
       title={p.title}
       icon="warning"
       footer={
         <>
-          <button className="btn-text h-10 px-4 text-sm" onClick={p.onClose}>
+          <button className="btn-text h-10 px-4 text-sm" disabled={busy} onClick={p.onClose}>
             그만두기
           </button>
           <HoldButton
@@ -115,16 +120,32 @@ export function ConfirmDialog(p: { open: boolean; title: string; message: ReactN
             label={action.label}
             ms={p.holdMs}
             onHold={async () => {
-              await p.onConfirm()
-              p.onClose()
+              setBusy(true)
+              await new Promise((r) => setTimeout(r, 50)) // 책이 많으면 화면이 잠깐 멈춘다. 그 전에 기다려 달라는 표시부터 그린다
+              try {
+                await p.onConfirm()
+                p.onClose()
+              } catch (e) {
+                toast(`끝내지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
+              } finally {
+                setBusy(false)
+              }
             }}
           >
-            <Icon name={action.icon} className="!text-[16px]" /> {(p.holdMs ?? HOLD_MS) / 1000}초 동안 눌러서 {action.label}
+            {busy ? (
+              <>
+                <Spinner className="!w-4 !h-4 mr-1" /> 잠시만 기다려 주세요
+              </>
+            ) : (
+              <>
+                <Icon name={action.icon} className="!text-[16px]" /> {(p.holdMs ?? HOLD_MS) / 1000}초 동안 눌러서 {action.label}
+              </>
+            )}
           </HoldButton>
         </>
       }
     >
-      <p className="text-sm text-ink-2 leading-6">{p.message}</p>
+      <p inert={busy} className="text-sm text-ink-2 leading-6">{p.message}</p>
     </Modal>
   )
 }

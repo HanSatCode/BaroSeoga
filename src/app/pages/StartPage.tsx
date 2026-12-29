@@ -460,7 +460,12 @@ export function StartPage() {
         }
         action={{ label: '합치기', icon: 'drive_file_move' }}
         onConfirm={async () => {
-          await mergeRooms(picks!, byCell)
+          setLoading('자료실을 합치는 중이에요') // 합치는 도중에 자동 업데이트로 새로고침되지 않게 한다
+          try {
+            await mergeRooms(picks!, byCell)
+          } finally {
+            setLoading(null)
+          }
           setPicks(null)
           setTable(null) // 합치기 전에 읽은 목록을 다시 적용하면 다른 자료실 책이 빠진다
         }}
