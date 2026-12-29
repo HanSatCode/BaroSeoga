@@ -67,6 +67,12 @@ export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[], l: Layo
   return { shelves: shelves.slice(0, end + 1), cells, moveId }
 }
 
+// 가로로 스캔한 면에서 책이 실제로 있는 칸. 앱은 세로로 칸을 넘기므로, 앱에서 세로 k번째 칸에 적힌 책은 가로 k번째 칸에 있다
+export function rowwiseCell<T extends CellRef>(r: T, s: Shelf, l: Layout): T {
+  const k = (r.col - 1) * usableRows(s, l) + r.row - 1
+  return { ...r, row: Math.floor(k / s.cols) + 1, col: (k % s.cols) + 1 }
+}
+
 // 다음 칸. 위 → 아래로 간 뒤 오른쪽 칸 맨 위로. 스캔 순서와 책이 이어지는 순서(makeSeq)가 같다. 마지막 면의 끝이면 null → 스캔할 때는 호출한 쪽이 새 서가를 만든다 (FR-403, FR-412, FR-507).
 export function nextCell(r: CellRef, shelves: Shelf[], l: Layout): CellRef | null {
   const s = shelves.find((x) => x.id === r.shelfId)

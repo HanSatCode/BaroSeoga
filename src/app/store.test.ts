@@ -225,6 +225,36 @@ it('이어 스캔한 책 여러 권을 스캔한 순서 그대로 다음 칸 맨
   expect(books()).toEqual(['ABDC', ''])
 })
 
+it('가로로 스캔한 면을 바로잡으면 스캔한 순서대로 가로로 놓이고, 한 번에 되돌아온다', async () => {
+  const shelf = { ...S().shelves[0], cols: 3 }
+  await app.updateShelf(shelf)
+  const at = (row: number, col: number, face: 'A' | 'B' = 'A') => cellId({ shelfId: shelf.id, face, row, col })
+  // 세로로 넘어가는 앱에서 네 칸을 이어 스캔한다. 셋째 칸의 D는 경계 조정으로 넷째 칸에 보낸다
+  for (const b of ['A', 'B']) {
+    await app.scan(b)
+    await app.nextCellAction()
+  }
+  await app.scan('C')
+  await app.scan('D')
+  await app.adjustBoundary(1, true)
+  const saved = async () => Object.fromEntries((await db.cells.toArray()).filter((c) => c.barcodes.length).map((c) => [c.id, c.barcodes.join('')]))
+  const old = await saved()
+  expect(old).toEqual({ [at(1, 1)]: 'A', [at(2, 1)]: 'B', [at(1, 2)]: 'C', [at(2, 2)]: 'D' })
+
+  await app.fixRowScan(shelf.id, 'A')
+  expect(await saved()).toEqual({ [at(1, 1)]: 'A', [at(1, 2)]: 'B', [at(1, 3)]: 'C', [at(2, 1)]: 'D' })
+  expect([...S().cells.values()].every((c) => c.id === cellId(c))).toBe(true)
+  expect(cellId(S().current!)).toBe(at(1, 3))
+  expect(await db.adjustments.toArray()).toMatchObject([{ fromCellId: at(1, 3), toCellId: at(2, 1) }])
+
+  await app.undo()
+  expect(await saved()).toEqual(old)
+  expect(await db.adjustments.toArray()).toMatchObject([{ fromCellId: at(1, 2), toCellId: at(2, 2) }])
+
+  await app.fixRowScan(shelf.id, 'B') // 스캔하지 않은 면은 그대로다
+  expect(await saved()).toEqual(old)
+})
+
 it("'빈 칸'에 책을 옮기면 빈 칸 표시가 풀린다", async () => {
   await app.scan('A')
   await app.nextCellAction()

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, Modal, cx, nth, toast } from '../../shared/ui'
-import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf } from '../store'
+import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf, fixRowScan } from '../store'
 import { composeCallNumber } from '../../core/callnumber/parse'
 import { normalize } from '../../core/input/hangul2eng'
-import { cellId, describeCell, nextCell, parseCellId } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, nextCell, parseCellId } from '../../core/layout/traverse'
 import { db } from '../../db/schema'
 import type { Adjustment, Shelf } from '../../core/types'
 
@@ -291,6 +291,25 @@ export function ShelfDialog({ open, shelf, onClose }: { open: boolean; shelf: Sh
         양면 서가 (앞면·뒷면)
       </label>
       <p className="text-xs text-ink-2 mt-3">크기를 줄여도 스캔한 칸은 지우지 않아요.</p>
+      <div className="tile mt-4 p-3.5 flex items-center gap-3">
+        <div className="flex-1">
+          <p className="text-sm font-bold">가로로 스캔했나요?</p>
+          <p className="text-xs text-ink-2 mt-0.5">{draft === shelf ? '왼쪽에서 오른쪽으로 스캔한 면을 고르면, 스캔한 순서대로 칸을 다시 놓아요.' : '서가 크기를 먼저 저장해 주세요.'}</p>
+        </div>
+        {(draft.faces === 2 ? (['A', 'B'] as const) : (['A'] as const)).map((face) => (
+          <button
+            key={face}
+            className="btn-ghost h-9 px-3 text-xs"
+            disabled={draft !== shelf}
+            onClick={async () => {
+              await fixRowScan(draft.id, face)
+              onClose()
+            }}
+          >
+            {faceName(face)}
+          </button>
+        ))}
+      </div>
     </Modal>
   )
 }
