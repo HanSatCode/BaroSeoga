@@ -864,7 +864,7 @@ function ShelfMap(p: MapProps) {
   }
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
-      <div>
+      <div className="relative">
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
@@ -895,15 +895,13 @@ function ShelfMap(p: MapProps) {
       </header>
 
       {
-        // Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 + 버튼 아래에 말풍선으로 알린다. 자리가 서서히 펴져 칸 그림도 함께 줄어든다
+        // Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 + 버튼 아래에 말풍선으로 알린다. 칸 그림이 작아지지 않게 그 위에 겹쳐 띄우고, 가려진 칸도 누를 수 있게 클릭은 통과시킨다
       }
       {p.lastHint.mounted && (
-        <div className={cx('flex justify-end', p.lastHint.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
-          <p role="note" className={cx('relative mt-2.5 rounded-xl bg-primary text-white text-xs font-semibold leading-5 px-3 py-1.5 origin-[calc(100%-16px)_-4px] transition-[scale,opacity] duration-200', p.lastHint.leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}>
-            <span aria-hidden="true" className="absolute -top-1 right-[11px] w-2.5 h-2.5 rotate-45 rounded-[2px] bg-primary" />
-            마지막 칸이에요. +나 Enter로 서가를 추가해 주세요.
-          </p>
-        </div>
+        <p role="note" className={cx('absolute right-0 top-full mt-2 z-20 pointer-events-none shadow-lg rounded-xl bg-primary text-white text-xs font-semibold leading-5 px-3 py-1.5 origin-[calc(100%-16px)_-4px] transition-[scale,opacity] duration-200', p.lastHint.leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}>
+          <span aria-hidden="true" className="absolute -top-1 right-[11px] w-2.5 h-2.5 rotate-45 rounded-[2px] bg-primary" />
+          마지막 칸이에요. +나 Enter로 서가를 추가해 주세요.
+        </p>
       )}
       </div>
 
