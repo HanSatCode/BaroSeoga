@@ -55,14 +55,19 @@ export function chooseRoom(roomId: string | null) {
   set({ roomId: index ? roomId : null, index, ...(index && roomId ? restoreItems(index, roomId) : { items: [], active: null }) })
 }
 
-// 스캔한 반납 목록은 자료실마다 저장해 새로고침해도 남는다. 모두 지우기(clearItems)로만 비운다.
+// 여러 권을 스캔하면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
+const seqOf = (i: Item) => (i.loc.kind === 'none' ? Infinity : i.loc.cell.seq * 10_000 + i.loc.rank)
+const bySeq = (items: Item[]) => items.sort((a, b) => seqOf(a) - seqOf(b))
+
+// 스캔한 반납 목록은 새로고침하거나 자료실을 바꿔도 남고, 자리만 고른 자료실에서 다시 찾는다. 모두 지우기(clearItems)로만 비운다.
 // 칸 객체는 다시 찾아 써야 같은 칸 비교(===)가 맞으므로 바코드와 완료 여부만 저장한다
-const itemsKey = (roomId: string) => `guide-items:${roomId}`
+const ITEMS = 'guide-items'
 function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active: string | null } {
   try {
-    const saved = JSON.parse(localStorage.getItem(itemsKey(roomId)) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
+    // 자료실마다 따로 저장하던 때의 목록이 있으면 이어서 쓴다
+    const saved = JSON.parse(localStorage.getItem(ITEMS) ?? localStorage.getItem(`${ITEMS}:${roomId}`) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
     if (!saved) return { items: [], active: null }
-    const items = saved.items.map((x) => ({ loc: locate(index, x.b), done: x.done }))
+    const items = bySeq(saved.items.map((x) => ({ loc: locate(index, x.b), done: x.done })))
     return { items, active: items.some((i) => i.loc.barcode === saved.active) ? saved.active : null }
   } catch {
     return { items: [], active: null }
@@ -70,7 +75,7 @@ function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active
 }
 useGuide.subscribe((s, prev) => {
   if (!s.roomId || !s.index || (s.items === prev.items && s.active === prev.active)) return
-  localStorage.setItem(itemsKey(s.roomId), JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
+  localStorage.setItem(ITEMS, JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
 })
 
 // 스캔하거나 직접 입력한 값을 목록에 있는 바코드로
@@ -79,15 +84,13 @@ export const barcodeOf = (raw: string) => fullBarcode(get().db?.books ?? {}, nor
 // 책 뒤의 ISBN(978·979로 시작하는 13자리). 도서관 바코드가 아니므로 담지 않는다
 export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !get().db?.books[barcode]
 
-// 여러 권을 스캔하면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
 export function addBook(raw: string): Item | null {
   const { index, items } = get()
   if (!index) return null
   const barcode = barcodeOf(raw)
   if (!barcode || isIsbn(barcode) || items.some((i) => i.loc.barcode === barcode)) return null
   const item: Item = { loc: locate(index, barcode), done: false }
-  const seqOf = (i: Item) => (i.loc.kind === 'none' ? Infinity : i.loc.cell.seq * 10_000 + i.loc.rank)
-  set({ items: [...items, item].sort((a, b) => seqOf(a) - seqOf(b)) })
+  set({ items: bySeq([...items, item]) })
   return item
 }
 
