@@ -1,40 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
-import { BarcodeFormat, BinaryBitmap, DecodeHintType, GlobalHistogramBinarizer, MultiFormatOneDReader, RGBLuminanceSource } from '@zxing/library'
+import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm/reader'
+import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { Icon, Spinner, cx } from '../shared/ui'
 
+// 그냥 두면 wasm을 인터넷(CDN)에서 받아 온다. 오프라인에서도 되게 앱에 담은 파일을 쓴다. QR로 받기(Receive.tsx)도 이 설정을 같이 쓴다
+prepareZXingModule({ overrides: { locateFile: () => wasmUrl } })
+
 // 도서관 라벨에 쓰는 종류만 찾는다. EAN-13은 책 뒤의 ISBN을 스캔했을 때 알려 주려고 넣는다
-const reader = new MultiFormatOneDReader(
-  new Map<DecodeHintType, unknown>([
-    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_39, BarcodeFormat.CODE_128, BarcodeFormat.EAN_13]],
-    [DecodeHintType.TRY_HARDER, true],
-  ]),
-)
+const LABELS: ReaderOptions = { formats: ['Code39', 'Code128', 'EAN13'], maxNumberOfSymbols: 1, tryRotate: false, tryInvert: false, tryDownscale: false }
 // 인식기는 가로에서 10도쯤 기운 것까지만 읽어서 화면을 15도씩 돌려 가며 본다. 세로 라벨이 많아 90도를 앞에 둔다
 const ANGLES = [90, 15, -15, 75, 105, 30, -30, 60, 120, 45, -45, 0]
 // 화질을 말하지 않으면 640×480으로 열리는 폰이 있어 작은 바코드를 못 읽는다. focusMode는 표준 타입에 아직 없다
-const videoWith = (focusMode: string) => ({ facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode } as MediaTrackConstraintSet] })
+export const videoWith = (focusMode: string) => ({ facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode } as MediaTrackConstraintSet] })
 
 const canvas = document.createElement('canvas')
-// 화면 가운데를 angle만큼 돌린 띠로 잘라 읽는다. 못 읽으면 null
-function read(video: HTMLVideoElement, angle: number): string | null {
+// 화면 가운데를 angle만큼 돌린 띠로 잘라 읽는다. 멀리서 비춰 작게 잡힌 바코드는 1.5배로 키워야 읽힌다. 못 읽으면 null
+async function read(video: HTMLVideoElement, angle: number): Promise<string | null> {
   const side = Math.min(video.videoWidth, video.videoHeight)
   if (!side) return null
   const w = (canvas.width = Math.min(side, 1080))
   const h = (canvas.height = w >> 1)
   const g = canvas.getContext('2d', { willReadFrequently: true })!
-  g.translate(w / 2, h / 2)
-  g.rotate((angle * Math.PI) / 180)
-  g.scale(w / side, w / side)
-  g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
-  const pixels = new Int32Array(g.getImageData(0, 0, w, h).data.buffer)
-  try {
-    return reader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(new RGBLuminanceSource(pixels, w, h)))).getText()
-  } catch {
-    return null // 이번 화면에는 바코드가 없다
+  for (const zoom of [1, 1.5]) {
+    const scale = (zoom * w) / side
+    g.setTransform(scale, 0, 0, scale, w / 2, h / 2)
+    g.rotate((angle * Math.PI) / 180)
+    g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
+    const [label] = await readBarcodes(g.getImageData(0, 0, w, h), LABELS)
+    if (label) return label.text
   }
+  return null
 }
 
-// 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 ZXing 하나로 통일한다.
+// 카메라 바코드 인식 (FR-705). iPhone Safari에도 내장 BarcodeDetector가 없어서 zxing-wasm 하나로 통일한다.
 // continuous면 닫을 때까지 계속 스캔한다(여러 권 스캔하기). 같은 바코드는 1.5초 안에 다시 받지 않는다.
 export function Camera(props: { title: string; hint: string; continuous?: boolean; count?: number; onResult: (text: string) => void; onClose: () => void; leaving?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -66,17 +64,19 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
     let timer = 0
     let done = false
     let last = { text: '', at: 0 }
-    let best = 0 // 마지막으로 읽힌 각도. 여러 권을 이어 스캔하면 비슷하게 들고 있으므로 한 번씩 번갈아 먼저 본다
+    let best: number | null = null // 마지막으로 읽힌 각도. 여러 권을 이어 스캔하면 비슷하게 들고 있으므로 다른 각도와 번갈아 본다
+    let useBest = false
     let turn = 0
     const stop = () => {
       done = true
       clearTimeout(timer)
       stream?.getTracks().forEach((t) => t.stop())
     }
-    const look = () => {
-      const angle = turn % 2 ? ANGLES[(turn >> 1) % ANGLES.length] : best
-      turn++
-      const text = read(video.current!, angle)
+    const look = async () => {
+      useBest = best !== null && !useBest
+      const angle = useBest ? best! : ANGLES[turn++ % ANGLES.length]
+      const text = await read(video.current!, angle)
+      if (done) return // 읽는 사이에 창을 닫았다
       if (text) {
         best = angle
         if (text !== last.text || Date.now() - last.at >= 1500) {
@@ -87,7 +87,7 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
           cb.current(text)
         }
       }
-      if (!done) timer = window.setTimeout(look, 60)
+      if (!done) timer = window.setTimeout(() => void look(), 60)
     }
     const open = async () => {
       try {
@@ -97,9 +97,9 @@ export function Camera(props: { title: string; hint: string; continuous?: boolea
         video.current!.srcObject = stream
         await video.current!.play()
         setError(null)
-        look()
+        await look() // 인식기를 불러오지 못하면 여기서 걸린다
       } catch (e) {
-        if (!done) setError((e as Error).name === 'NotAllowedError' ? '카메라 권한을 허용해 주세요' : '카메라를 열 수 없어요. 아래에 바코드를 직접 입력해도 돼요')
+        if (!done) setError((e as Error).name === 'NotAllowedError' ? '카메라 권한을 허용해 주세요' : '카메라로 스캔할 수 없어요. 아래에 바코드를 직접 입력해도 돼요')
       } finally {
         setFocusing(false)
       }
