@@ -107,9 +107,9 @@ export function App() {
           <nav className="flex items-center gap-1.5">
             {(
               [
-                ['start', 'tune', '시작하기'],
+                ['start', 'library_books', '준비하기'],
                 ['scan', 'barcode_scanner', '스캔하기'],
-                ['results', 'bar_chart', '결과보기'],
+                ['results', 'list_alt', '점검하기'],
                 ['returns', 'assignment_return', '반납하기'],
               ] as const
             ).map(([value, icon, text]) => (

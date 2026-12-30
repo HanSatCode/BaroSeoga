@@ -63,7 +63,7 @@ export const QUESTS: Quest[] = [
   },
   {
     title: '결과 확인하기',
-    how: '결과보기에서 "누적"을 눌러 주세요. 방금 옮긴 책까지 모두 나와요.',
+    how: '점검하기에서 "누적"을 눌러 주세요. 방금 옮긴 책까지 모두 나와요.',
     targets: ['[data-quest=cumulative]', '[data-quest=nav-results]'],
     done: (s) => s.page === 'results' && s.settings.cumulative,
   },

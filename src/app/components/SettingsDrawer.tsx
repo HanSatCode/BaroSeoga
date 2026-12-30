@@ -283,7 +283,7 @@ function Bench({ onStart }: { onStart: (file: File) => void }) {
   useEffect(() => void lastListFile().then(setFile), [])
   return (
     <>
-      <Row stack label="도서 목록 처리 속도" sub={file ? `도서 목록에 넣은 ${file.name} 파일을 불러와 스캔 화면에서 직접 스캔해 봐요. 지금 목록과 스캔 기록은 그대로예요.` : '시작하기 화면에서 도서 목록을 먼저 불러와 주세요. 그 파일로 재요.'}>
+      <Row stack label="도서 목록 처리 속도" sub={file ? `도서 목록에 넣은 ${file.name} 파일을 불러와 스캔 화면에서 직접 스캔해 봐요. 지금 목록과 스캔 기록은 그대로예요.` : '준비하기 화면에서 도서 목록을 먼저 불러와 주세요. 그 파일로 재요.'}>
         <button className="btn-ghost h-9 text-xs" disabled={!file} onClick={() => file && onStart(file)}>
           <Icon name="play_arrow" className="!text-[16px]" />이 목록으로 재기
         </button>

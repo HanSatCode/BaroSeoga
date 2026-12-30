@@ -45,7 +45,7 @@ interface State {
   judgement: Judgement
   result: ScanResult | null
   pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
-  focusBook: string | null // 결과보기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
+  focusBook: string | null // 점검하기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
   returned: string[] // 반납하기에서 스캔한 책. 비울 때까지 모인다
   busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
   dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
@@ -843,7 +843,7 @@ export async function gotoCell(ref: CellRef) {
   showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
 }
 
-// 결과보기에서 누른 책을 스캔 화면의 그 칸에서 보여 준다
+// 점검하기에서 누른 책을 스캔 화면의 그 칸에서 보여 준다
 export async function showInCell(ref: CellRef, barcode: string) {
   await gotoCell(ref)
   set({ page: 'scan', focusBook: barcode })
