@@ -33,7 +33,7 @@ export function ResultsPage() {
     void loadRooms().then(setData)
   }, [cells])
 
-  const reports = useMemo(() => data?.map((d) => buildReport(d, books, settings)) ?? null, [data, books, settings])
+  const reports = useMemo(() => data?.map((d) => buildReport(d, books, settings, data.filter((o) => o !== d).flatMap((o) => o.cells.flatMap((c) => c.barcodes)))) ?? null, [data, books, settings])
   const r = reports?.find((x) => x.data.room.id === room?.id)
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual'), [books])
 
@@ -77,7 +77,7 @@ export function ResultsPage() {
 
   async function exportXlsx() {
     // 원본을 못 읽어도 결과는 내보낸다
-    const tables = (await Promise.all((await listFiles(room!.id)).map((f) => readInWorker(f).catch(() => [])))).filter((t) => t.length)
+    const tables = (await Promise.all((await listFiles()).map((f) => readInWorker(f).catch(() => [])))).filter((t) => t.length)
     if (!tables.length) toast('목록 원본이 없어 저자명 같은 열은 비워 뒀어요. 도서 목록을 다시 불러오면 채워져요')
     const buf = reportXlsx(r!, books, listRows(tables))
     download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -96,7 +96,7 @@ export function ResultsPage() {
 
   const tabs: { value: Tab; icon: string; label: string; n: number; sub: string; tone?: string }[] = [
     { value: 'moves', icon: 'swap_horiz', label: movesLabel, n: allMoves.length, sub: `순서 틀림 ${stat.misordered} · 다른 칸 ${stat.otherCell}`, tone: 'text-mis' },
-    { value: 'missing', icon: 'search_off', label: '확인 안 됨', n: r.missing.length, sub: '목록에는 있는데 스캔되지 않은 책' },
+    { value: 'missing', icon: 'search_off', label: '확인 안 됨', n: r.missing.length, sub: reports.length > 1 ? '목록에는 있는데 어느 자료실에서도 스캔되지 않은 책' : '목록에는 있는데 스캔되지 않은 책' },
     { value: 'unknown', icon: 'help', label: '목록에 없음', n: unknown.length, sub: '스캔했는데 목록에 없는 책' },
     { value: 'manual', icon: 'edit', label: '직접 추가', n: manual.length, sub: '직접 입력해 넣은 책' },
   ]

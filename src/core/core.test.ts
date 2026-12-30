@@ -10,7 +10,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { describeCell, makeSeq, nextCell, usableCell } from './layout/traverse'
 import { DEFAULT_SETTINGS, type Book, type Cell, type Shelf, type SortKey } from './types'
 import { buildLocationDb } from './export/locationDb'
-import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
+import { buildReport } from './export/report'
 import { listRows, reportXlsx } from './export/xlsx'
 import { benchRoom } from './bench'
 import { diffById } from './diff'
@@ -222,11 +222,10 @@ describe('판정', () => {
     expect(gapOf([c1, { ...cell('2', []), status: 'empty' }, c3])).toEqual([false, false])
   })
 
-  it('확인 안 됨: 크기 밖 칸에서 스캔한 책과 다른 자료실 책은 세지 않고, 칸 끝에 다른 자료실 책이 있어도 멈추지 않는다', () => {
+  it('확인 안 됨: 크기 밖 칸에서 스캔한 책과 다른 자료실에서 스캔한 책은 세지 않는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 2, faces: 1 }
-    const list = new Map([...books].map(([k, b]) => [k, { ...b, roomIds: ['c', 'h'].includes(k) ? ['other'] : ['r'] }]))
     const cells = [cell('1', ['a', 'd']), cell('2', ['e', 'h']), cell('9', ['b'])]
-    const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }, list, DEFAULT_SETTINGS)
+    const r = buildReport({ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }, books, DEFAULT_SETTINGS, ['c'])
     expect(r.missing.map((b) => b.barcode)).toEqual(['f', 'g'])
   })
 
@@ -251,19 +250,6 @@ describe('판정', () => {
     expect([unknown(true), unknown(false)]).toEqual([['m', 'x'], ['x']])
   })
 
-  it('같은 목록을 두 자료실에 넣어도 한쪽을 바꾸거나 지울 때 다른 쪽이 남는다', () => {
-    const list = [book('a', '100 ㄱ1'), book('b', '100 ㄱ2')]
-    const manual: Book = { ...book('m', '100 ㄱ3'), source: 'manual', roomIds: ['r1'] }
-    const both = replaceList(replaceList(new Map([['m', manual]]), list, 'r1'), list, 'r2')
-    const n = (m: Map<string, Book>, room: string) => [...m.values()].filter((b) => inRoom(b, room)).length
-    expect([n(both, 'r1'), n(both, 'r2')]).toEqual([3, 2])
-    expect(n(leaveRoom(both, 'r2'), 'r1')).toBe(3)
-    const cut = replaceList(both, [list[0]], 'r1')
-    expect([n(cut, 'r1'), n(cut, 'r2')]).toEqual([2, 2])
-    // 예전 버전이 저장한 책(roomId 하나)도 똑같이 다룬다
-    const old = new Map<string, Book>([['a', { ...list[0], roomId: 'r1' }]])
-    expect(replaceList(old, list, 'r2').get('a')!.roomIds).toEqual(['r1', 'r2'])
-  })
   it('칸 색은 목록에 없음 > 다른 칸 > 순서 틀림 순으로 하나만 고른다', () => {
     const v = new Map([['o', { kind: 'otherCell', targetCellId: '1' }], ['m', { kind: 'misordered' }], ['u', { kind: 'unknown' }], ['ok', { kind: 'ok' }]] as const)
     const of = (...b: string[]) => cellProblem(cell('1', b), v)

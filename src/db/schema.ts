@@ -36,6 +36,10 @@ db.version(1).stores({
 export const kvGet = async <T>(key: string): Promise<T | undefined> => (await db.kv.get(key))?.value as T | undefined
 export const kvSet = (key: string, value: unknown) => db.kv.put({ key, value })
 
+// 도서 목록 파일을 넣어 두는 kv 키. MERGED_FILES는 결과 엑셀에서 찾아볼 때만 쓰고 다시 적용하지 않는다
+export const LIST_FILE = 'listFile'
+export const MERGED_FILES = 'mergedListFiles'
+
 export const uid = () => crypto.randomUUID().slice(0, 8)
 
 // 불러올 때처럼 책을 저장하고 다시 읽는 데 걸리는 시간(ms). 진짜 기록과 섞이지 않게 임시 DB에 쓰고 지운다

@@ -135,7 +135,7 @@ export function ImportDialog({ open, table, onClose, onImport }: { open: boolean
           {result.locationCounts.length > 1 && (
             <ChipFilter
               style={2}
-              title="소장위치 (이 자료실 책만)"
+              title="소장위치 (고른 곳의 책만)"
               counts={result.locationCounts}
               selected={locations}
               onToggle={(v) => setLocations(toggle(locations, result.locationCounts.map(([x]) => x), v))}

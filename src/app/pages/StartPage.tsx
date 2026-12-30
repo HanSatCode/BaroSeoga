@@ -6,7 +6,6 @@ import { SendDialog } from '../components/SendDialog'
 import { analyze } from '../../core/input/importer'
 import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
-import { inRoom } from '../../core/export/report'
 import { cellProblem } from '../../core/judge/cell'
 import { fitFaces } from './mapFit'
 
@@ -22,7 +21,7 @@ export function StartPage() {
   const settings = useApp((s) => s.settings)
   const def = settings.defaultShelfSize
   const [importOpen, setImportOpen] = useState(false)
-  const [table, setTable] = useState<(Table & { file: File; roomId?: string }) | null>(null) // 마지막으로 읽은 목록 파일
+  const [table, setTable] = useState<(Table & { file: File }) | null>(null) // 마지막으로 읽은 목록 파일
   // 읽기·저장 중 표시는 팝업 대신 도서 목록 카드에서. 앱 전체가 알도록 스토어에 둔다
   const loading = useApp((s) => s.busy)
   const setLoading = (busy: string | null) => useApp.setState({ busy })
@@ -53,7 +52,7 @@ export function StartPage() {
     // 신착DB를 도서 목록으로 잘못 알아보면 목록이 통째로 바뀐다. 책이 너무 적으면 바꾸기 전에 묻는다
     const few = !!result?.books.length && !arrivals && result.books.length < listed / 2
     forceDialog.current = false
-    setTable({ name: f.name, rows, file: f, roomId: room?.id, arrivals })
+    setTable({ name: f.name, rows, file: f, arrivals })
     // 열을 다 찾았으면 창 없이 바로 불러온다. 못 찾은 열이 있거나 불러올 책이 없거나 너무 적을 때만 열 맞추기 창을 띄운다
     if (!result?.books.length || few) {
       setLoading(null)
@@ -83,8 +82,8 @@ export function StartPage() {
     }
   }
   const [listFile, setListFile] = useState('') // 지금 도서 목록을 불러온 파일 이름
-  useEffect(() => void lastListFile().then((f) => setListFile(f?.name ?? '')), [room?.id, books])
-  useEffect(() => void settledBooks().then(setSettled), [room?.id, books, cells])
+  useEffect(() => void lastListFile().then((f) => setListFile(f?.name ?? '')), [books])
+  useEffect(() => void settledBooks().then(setSettled), [books, cells])
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
@@ -115,8 +114,8 @@ export function StartPage() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const cancelRename = useRef(false) // Esc로 닫을 때 뒤따르는 blur가 저장하지 않게
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual').length, [books])
-  const listed = useMemo(() => [...books.values()].filter((b) => (b.source === 'list' || b.listed) && inRoom(b, room?.id ?? null)).length, [books, room])
-  const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new' && inRoom(b, room?.id ?? null)).length, [books, room])
+  const listed = useMemo(() => [...books.values()].filter((b) => b.source === 'list' || b.listed).length, [books])
+  const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new').length, [books])
   const scanned = useMemo(() => [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0), [cells])
 
   async function add() {
@@ -332,7 +331,7 @@ export function StartPage() {
                 className="btn-text w-8 h-8 !rounded-full group animate-pop-in"
                 disabled={!!loading}
                 onClick={() => {
-                  if (table && !table.arrivals && table.roomId === room?.id) return setImportOpen(true)
+                  if (table && !table.arrivals) return setImportOpen(true)
                   forceDialog.current = true
                   // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
                   void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
@@ -366,14 +365,14 @@ export function StartPage() {
               }
               {arrived > 0 ? (
                 <div key="settle" className="flex items-center gap-1 animate-fade-in">
-                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading} onClick={() => setSettling(true)}>
+                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSettling(true)}>
                     <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
                   </button>
                   <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
                 </div>
               ) : settled.length > 0 && (
                 <div key="send" className="flex items-center gap-1 animate-fade-in">
-                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading} onClick={() => setSending(true)}>
+                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSending(true)}>
                     <Icon name="grid_view" className="!text-[18px]" /> 신착 책 {settled.length.toLocaleString()}권 꽂을 자리 보내기
                   </button>
                   <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
@@ -434,7 +433,7 @@ export function StartPage() {
       <ConfirmDialog
         open={!!removing}
         title={`${removing?.name ?? ''} 자료실 삭제`}
-        message="이 자료실의 서가 구성, 스캔 기록, 경계 조정 기록, 불러온 도서 목록이 모두 지워지고 되돌릴 수 없어요. 직접 추가한 책은 남아요."
+        message="이 자료실의 서가 구성, 스캔 기록, 경계 조정 기록이 모두 지워지고 되돌릴 수 없어요. 도서 목록과 직접 추가한 책은 남아요."
         onConfirm={async () => {
           await deleteRoom(removing!.id)
           toast(`${removing!.name} 자료실을 지웠어요`, 'ok')
@@ -471,7 +470,7 @@ export function StartPage() {
                 </button>
               ))}
             </span>
-            서가 번호는 1번부터 새로 붙이고 스캔한 기록과 도서 목록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.
+            서가 번호는 1번부터 새로 붙이고 스캔한 기록도 함께 옮겨요. 합친 뒤에는 다시 나눌 수 없어서 백업부터 저장해요.
           </>
         }
         action={{ label: '합치기', icon: 'drive_file_move' }}
@@ -483,7 +482,6 @@ export function StartPage() {
             setLoading(null)
           }
           setPicks(null)
-          setTable(null) // 합치기 전에 읽은 목록을 다시 적용하면 다른 자료실 책이 빠진다
         }}
         onClose={() => setMerging({ ...merging, open: false })}
       />
@@ -496,7 +494,7 @@ export function StartPage() {
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
-        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 스캔한 기록과 직접 추가한 책, 신착 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
+        message={`불러온 책 ${listed.toLocaleString()}권을 도서 목록에서 지워요. 모든 자료실이 같이 쓰는 목록이에요. 스캔한 기록과 직접 추가한 책, 신착 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await importBooks([])
           toast('도서 목록을 지웠어요', 'ok')
@@ -506,7 +504,7 @@ export function StartPage() {
       <ConfirmDialog
         open={clearingArrivals}
         title="신착 책 지우기"
-        message={`${room?.name ?? ''}에 더한 신착 책 ${arrived.toLocaleString()}권을 지워요. 도서 목록과 스캔한 기록은 그대로예요. 다시 쓰려면 신착DB 파일을 새로 불러와야 해요.`}
+        message={`신착 책 ${arrived.toLocaleString()}권을 지워요. 도서 목록과 스캔한 기록은 그대로예요. 다시 쓰려면 신착DB 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await clearArrivals()
           toast('신착 책을 지웠어요', 'ok')
@@ -516,13 +514,14 @@ export function StartPage() {
       <ConfirmDialog
         open={settling}
         title="도서 목록에 반영"
-        message={`신착 책 ${arrived.toLocaleString()}권을 ${room?.name ?? ''} 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
+        message={`신착 책 ${arrived.toLocaleString()}권을 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
         action={{ label: '반영', icon: 'library_books' }}
         onConfirm={async () => {
           const { unknown } = await settleArrivals()
           toast(`신착 책 ${arrived.toLocaleString()}권을 반영했어요${unknown ? `. ${unknown.toLocaleString()}권은 아직 스캔하지 않은 구간이라 직접 꽂아야 해요` : ''}`, 'ok')
-          setSettled(await settledBooks())
-          setSending(true)
+          const todo = await settledBooks()
+          setSettled(todo)
+          setSending(todo.length > 0) // 모두 이미 스캔한 책이면 보낼 것이 없다
         }}
         onClose={() => setSettling(false)}
       />

@@ -6,12 +6,13 @@ vi.mock('../shared/feedback', () => ({ beep: () => {} }))
 const toasts: string[] = []
 vi.mock('../shared/ui', () => ({ toast: (m: string) => void toasts.push(m) }))
 
+import { restore, snapshot } from '../db/backup'
 import { db } from '../db/schema'
 import * as app from './store'
 import type { Book } from '../core/types'
 import { buildReport } from '../core/export/report'
 import { buildLocationDb } from '../core/export/locationDb'
-import { indexRoom, locate } from '../core/guide/locate'
+import { indexRoom, locate, locateIn } from '../core/guide/locate'
 import { cellMoves } from '../core/judge/cell'
 import { compare } from '../core/callnumber/compare'
 import { cellId, parseCellId } from '../core/layout/traverse'
@@ -48,27 +49,90 @@ beforeEach(async () => {
   await app.startScan()
 })
 
-it('두 자료실에 같은 목록을 넣고 하나를 지워도 다른 자료실 책은 그대로다', async () => {
+it('도서 목록은 모든 자료실이 같이 쓰고, 자료실을 지워도 남는다', async () => {
   const first = S().roomId!
   await app.scan('A')
   await app.createRoom('2실')
-  await app.importBooks(LIST)
+  expect(listed()).toBe('ABCD')
+  await app.importBooks([...LIST, book('E', 104)])
   await app.deleteRoom(S().roomId!)
   expect(S().roomId).toBe(first)
-  expect(listed()).toBe('ABCD')
-  expect((await db.books.toArray()).map((b) => b.barcode).sort().join('')).toBe('ABCD')
+  expect(listed()).toBe('ABCDE')
+  expect(await db.books.count()).toBe(5)
   expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
   await app.importBooks([])
   expect(await db.books.count()).toBe(0)
 })
 
-it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 스캔한 기록과 목록이 따라온다', async () => {
+it('신착 책은 자리가 있는 자료실에 들어가고, 꽂을 책은 자료실에 상관없이 한 번에 보낸다', async () => {
+  const first = S().roomId!
+  await app.importBooks([...LIST, book('X', 300), book('Y', 302)])
+  for (const b of ['A', 'B', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  await app.createRoom('2실')
+  const second = S().roomId!
+  await app.startScan()
+  for (const b of ['X', 'Y']) await app.scan(b)
+  await app.nextCellAction()
+  await app.selectRoom(first)
+  await app.importArrivals([book('N', 100.5), book('P', 301), book('Z', 900)])
+  const shelved = async (room: string) => (await db.cells.where('roomId').equals(room).toArray()).map((c) => c.barcodes.join('')).join('')
+  expect(await app.settleArrivals()).toEqual({ placed: 2, unknown: 1 })
+  expect([await shelved(first), await shelved(second)]).toEqual(['ANBD', 'XPY'])
+  const guide = async () => {
+    const db = await app.locationDb(await app.settledBooks())
+    const rooms = db.rooms.map((r) => indexRoom(db, r.id)!)
+    return ['N', 'P', 'Z'].map((b) => locateIn(rooms, b)).map(({ loc, room }) => (loc.kind === 'none' ? 'none' : `${room.id === first ? '1실' : '2실'} ${loc.left}-${loc.right}`))
+  }
+  expect(await app.settledBooks()).toEqual(['N', 'P', 'Z'])
+  expect(await guide()).toEqual(['1실 A-B', '2실 X-Y', 'none'])
+  await app.undo()
+  expect([await shelved(first), await shelved(second)]).toEqual(['ABD', 'XY'])
+  expect(await guide()).toEqual(['1실 A-B', '2실 X-Y', 'none']) // 칸 기록만 되돌려도 꽂을 자리는 안내한다
+  await app.selectRoom(second)
+  expect(await app.settledBooks()).toEqual(['N', 'P', 'Z']) // 어느 자료실을 골라도 같다
+})
+
+it('예전에 자료실별로 둔 목록 파일은 켤 때 하나로 모으고, 서로 다르면 다시 적용하지 않는다', async () => {
+  vi.stubGlobal('sessionStorage', { getItem: () => null, removeItem: () => {} })
+  const file = (name: string) => ({ name, size: 1, lastModified: 1 }) as File // Node 22는 File을 복사하면 내용이 사라져 값만 흉내 낸다
+  const names = async () => (await app.listFiles()).map((f) => f.name)
+  await db.kv.bulkPut([{ key: 'listFile:r1', value: file('목록') }, { key: 'listFile:r2', value: file('목록') }, { key: 'arrivalFiles:r1', value: [file('신착')] }, { key: 'settled:r1', value: ['A', 'C'] }, { key: 'settled:r2', value: ['B', 'A'] }])
+  await app.init()
+  expect((await app.lastListFile())?.name).toBe('목록')
+  expect(await names()).toEqual(['목록', '신착'])
+  expect(await app.settledBooks()).toEqual(['A', 'B', 'C']) // 꽂을 신착 책도 모은다
+  await db.kv.put({ key: 'settled:r1', value: ['D'] })
+  await app.init() // 다시 켜도 그대로고, 나중에 옮긴 것은 더해진다
+  expect(await names()).toEqual(['목록', '신착'])
+  expect(await app.settledBooks()).toEqual(['A', 'B', 'C', 'D'])
+
+  await db.kv.clear()
+  await db.kv.bulkPut([{ key: 'listFile:r1', value: file('국내') }, { key: 'listFile:r2', value: file('외국') }])
+  await app.init()
+  expect(await app.lastListFile()).toBeUndefined()
+  expect(await names()).toEqual(['국내', '외국'])
+  expect((await db.kv.toArray()).filter((k) => k.key.includes(':'))).toEqual([])
+  await app.rememberListFile(file('새 목록'))
+  await app.importBooks(LIST)
+  expect(await names()).toEqual(['새 목록'])
+})
+
+it('백업을 복원하면 이 기기에 남은 목록 파일은 찾아볼 때만 쓰고 다시 적용하지 않는다', async () => {
+  await app.rememberListFile({ name: '이 기기 목록', size: 1, lastModified: 1 } as File)
+  const data = await snapshot([book('Z', 900)])
+  await restore(data)
+  expect((await db.books.toArray()).map((b) => b.barcode)).toEqual(['Z'])
+  expect(await app.lastListFile()).toBeUndefined()
+  expect((await app.listFiles()).map((f) => f.name)).toEqual(['이 기기 목록'])
+})
+
+it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 스캔한 기록이 따라온다', async () => {
   const { files } = fakeFolder()
   const first = S().roomId!
   await app.scan('D')
   await app.createRoom('2실')
   const second = S().roomId!
-  await app.importBooks([book('C', 102), book('E', 104)]) // C는 두 자료실 목록에 다 있다
   await app.startScan()
   await app.addShelf()
   await app.scan('C')
@@ -83,7 +147,7 @@ it('자료실을 합치면 고른 순서대로 서가 번호가 붙고 스캔한
   const no = new Map(S().shelves.map((s) => [s.id, s.no]))
   expect([...S().cells.values()].map((c) => [no.get(c.shelfId), c.roomId, c.barcodes.join('')]).sort()).toEqual([[2, second, 'C'], [3, second, 'D']])
   expect([...S().judgement.verdicts].sort()).toEqual([['C', { kind: 'ok' }], ['D', { kind: 'ok' }]])
-  expect((await db.books.toArray()).map((b) => [b.barcode, b.roomIds])).toEqual(['A', 'B', 'C', 'D', 'E'].map((b) => [b, [second]]))
+  expect(listed()).toBe('ABCD')
   expect(await db.shelves.where('roomId').equals(third).count()).toBe(1) // 고르지 않은 자료실은 그대로다
   expect(JSON.parse([...files.values()][0]).rooms).toHaveLength(3) // 합치기 전 상태가 백업에 남는다
 })
@@ -117,24 +181,6 @@ it('칸으로 이어 합치면 앞 자료실이 끝난 바로 다음 칸부터 �
     [`${other}:A:1:1`, first, 'D'],
   ])
   expect(S().current).toEqual({ shelfId: other, face: 'A', row: 1, col: 1 }) // 보던 칸도 따라간다
-})
-
-it('자료실을 합쳐도 결과 엑셀에 쓸 목록 원본은 남고, 새 목록을 불러오면 지운다', async () => {
-  fakeFolder()
-  const first = S().roomId!
-  const file = (name: string) => ({ name, size: 1, lastModified: 1 }) as File // Node 22는 File을 복사하면 내용이 사라져 값만 흉내 낸다
-  await app.rememberListFile(file('같은 목록.csv'))
-  await app.createRoom('2실')
-  await app.rememberListFile(file('같은 목록.csv'))
-  await app.createRoom('3실')
-  await app.rememberListFile(file('다른 목록.csv'))
-  await app.mergeRooms(S().rooms.map((r) => r.id))
-  const names = async () => (await app.listFiles(first)).map((f) => f.name)
-  expect(await names()).toEqual(['같은 목록.csv', '다른 목록.csv'])
-  expect(await app.lastListFile()).toBeUndefined() // 다시 적용할 목록으로는 쓰지 않는다
-  await app.rememberListFile(file('새 목록.csv'))
-  await app.importBooks([book('A', 100)])
-  expect(await names()).toEqual(['새 목록.csv'])
 })
 
 it('두 번 스캔된 책이 있거나 백업을 못 하면 합치지 않는다', async () => {
@@ -414,19 +460,12 @@ it('신착DB: 목록은 그대로 두고 더하며, 위치 DB로 내보내면 �
   // 새 목록에 들어 있어도 스캔하기 전이면 반영을 기다리는 신착 책이고, 이미 스캔했으면 목록 책이 된다
   await app.importBooks([...LIST, book('M', 103), book('N', 102)])
   expect([S().books.get('M')!.source, S().books.get('N')!.source]).toEqual(['new', 'list'])
-  expect(S().books.get('M')!.roomIds).toEqual([S().roomId])
   await app.importBooks([]) // 목록을 지워도 신착 책은 남는다
   expect([...S().books.keys()]).toEqual(['M'])
   await app.importArrivals([book('N', 102)])
 
-  // 신착 책을 지우면 이 자료실 몫만 빠진다. 도서 목록은 그대로고 다른 자료실 몫도 남는다
-  const first = S().roomId!
-  await app.createRoom('2실')
+  // 신착 책을 지워도 도서 목록은 그대로다
   await app.importBooks([book('A', 100)])
-  await app.importArrivals([book('N', 102)])
-  await app.clearArrivals()
-  expect(S().books.get('N')!.roomIds).toEqual([first])
-  await app.selectRoom(first)
   await app.clearArrivals()
   expect((await db.books.toArray()).map((b) => b.barcode)).toEqual(['A'])
 })
@@ -448,7 +487,7 @@ it('신착 책을 반영하면 목록 책이 되고 스캔한 칸의 제자리�
   expect(await app.importArrivals([book('N', 101)])).toBe(1)
   await app.settleArrivals()
 
-  await app.importBooks(LIST) // 톱니바퀴로 목록 설정을 다시 해도 원본 파일에는 N이 없다
+  await app.importBooks(LIST) // 목록 설정을 다시 해도 원본 파일에는 N이 없다
   expect(S().books.has('N')).toBe(true)
   await app.clearArrivals() // 신착 책을 지워도 이미 반영한 책은 남는다
   expect(S().books.has('N')).toBe(true)
@@ -497,7 +536,7 @@ it('꽂을 책은 비울 때까지 모이고, 예전에 덮어써 사라진 기�
   await app.settleArrivals()
   expect(await sent()).toBe('MNZ') // 자리를 아는 책이 없는 묶음을 반영해도 그대로다
 
-  await db.kv.put({ key: `settled:${S().roomId}`, value: ['Z'] }) // 예전 버전이 덮어쓴 기록
+  await db.kv.put({ key: 'settled', value: ['Z'] }) // 예전 버전이 덮어쓴 기록
   expect(await sent()).toBe('Z')
   await app.importArrivals([n, m, z]) // 처음 더하는 파일이면 칸에 있는 책은 스캔한 책이라 담지 않는다
   await app.settleArrivals()
@@ -579,7 +618,7 @@ it('신착DB 파일은 더할 때마다 남아 결과 엑셀에서 찾아볼 수
   await app.rememberListFile(list)
   for (const f of [one, two, one]) await app.rememberArrivalsFile(f)
   await app.importBooks(LIST)
-  expect((await app.listFiles(S().roomId!)).map((f) => f.name)).toEqual(['목록', '신착1', '신착2'])
+  expect((await app.listFiles()).map((f) => f.name)).toEqual(['목록', '신착1', '신착2'])
 })
 
 it('저장된 정렬 키가 예전 규칙이어도 켤 때 청구기호에서 다시 읽는다', async () => {

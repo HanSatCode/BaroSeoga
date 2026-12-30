@@ -61,3 +61,18 @@ it('신착 책 자리를 받으면 빈 목록에서 시작해 스캔한 책만 �
   await initGuide()
   expect(list()).toEqual(['D:found'])
 })
+
+it('신착 책은 자료실을 고르지 않아도 꽂을 자료실을 찾아 자료실별로 모으고, 끝내면 보던 자료실로 돌아간다', async () => {
+  await loadDb(DB as never)
+  chooseRoom('r2')
+  clearItems()
+  const small = { ...DB, todo: ['N', 'P', 'Z'], rooms: [room('r1', [cell(1, ['A', 'N', 'B'])]), room('r2', [cell(1, ['C', 'P', 'D'])])], books: { ...DB.books, N: ['100.5 ㄱ1', 'N'], P: ['102.5 ㄱ1', 'P'], Z: ['900 ㄱ1', 'Z'] } }
+  await loadDb(small as never)
+  for (const b of ['Z', 'P', 'N']) addBook(b)
+  const rooms = () => useGuide.getState().items.map((i) => `${i.loc.barcode}:${i.loc.kind === 'none' ? '모름' : i.room.id}`)
+  expect(rooms()).toEqual(['N:r1', 'P:r2', 'Z:모름'])
+  await initGuide()
+  expect(rooms()).toEqual(['N:r1', 'P:r2', 'Z:모름'])
+  await leaveArrivals()
+  expect(useGuide.getState().roomId).toBe('r2')
+})

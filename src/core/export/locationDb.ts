@@ -52,16 +52,18 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, bas
   }
 }
 
-// 반영한 신착 책을 꽂는 데 필요한 것만 남긴 위치 DB. 책마다 옆에 꽂혀 있는 책만 있으면 되므로 전체의 수십 분의 일로 줄어든다.
+// 신착 책을 꽂는 데 필요한 것만 남긴 위치 DB. 책마다 옆에 꽂혀 있는 책만 있으면 되므로 전체의 수십 분의 일로 줄어든다.
 // 자리를 모르는 책도 휴대폰에서 스캔할 수 있게 청구기호와 서명은 담는다 (FR-716)
-export function shelvingDb(db: LocationDb, roomId: string, todo: string[]): LocationDb {
-  const index = indexRoom(db, roomId)!
-  // 자리를 모르는 책도 옆 책을 함께 담는다. 빼면 휴대폰은 그 사이에 스캔하지 않은 칸이 있는 줄 모르고 엉뚱한 자리를 알려 준다
-  const near = todo.flatMap((b) => {
-    const at = locate(index, b)
-    return at.kind === 'none' ? [] : [at.left, at.right].filter((x) => x !== undefined)
-  })
+export function shelvingDb(db: LocationDb, todo: string[]): LocationDb {
+  const index = db.rooms.map((r) => indexRoom(db, r.id)!)
+  // 휴대폰도 모든 자료실에서 자리를 찾으므로 자료실마다 옆 책을 담는다. 자리를 모르는 책도 옆 책을 함께 담는다. 빼면 휴대폰은 그 사이에 스캔하지 않은 칸이 있는 줄 모르고 엉뚱한 자리를 알려 준다
+  const near = index.flatMap((room) =>
+    todo.flatMap((b) => {
+      const at = locate(room, b)
+      return at.kind === 'none' ? [] : [at.left, at.right].filter((x) => x !== undefined)
+    }),
+  )
   const keep = new Set([...todo, ...near])
-  const cells = index.room.cells.map((c) => ({ ...c, books: c.books.filter((b) => keep.has(b)) })).filter((c) => c.books.length)
-  return { ...db, rooms: [{ ...index.room, cells }], todo, books: Object.fromEntries([...keep].map((b) => [b, db.books[b]])) }
+  const rooms = db.rooms.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, books: c.books.filter((b) => keep.has(b)) })).filter((c) => c.books.length) }))
+  return { ...db, rooms, todo, books: Object.fromEntries([...keep].map((b) => [b, db.books[b]])) }
 }

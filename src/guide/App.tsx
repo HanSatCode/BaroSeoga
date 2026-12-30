@@ -39,7 +39,7 @@ export function App() {
   // 넓은 화면(PC)에서는 폰 폭 바깥 양옆을 검게 가린다. 그림자는 자리를 차지하지 않아 가로 스크롤이 생기지 않는다
   return (
     <div className="min-h-dvh flex flex-col max-w-lg mx-auto shadow-[0_0_0_100vmax_#000]">
-      {!onboarded ? <Onboarding /> : !db ? <LoadDb /> : !roomId ? <RoomSelect /> : <Main />}
+      {!onboarded ? <Onboarding /> : !db ? <LoadDb /> : !roomId && !db.todo ? <RoomSelect /> : <Main />}
       <Toasts bottom="bottom-[calc(max(16px,env(safe-area-inset-bottom))+72px)]" />
     </div>
   )
@@ -176,7 +176,7 @@ type Cam = null | 'add'
 
 function Main() {
   const { db, roomId, items, active } = useGuide()
-  const room = db!.rooms.find((r) => r.id === roomId)!
+  const roomName = manyRooms() ? '모든 자료실' : (db!.rooms.find((r) => r.id === roomId) ?? db!.rooms[0]).name
   const [cam, setCam] = useState<Cam>(null)
   const shownCam = useRef<Cam>(null)
   if (cam) shownCam.current = cam
@@ -235,7 +235,7 @@ function Main() {
     const loc = it.loc
     if (loc.kind === 'none' && todo) toast(`${tag(loc.barcode)} 담았어요 → 스캔 전 구간이라 직접 꽂아 주세요`)
     else if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 스캔된 적 없는 책이에요`, 'bad')
-    else toast(`${tag(loc.barcode)} 담았어요 → ${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.col}칸 ${loc.cell.row}단`, 'ok')
+    else toast(`${tag(loc.barcode)} 담았어요 → ${roomOf(it)}${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.col}칸 ${loc.cell.row}단`, 'ok')
   }
 
 
@@ -270,10 +270,10 @@ function Main() {
           {
             // 자료실이 여러 개면 눌러서 바꿀 수 있다는 걸 바로 알게 '바꾸기'를 붙인다
           }
-          {db!.rooms.length > 1 ? (
-            <button className="mt-1 h-11 max-w-full pl-3 pr-1.5 rounded-full bg-soft inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform" onClick={() => chooseRoom(null)} aria-label={`${room.name}, 자료실 바꾸기`}>
+          {db!.rooms.length > 1 && !db!.todo ? (
+            <button className="mt-1 h-11 max-w-full pl-3 pr-1.5 rounded-full bg-soft inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform" onClick={() => chooseRoom(null)} aria-label={`${roomName}, 자료실 바꾸기`}>
               <Icon name="meeting_room" className="text-primary !text-[24px]" />
-              <span className="text-[21px] font-bold truncate">{room.name}</span>
+              <span className="text-[21px] font-bold truncate">{roomName}</span>
               <span className="ml-0.5 h-8 px-2.5 rounded-full bg-surface text-primary text-sm font-semibold inline-flex items-center gap-0.5 shrink-0">
                 바꾸기 <Icon name="swap_horiz" className="!text-[16px]" />
               </span>
@@ -281,7 +281,7 @@ function Main() {
           ) : (
             <p className="mt-1 h-11 flex items-center justify-center gap-1.5 text-[21px] font-bold">
               <Icon name="meeting_room" className="text-primary !text-[24px]" />
-              {room.name}
+              {roomName}
             </p>
           )}
         </div>
@@ -318,7 +318,7 @@ function Main() {
       </header>
 
       <main className="flex-1 flex flex-col">
-        {item ? <Detail key={item.loc.barcode} item={item} step={`${pos + 1} / ${queue.length}`} shelves={room.shelves} /> : <List items={items} onLeave={() => setConfirmLeave(true)} />}
+        {item ? <Detail key={item.loc.barcode} item={item} step={`${pos + 1} / ${queue.length}`} /> : <List items={items} onLeave={() => setConfirmLeave(true)} />}
       </main>
 
       <div className="sticky bottom-0 p-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-gradient-to-t from-(--sky-end) via-(--sky-end)/90 to-transparent">
@@ -454,7 +454,11 @@ function ClearSheet({ open, title, body, label, onClear, onClose }: { open: bool
 const short = (t: string) => (t.length > 10 ? t.slice(0, 9) + '…' : t)
 const tag = (b: string) => `'${short(titleOf(b))}'${callOf(b) ? `(${callOf(b)})` : ''}`
 
-const group = (it?: Item) => (!it ? '' : it.loc.kind === 'none' ? (useGuide.getState().db?.todo ? '직접 꽂을 책' : '자리를 못 찾은 책') : `${it.loc.cell.shelf}번 서가`)
+// 신착 책은 여러 자료실에 나누어 꽂을 수 있어 어느 자료실인지 앞에 붙인다
+const manyRooms = () => !!useGuide.getState().db?.todo && useGuide.getState().db!.rooms.length > 1
+const roomOf = (it: Item) => (manyRooms() ? `${it.room.name} ` : '')
+
+const group = (it?: Item) => (!it ? '' : it.loc.kind === 'none' ? (useGuide.getState().db?.todo ? '직접 꽂을 책' : '자리를 못 찾은 책') : `${roomOf(it)}${it.loc.cell.shelf}번 서가`)
 
 function List({ items, onLeave }: { items: Item[]; onLeave: () => void }) {
   const todo = useGuide((s) => s.db?.todo)
@@ -525,7 +529,7 @@ function List({ items, onLeave }: { items: Item[]; onLeave: () => void }) {
   )
 }
 
-function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[] }) {
+function Detail({ item, step }: { item: Item; step: string }) {
   const loc = item.loc
   const arrivals = useGuide((s) => !!s.db?.todo)
   if (loc.kind === 'none' && arrivals)
@@ -555,7 +559,7 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
       </div>
     )
   const c = loc.cell
-  const shelf = shelves.find((s) => s.no === c.shelf)
+  const shelf = item.room.shelves.find((s) => s.no === c.shelf)
   return (
     <div className="px-5 py-4 flex flex-col gap-3">
       <div className="card p-4 animate-rise">
@@ -568,7 +572,8 @@ function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { 
         {
           // "3번 서가, 앞면, 위에서 2번째 단, 왼쪽에서 4번째 칸" (FR-706)
         }
-        <h1 className="text-[26px] leading-8 font-bold tracking-tight mt-2">
+        {manyRooms() && <p className="text-lg font-bold mt-2 truncate">{item.room.name}</p>}
+        <h1 className={cx('text-[26px] leading-8 font-bold tracking-tight', !manyRooms() && 'mt-2')}>
           {c.shelf}번 서가 <span className="text-primary">{faceName(c.face)}</span>
         </h1>
         <p className="text-xl font-bold leading-7">

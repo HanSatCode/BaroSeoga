@@ -86,3 +86,9 @@ export function locate(idx: RoomIndex, barcode: string): Located {
   // 앞뒤 책이 다른 칸이면 앞 책 칸 끝이나 뒤 책 칸 맨 앞, 둘 다 괜찮다. 단 사이에 스캔하지 않은 칸이 있으면(gap) 그 칸 자리일 수 있다
   return { kind: 'insert', barcode, cell: pred.cell, left: pred.barcode, alt: succ.cell, right: succ.barcode, gap: succ.cell.gap, rank: p }
 }
+
+// 여러 자료실에서 자리를 찾는다. 칸 기록에 이미 들어 있는 자료실이 먼저다
+export function locateIn(rooms: RoomIndex[], barcode: string): { loc: Located; room: DbRoom } {
+  const all = rooms.map((r) => ({ loc: locate(r, barcode), room: r.room }))
+  return all.find((x) => x.loc.kind === 'found') ?? all.find((x) => x.loc.kind === 'insert') ?? all[0]
+}

@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { create } from 'zustand'
 import type { LocationDb } from '../core/export/locationDb'
-import { fullBarcode, indexRoom, locate, type Located, type RoomIndex } from '../core/guide/locate'
+import { fullBarcode, indexRoom, locateIn, type DbRoom, type Located, type RoomIndex } from '../core/guide/locate'
 import { normalize } from '../core/input/hangul2eng'
 
 const gdb = new Dexie('baroseoga-guide') as Dexie & { kv: EntityTable<{ key: string; value: unknown }, 'key'> }
@@ -9,6 +9,7 @@ gdb.version(1).stores({ kv: 'key' })
 
 export interface Item {
   loc: Located
+  room: DbRoom
   done: boolean
 }
 
@@ -17,12 +18,12 @@ interface State {
   onboarded: boolean
   db: LocationDb | null
   roomId: string | null
-  index: RoomIndex | null
+  index: RoomIndex[] // 자리를 찾을 자료실. 전체 위치 DB면 고른 자료실 하나, 신착 책만 받았으면 받은 자료실 모두
   items: Item[]
   active: string | null // 자세히 보는 책
 }
 
-export const useGuide = create<State>(() => ({ ready: false, onboarded: !!localStorage.getItem('guide-onboarded'), db: null, roomId: null, index: null, items: [], active: null }))
+export const useGuide = create<State>(() => ({ ready: false, onboarded: !!localStorage.getItem('guide-onboarded'), db: null, roomId: null, index: [], items: [], active: null }))
 const set = useGuide.setState
 const get = useGuide.getState
 
@@ -33,7 +34,8 @@ export async function initGuide() {
   const db = (await savedDb('shelving')) ?? (await savedDb('db'))
   const roomId = localStorage.getItem('guide-room')
   set({ ready: true, db })
-  if (db && roomId) chooseRoom(roomId)
+  if (db?.todo) openArrivals(db)
+  else if (db && roomId) chooseRoom(roomId)
 }
 
 export function finishOnboarding() {
@@ -53,8 +55,15 @@ export async function loadDb(db: LocationDb) {
     await gdb.kv.put({ key: 'db', value: db })
     await gdb.kv.delete('shelving')
   }
-  set({ db, roomId: null, index: null, items: [], active: null })
-  if (db.rooms.length === 1) chooseRoom(db.rooms[0].id)
+  set({ db, roomId: null, index: [], items: [], active: null })
+  if (db.todo) openArrivals(db)
+  else if ( db.rooms.length === 1) chooseRoom(db.rooms[0].id)
+}
+
+// 신착 책은 자료실을 고르지 않는다. 스캔하면 어느 자료실에 꽂을 책인지까지 찾아 준다 (FR-716)
+function openArrivals(db: LocationDb) {
+  const index = db.rooms.map((r) => indexRoom(db, r.id)!)
+  set({ index, ...restoreItems(index) })
 }
 
 export function chooseRoom(roomId: string | null) {
@@ -62,30 +71,30 @@ export function chooseRoom(roomId: string | null) {
   const index = db && roomId ? indexRoom(db, roomId) : null
   if (roomId && index) localStorage.setItem('guide-room', roomId)
   else localStorage.removeItem('guide-room')
-  set({ roomId: index ? roomId : null, index, ...(index && roomId ? restoreItems(index, roomId) : { items: [], active: null }) })
+  set({ roomId: index ? roomId : null, index: index ? [index] : [], ...(index ? restoreItems([index]) : { items: [], active: null }) })
 }
 
-// 여러 권을 스캔하면 서가를 따라 한 방향으로 움직이도록 칸 순서대로 정렬한다 (FR-710)
-const seqOf = (i: Item) => (i.loc.kind === 'none' ? Infinity : i.loc.cell.seq * 10_000 + i.loc.rank)
+// 여러 권을 스캔하면 서가를 따라 한 방향으로 움직이도록 자료실별로 모아 칸 순서대로 정렬한다 (FR-710)
+const seqOf = (i: Item) => (i.loc.kind === 'none' ? Infinity : get().db!.rooms.indexOf(i.room) * 1e12 + i.loc.cell.seq * 10_000 + i.loc.rank)
 const bySeq = (items: Item[]) => items.sort((a, b) => seqOf(a) - seqOf(b))
 
 // 스캔한 반납 목록은 새로고침하거나 자료실을 바꿔도 남고, 자리만 고른 자료실에서 다시 찾는다. 모두 지우기(clearItems)로만 비운다.
 // 칸 객체는 다시 찾아 써야 같은 칸 비교(===)가 맞으므로 바코드와 완료 여부만 저장한다
 const ITEMS = 'guide-items'
 const TODO_ITEMS = 'guide-todo' // 스캔한 신착 책. 스캔해 둔 반납 목록과 섞이지 않게 따로 저장한다
-function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active: string | null } {
+function restoreItems(index: RoomIndex[]): { items: Item[]; active: string | null } {
   try {
     // 자료실마다 따로 저장하던 때의 목록이 있으면 이어서 쓴다
-    const saved = JSON.parse((get().db?.todo ? localStorage.getItem(TODO_ITEMS) : (localStorage.getItem(ITEMS) ?? localStorage.getItem(`${ITEMS}:${roomId}`))) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
+    const saved = JSON.parse((get().db?.todo ? localStorage.getItem(TODO_ITEMS) : (localStorage.getItem(ITEMS) ?? localStorage.getItem(`${ITEMS}:${index[0].room.id}`))) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
     if (!saved) return { items: [], active: null }
-    const items = bySeq(saved.items.map((x) => ({ loc: locate(index, x.b), done: x.done })))
+    const items = bySeq(saved.items.map((x) => ({ ...locateIn(index, x.b), done: x.done })))
     return { items, active: items.some((i) => i.loc.barcode === saved.active) ? saved.active : null }
   } catch {
     return { items: [], active: null }
   }
 }
 useGuide.subscribe((s, prev) => {
-  if (!s.roomId || !s.index || (s.items === prev.items && s.active === prev.active)) return
+  if (!s.index.length || (s.items === prev.items && s.active === prev.active)) return
   localStorage.setItem(s.db?.todo ? TODO_ITEMS : ITEMS, JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
 })
 
@@ -97,10 +106,10 @@ export const isIsbn = (barcode: string) => /^97[89]\d{10}$/.test(barcode) && !ge
 
 export function addBook(raw: string): Item | null {
   const { index, items } = get()
-  if (!index) return null
+  if (!index.length) return null
   const barcode = barcodeOf(raw)
   if (!barcode || isIsbn(barcode) || items.some((i) => i.loc.barcode === barcode)) return null
-  const item: Item = { loc: locate(index, barcode), done: false }
+  const item: Item = { ...locateIn(index, barcode), done: false }
   set({ items: bySeq([...items, item]) })
   return item
 }
@@ -113,11 +122,10 @@ export const clearItems = () => set({ items: [], active: null })
 
 // 신착 책 정리를 끝내면 받아 둔 전체 위치 DB와 반납 목록으로 돌아간다 (FR-716)
 export async function leaveArrivals() {
-  const { roomId } = get()
   await gdb.kv.delete('shelving')
   localStorage.removeItem(TODO_ITEMS)
-  set({ db: await savedDb('db'), roomId: null, index: null, items: [], active: null })
-  if (roomId) chooseRoom(roomId)
+  set({ db: await savedDb('db'), roomId: null, index: [], items: [], active: null })
+  chooseRoom(localStorage.getItem('guide-room'))
 }
 export const titleOf = (barcode?: string) => (barcode ? (get().db?.books[barcode]?.[1] ?? barcode) : '')
 export const callOf = (barcode?: string) => (barcode ? (get().db?.books[barcode]?.[0] ?? '') : '')

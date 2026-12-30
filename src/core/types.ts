@@ -42,8 +42,6 @@ export interface Book {
   listed?: true // 도서 목록에도 있는 신착 책
   arrived?: true // 도서 목록에 반영한 신착 책. 목록 파일에는 없을 수 있어 목록을 다시 불러와도 남긴다
   addedAt?: number
-  roomIds?: string[] // 어느 자료실 목록으로 불러왔는지(같은 목록을 여러 자료실이 쓸 수 있다). 직접 추가한 책은 추가한 자료실
-  roomId?: string // 예전 버전이 저장한 값. roomsOf()로 읽는다
 }
 
 export interface Shelf {

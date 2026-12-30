@@ -1,4 +1,4 @@
-import { DEMO, db, kvGet, kvSet, uid } from './schema'
+import { DEMO, db, kvGet, kvSet, LIST_FILE, MERGED_FILES, uid } from './schema'
 import { DEFAULT_SETTINGS, type Book, type Settings } from '../core/types'
 import { download, stamp } from '../shared/download'
 
@@ -47,6 +47,10 @@ export async function restore(data: Backup) {
     await db.inspections.bulkPut(data.inspections)
     await kvSet('settings', { ...DEFAULT_SETTINGS, ...data.settings })
     await kvSet('lastPosition', undefined)
+    // 이 기기에 남은 목록 파일은 복원한 목록의 것이 아닐 수 있다. 다시 적용하지 않고 찾아볼 때만 쓴다
+    const file = await kvGet<File>(LIST_FILE)
+    if (file) await kvSet(MERGED_FILES, [file, ...((await kvGet<File[]>(MERGED_FILES)) ?? [])])
+    await db.kv.delete(LIST_FILE)
   })
 }
 
