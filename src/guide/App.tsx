@@ -103,7 +103,7 @@ function LoadDb() {
           <Icon name="shelves" className="!text-[40px]" />
         </span>
         <h1 className="text-2xl font-bold mt-5">위치 DB 불러오기</h1>
-        <p className="text-ink-2 mt-2">노트북에서 ‘QR로 휴대폰에 보내기’를 열고 그 화면을 비춰 주세요. 한 번 받으면 이 휴대폰에 저장돼요.</p>
+        <p className="text-ink-2 mt-2">노트북에서 ‘QR로 휴대폰에 보내기’를 열고 QR을 스캔해 주세요. 한 번 받으면 이 휴대폰에 저장돼요.</p>
       </div>
       <input
         ref={ref}

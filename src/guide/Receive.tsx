@@ -106,7 +106,7 @@ export function Receive(props: { onDone: (db: LocationDb, summary: string) => vo
             </div>
           </>
         ) : (
-          <p className="text-sm text-center">노트북의 QR을 네모 안에 꽉 차게 비춰 주세요</p>
+          <p className="text-sm text-center">노트북의 QR을 네모 안에 넣고 스캔해 주세요</p>
         )}
         <button className="h-12 rounded-2xl bg-white/10 font-semibold inline-flex items-center justify-center gap-2 active:scale-95 transition-transform" onClick={props.onPickFile}>
           <Icon name="folder_open" /> 파일로 불러오기

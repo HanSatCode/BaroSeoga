@@ -73,7 +73,7 @@ export function SendDialog({ open, todo, onClose }: { open: boolean; todo?: stri
 
   return (
     <Modal open={open} onClose={onClose} title={todo ? '신착 책 꽂을 자리 보내기' : 'QR로 휴대폰에 보내기'} icon="grid_view" wide>
-      <p className="text-sm text-ink-2">휴대폰 가이드에서 ‘QR로 받기’를 누르고 이 화면을 비춰 주세요. {todo ? `신착 책 ${todo.length.toLocaleString()}권이 담겨 있어요. 받은 뒤 휴대폰으로 책을 스캔하면 꽂을 자리를 알려 줘요. 아직 스캔하지 않은 구간의 책은 직접 꽂아 주세요.` : '다 받을 때까지 QR이 계속 바뀌어요.'}</p>
+      <p className="text-sm text-ink-2">휴대폰 가이드에서 ‘QR로 받기’를 누르고 이 QR을 스캔해 주세요. {todo ? `신착 책 ${todo.length.toLocaleString()}권이 담겨 있어요. 받은 뒤 휴대폰으로 책을 스캔하면 꽂을 자리를 알려 줘요. 아직 스캔하지 않은 구간의 책은 직접 꽂아 주세요.` : '다 받을 때까지 QR이 계속 바뀌어요.'}</p>
       <div className="my-3 grid place-items-center min-h-60">
         {data ? <canvas ref={canvas} className="[image-rendering:pixelated]" role="img" aria-label="위치 DB를 담은 QR" /> : <Spinner className="w-8 h-8 text-primary" />}
       </div>
