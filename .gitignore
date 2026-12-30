@@ -5,3 +5,6 @@ stitch/
 *.local
 docs/books.json
 docs/location-db-sample.json
+# 도서관에서 받은 목록과 바코드 사진은 공개 저장소에 올리지 않는다
+docs/*.xlsx
+docs/*.jpg
