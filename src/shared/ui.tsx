@@ -108,6 +108,7 @@ export function ConfirmDialog(p: { open: boolean; title: string; message: ReactN
     <Modal
       open={p.open}
       onClose={() => busy || p.onClose()} // 실행하는 동안 창이 닫히면 끝난 줄 안다
+      busy={busy}
       title={p.title}
       icon="warning"
       footer={
@@ -150,7 +151,7 @@ export function ConfirmDialog(p: { open: boolean; title: string; message: ReactN
   )
 }
 
-export function Modal(props: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean; footer?: ReactNode; icon?: string }) {
+export function Modal(props: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean; footer?: ReactNode; icon?: string; busy?: boolean }) {
   const { mounted, leaving } = usePresence(props.open)
   const { onClose } = props
   useEffect(() => {
@@ -176,7 +177,7 @@ export function Modal(props: { open: boolean; onClose: () => void; title: ReactN
             </span>
           )}
           <h2 className="text-lg font-bold flex-1">{props.title}</h2>
-          <button className="btn-text w-8 h-8 !rounded-full" onClick={onClose} aria-label="닫기">
+          <button className="btn-text w-8 h-8 !rounded-full" disabled={props.busy} onClick={onClose} aria-label="닫기">
             <Icon name="close" />
           </button>
         </header>
