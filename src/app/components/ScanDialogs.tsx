@@ -512,7 +512,7 @@ export function ShelfDialog({ open, shelf, onClose, onBoundary, onMove }: { open
       <div className="tile mt-2.5 p-3.5 flex items-center gap-3">
         <div className="flex-1">
           <p className="text-sm font-bold">다른 칸에 스캔했나요?</p>
-          <p className="text-xs text-ink-2 mt-0.5">{draft === shelf ? '면이나 자료실을 잘못 골라 스캔했다면 여러 칸의 내용을 한 번에 옮길 수 있어요.' : '서가 크기를 먼저 저장해 주세요.'}</p>
+          <p className="text-xs text-ink-2 mt-0.5">{draft === shelf ? '면이나 자료실을 잘못 골라 스캔했다면 여러 칸의 내용을 한 번에 옮길 수 있어요. 한 칸이면 칸 그림에서 끌어다 놓아도 돼요.' : '서가 크기를 먼저 저장해 주세요.'}</p>
         </div>
         <button className="btn-ghost h-9 px-3 text-xs" disabled={draft !== shelf} onClick={onMove}>
           옮기기

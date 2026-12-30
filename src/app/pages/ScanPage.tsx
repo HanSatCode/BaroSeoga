@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type RefObject } from 'react'
 import {
-  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveOrphanHere,
+  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveCells, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
 import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
-import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, hasRecord, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
 import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
 import { bookName, moveText } from '../../core/judge/text'
@@ -252,6 +252,7 @@ export function ScanPage() {
               else void goTo(r)
             }}
             onDropMany={(id) => void sendTo(id)}
+            onMoveCell={(from, to) => void queue(() => moveCells([parseCellId(from)], [to], true))} // 받는 칸에 기록이 있으면 서로 바꾼다
             onEdit={() => setDialog('shelf')}
             onDelete={async () => {
               const no = viewShelf!.no
@@ -507,6 +508,8 @@ function hash(s: string) {
 const DRAG = 'text/x-barcode'
 // 고른 책 여러 권을 끌 때의 형식. 칸 그림에만 놓을 수 있다
 const DRAG_MANY = 'text/x-barcodes'
+// 칸 그림에서 칸을 통째로 끌 때의 형식
+const DRAG_CELL = 'text/x-cell'
 
 // 여러 권을 끌 때 보여 주는 책 묶음. 책은 세 권까지만 겹쳐 그리고 권수는 따로 적는다
 function Bundle({ colors }: { colors: string[] }) {
@@ -805,6 +808,7 @@ interface MapProps {
   onShelf: (d: number) => void
   onPick: (r: CellRef) => void
   onDropMany: (cellId: string) => void
+  onMoveCell: (from: string, to: CellRef) => void
   onEdit: () => void
   onDelete: () => void
   last: boolean // 마지막 서가의 마지막 칸을 스캔 중
@@ -817,7 +821,8 @@ const CELL = 'flex flex-col items-center justify-center rounded-[9px]'
 // 서가 크기에 맞게 그린 칸 그림 (FR-406)
 function ShelfMap(p: MapProps) {
   const curId = cellId(p.current)
-  const [dropId, setDropId] = useState<string | null>(null) // 책을 끌어다 놓을 칸
+  const [dropId, setDropId] = useState<string | null>(null) // 책이나 칸을 끌어다 놓을 칸
+  const [dragId, setDragId] = useState<string | null>(null) // 끌고 있는 칸
   const [landed, setLanded] = useState<{ id: string; colors: string[] } | null>(null) // 방금 책 묶음을 놓은 칸
   // 같은 서가에서 면만 바뀌면 칸을 왼쪽 열부터 차례로 뒤집고(출발 시각이 여러 개로 갈릴수록 화면이 끊긴다), 서가가 바뀌면 칸이 차례로 나타난다
   const [shown, setShown] = useState({ ...p.view, flip: false })
@@ -927,8 +932,15 @@ function ShelfMap(p: MapProps) {
                 aria-selected={isCur}
                 aria-label={`${ref.col}칸 ${ref.row}단 ${label}`}
                 onClick={() => p.onPick(ref)}
+                draggable={hasRecord(p.cells.get(id))}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DRAG_CELL, id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  setDragId(id)
+                }}
+                onDragEnd={() => setDragId(null)}
                 onDragOver={(e) => {
-                  if (![DRAG, DRAG_MANY].some((t) => e.dataTransfer.types.includes(t))) return
+                  if (id === dragId || ![DRAG, DRAG_MANY, DRAG_CELL].some((t) => e.dataTransfer.types.includes(t))) return
                   e.preventDefault()
                   setDropId(id)
                 }}
@@ -937,7 +949,9 @@ function ShelfMap(p: MapProps) {
                   e.preventDefault()
                   setDropId(null)
                   const b = e.dataTransfer.getData(DRAG)
+                  const cell = e.dataTransfer.getData(DRAG_CELL)
                   if (b) void moveBook(b, id) // 그 칸에서 청구기호 순서에 맞는 자리로
+                  else if (cell) p.onMoveCell(cell, ref)
                   else if (e.dataTransfer.types.includes(DRAG_MANY) && !isCur) {
                     setLanded({ id, colors: p.chosen })
                     p.onDropMany(id)
@@ -951,6 +965,8 @@ function ShelfMap(p: MapProps) {
                   look,
                   isPick && 'outline-2 outline-offset-2 outline-sky',
                   dropId === id && 'outline-2 outline-offset-2 outline-primary scale-[1.06]',
+                  dragId === id && 'opacity-40',
+                  dragId && '[&_*]:pointer-events-none', // 칸 안 글자가 대상으로 잡히면 놓기가 끊긴다
                 )}
               >
                 {body}
