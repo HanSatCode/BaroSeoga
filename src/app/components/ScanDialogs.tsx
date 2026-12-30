@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Icon, Modal, cx, nth, toast } from '../../shared/ui'
-import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf, fixRowScan } from '../store'
+import { Icon, Modal, Segmented, cx, nth, toast } from '../../shared/ui'
+import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf, fixRowScan, moveCells } from '../store'
 import { composeCallNumber } from '../../core/callnumber/parse'
 import { normalize } from '../../core/input/hangul2eng'
-import { cellId, describeCell, faceName, nextCell, parseCellId } from '../../core/layout/traverse'
+import { cellId, cellSequence, describeCell, faceName, faceSequence, hasRecord, nextCell, parseCellId, planMove } from '../../core/layout/traverse'
 import { db } from '../../db/schema'
-import type { Adjustment, Shelf } from '../../core/types'
+import type { Adjustment, Face, Shelf } from '../../core/types'
 
 const NO_CALL = { prefix: '', classNo: '', author: '', year: '', volume: '', copy: '' }
 // 책 라벨에 적힌 순서. drop에 걸리는 글자는 입력에서 뺀다
@@ -244,8 +244,132 @@ function Edge({ label, items, highlight, end }: { label: string; items: string[]
   )
 }
 
-// 서가 크기 고치기 (FR-413). 칸 경계 조정도 여기서 연다
-export function ShelfDialog({ open, shelf, onClose, onBoundary }: { open: boolean; shelf: Shelf | undefined; onClose: () => void; onBoundary: () => void }) {
+// 여러 칸의 기록을 통째로 다른 칸에 옮긴다. 앞면에 할 것을 뒷면에 스캔했을 때 쓴다 (FR-416).
+// 칸은 자료실 전체를 스캔하는 순서로 매긴 번호로 다룬다. 그래서 면을 바꿔 끝 칸을 고르면 여러 면을 한 번에 옮길 수 있다
+export function MoveCellsDialog({ open, view, onClose }: { open: boolean; view: { shelfId: string; face: Face } | null; onClose: () => void }) {
+  const { shelves, cells } = useApp()
+  const slots = useMemo(() => cellSequence(shelves), [shelves])
+  const faces = useMemo(() => faceSequence(shelves).map((f) => ({ ...f, start: slots.findIndex((r) => r.shelfId === f.shelf.id && r.face === f.face) })), [shelves, slots])
+  const [[fromFace, toFace], setFaces] = useState([0, 0])
+  const [[first, last], setRange] = useState([0, 0])
+  const [picking, setPicking] = useState(false) // 첫 칸을 누르고 끝 칸을 기다리는 중
+  const [start, setStart] = useState(0) // 받을 첫 칸
+  const [mode, setMode] = useState<'swap' | 'over'>('swap')
+
+  // 보던 면에서 스캔한 칸을 모두 고르고 같은 서가의 반대 면 같은 자리로 보내게 해 둔다. 보던 면이 비어 있으면 반대 면에서 가져온다
+  useEffect(() => {
+    if (!open || !view) return
+    const here = faces.findIndex((f) => f.shelf.id === view.shelfId && f.face === view.face)
+    const other = faces.findIndex((f) => f.shelf.id === view.shelfId && f.face !== view.face)
+    const used = (i: number) => slots.flatMap((r, k) => (i >= 0 && r.shelfId === faces[i].shelf.id && r.face === faces[i].face && hasRecord(cells.get(cellId(r))) ? k : []))
+    const src = !used(here).length && used(other).length ? other : here
+    const dst = src === here ? (other >= 0 ? other : (here + 1) % faces.length) : here
+    const list = used(src).length ? used(src) : [faces[src].start]
+    setFaces([src, dst])
+    setRange([list[0], list.at(-1)!])
+    setStart(faces[dst].start + (other >= 0 ? list[0] - faces[src].start : 0))
+    setPicking(false)
+    setMode('swap')
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const from = slots.slice(first, last + 1)
+  const to = slots.slice(start, start + from.length)
+  if (!faces[fromFace] || !faces[toFace] || !from.length || !to.length) return null // 창을 닫은 사이 서가를 지우면 고른 칸이 없을 수 있다
+
+  const fits = to.length === from.length
+  const count = (list: { shelfId: string; face: Face; row: number; col: number }[]) => list.reduce((n, r) => n + (cells.get(cellId(r))?.barcodes.length ?? 0), 0)
+  // 받을 칸에 이미 있어 자리를 내줘야 하는 기록
+  const source = new Set(from.map(cellId))
+  const plan = fits ? planMove(cells, from, to, mode === 'swap') : new Map<string, string | null>()
+  const pushed = [...plan.keys()].filter((id) => !source.has(id) && hasRecord(cells.get(id))).map(parseCellId)
+  const pushedText = `받을 칸에 이미 있는 ${pushed.length}칸 ${count(pushed).toLocaleString()}권`
+  const ready = fits && start !== first && from.some((r) => hasRecord(cells.get(cellId(r))))
+  const clash = pushed.length > 0 || mode === 'over' // 덮어쓰기를 고른 뒤 겹치는 칸이 없어져도 고르는 단추가 사라지지 않게
+
+  const grid = (index: number, setIndex: (i: number) => void, label: string, on: (k: number) => boolean, onPick: (k: number) => void) => {
+    const { shelf, start: base } = faces[index]
+    return (
+      <section className="tile p-3 flex flex-col gap-2.5 min-w-0">
+        <label className="flex items-center gap-2">
+          <span className="label shrink-0">{label}</span>
+          <select className="field !h-9 flex-1 min-w-0" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+            {faces.map((f, i) => (
+              <option key={i} value={i}>
+                {f.shelf.no}번 서가 {faceName(f.face)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div role="grid" aria-label={`${label} 고르기`} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${shelf.cols}, minmax(0, 1fr))` }}>
+          {Array.from({ length: shelf.rows * shelf.cols }, (_, i) => {
+            const k = base + (i % shelf.cols) * shelf.rows + Math.floor(i / shelf.cols) // 그림은 가로로, 번호는 세로로 이어진다
+            const c = cells.get(cellId(slots[k]))
+            return (
+              <button key={k} role="gridcell" aria-selected={on(k)} aria-label={`${describeCell(slots[k], shelves)} ${c?.barcodes.length ?? 0}권`} onClick={() => onPick(k)} className={cx('h-9 rounded-lg text-[11px] font-semibold transition-colors duration-200', on(k) ? 'bg-primary text-white' : hasRecord(c) ? 'bg-soft-2 text-ink' : 'bg-surface ring-1 ring-line text-muted hover:bg-soft')}>
+                {c?.barcodes.length ? `${c.barcodes.length}권` : c?.status === 'empty' ? '빈칸' : ''}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="칸 내용 옮기기"
+      icon="drive_file_move"
+      wide
+      footer={
+        <button
+          className="btn-primary h-10 px-5 text-sm"
+          disabled={!ready}
+          onClick={async () => {
+            await moveCells(from, to, mode === 'swap')
+            onClose()
+          }}
+        >
+          {from.length}칸 옮기기
+        </button>
+      }
+    >
+      <p className="text-sm text-ink-2 mb-3">옮길 첫 칸과 끝 칸을 차례로 누르고, 받을 첫 칸을 눌러 주세요. 스캔하는 순서대로 이어서 옮겨요.</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {grid(
+          fromFace,
+          (i) => setFaces([i, toFace]),
+          '옮길 칸',
+          (k) => k >= first && k <= last,
+          (k) => {
+            setRange(picking ? [Math.min(first, k), Math.max(first, k)] : [k, k])
+            setPicking(!picking)
+          },
+        )}
+        {grid(toFace, (i) => setFaces([fromFace, i]), '받을 칸', (k) => k >= start && k < start + from.length, setStart)}
+      </div>
+      <p className="text-sm mt-3">
+        <b>
+          {describeCell(from[0], shelves)}
+          {from.length > 1 && ` ~ ${describeCell(from.at(-1)!, shelves)}`}
+        </b>{' '}
+        ({from.length}칸 {count(from).toLocaleString()}권)을 <b>{describeCell(to[0], shelves)}</b>부터 옮겨요.{picking && ' 여러 칸이면 끝 칸도 눌러 주세요.'}
+      </p>
+      {!fits && <p className="text-sm text-bad mt-2">받을 칸이 모자라요. 더 앞 칸을 고르거나 서가를 추가해 주세요.</p>}
+      {fits && clash && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3">
+          <Segmented value={mode} onChange={setMode} options={[{ value: 'swap', label: '서로 바꾸기' }, { value: 'over', label: '덮어쓰기' }]} />
+          <span className={cx('text-sm flex-1 min-w-52', mode === 'over' && pushed.length ? 'text-bad' : 'text-ink-2')}>
+            {!pushed.length ? '받을 칸에 지워질 기록이 없어요.' : mode === 'swap' ? `${pushedText}은 옮기고 비는 칸으로 보내요.` : `${pushedText}의 기록은 지워져요. Ctrl+Z로 되돌릴 수 있어요.`}
+          </span>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+// 서가 크기 고치기 (FR-413). 칸 경계 조정과 칸 내용 옮기기도 여기서 연다
+export function ShelfDialog({ open, shelf, onClose, onBoundary, onMove }: { open: boolean; shelf: Shelf | undefined; onClose: () => void; onBoundary: () => void; onMove: () => void }) {
   const [draft, setDraft] = useState(shelf)
   useEffect(() => void (open && setDraft(shelf)), [open, shelf])
   if (!draft) return null
@@ -309,6 +433,15 @@ export function ShelfDialog({ open, shelf, onClose, onBoundary }: { open: boolea
             {faceName(face)}
           </button>
         ))}
+      </div>
+      <div className="tile mt-2.5 p-3.5 flex items-center gap-3">
+        <div className="flex-1">
+          <p className="text-sm font-bold">다른 칸에 스캔했나요?</p>
+          <p className="text-xs text-ink-2 mt-0.5">{draft === shelf ? '앞면에 할 것을 뒷면에 스캔했다면 여러 칸의 내용을 한 번에 옮길 수 있어요.' : '서가 크기를 먼저 저장해 주세요.'}</p>
+        </div>
+        <button className="btn-ghost h-9 px-3 text-xs" disabled={draft !== shelf} onClick={onMove}>
+          옮기기
+        </button>
       </div>
       <div className="tile mt-2.5 p-3.5 flex items-center gap-3">
         <div className="flex-1">

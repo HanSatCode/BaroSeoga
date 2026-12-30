@@ -38,6 +38,17 @@ export const cellSequence = (shelves: Shelf[]): CellRef[] =>
 // 스캔했거나 빈 칸으로 표시해 남길 기록이 있는 칸인지
 export const hasRecord = (c?: Cell) => !!c && (c.barcodes.length > 0 || c.status !== 'scanning' || !!c.fixed?.length)
 
+// from[i] 칸의 기록을 to[i] 칸으로 옮길 때 칸마다 기록이 갈 칸 id. 받는 칸에 있던 기록은 swap이면 내용을 옮겨 비게 된 칸으로 가고, 아니면 지워진다(null).
+// 덮어쓸 때 기록이 없는 칸은 옮기지 않는다. 옮기면 받는 칸의 기록만 지워진다 (FR-416)
+export function planMove(cells: Map<string, Cell>, from: CellRef[], to: CellRef[], swap: boolean): Map<string, string | null> {
+  const pairs = from.map((r, i) => [cellId(r), cellId(to[i])] as const).filter(([id]) => swap || hasRecord(cells.get(id)))
+  const plan = new Map<string, string | null>(pairs)
+  const taken = new Set(pairs.map(([, id]) => id))
+  const free = pairs.flatMap(([id]) => (taken.has(id) ? [] : id))
+  for (const [, id] of pairs) if (!plan.has(id)) plan.set(id, swap ? free.shift()! : null)
+  return plan
+}
+
 // 앞 자료실이 끝난 바로 다음 칸부터 뒤 자료실 칸을 이어 붙인다. 서가는 앞에서부터 채우고 끝에 남는 빈 서가는 뺀다. moveId는 원래 칸 id를 받아 옮겨 간 칸 id를 돌려준다
 export function chainCells(rooms: { shelves: Shelf[]; cells: Cell[] }[]) {
   const shelves = rooms.flatMap((r) => r.shelves).map((s, i) => ({ ...s, no: i + 1 }))

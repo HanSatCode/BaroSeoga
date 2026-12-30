@@ -254,6 +254,46 @@ it('가로로 스캔한 면을 바로잡으면 스캔한 순서대로 가로로 
   expect(await saved()).toEqual(old)
 })
 
+it('다른 면에 스캔한 칸들을 옮기고, 받는 칸의 기록은 바꾸거나 덮어쓴다', async () => {
+  const shelfId = S().shelves[0].id
+  const at = (face: 'A' | 'B', n: number) => ({ shelfId, face, row: ((n - 1) % 2) + 1, col: Math.ceil(n / 2) }) // 2단 서가의 스캔 순서 n번째 칸
+  const run = (face: 'A' | 'B', a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => at(face, a + i))
+  const books = async () => {
+    const saved = await db.cells.toArray()
+    expect(saved.map((c) => [c.id, c.barcodes]).sort()).toEqual([...S().cells.values()].map((c) => [c.id, c.barcodes]).sort())
+    return (['A', 'B'] as const).map((f) => run(f, 1, 4).map((r) => S().cells.get(cellId(r))?.barcodes.join('') || '-').join(' ')).join(' / ')
+  }
+  await app.updateShelf({ ...S().shelves[0], rows: 2, cols: 2 })
+  await app.gotoCell(at('B', 1))
+  for (const b of ['A', 'B']) await app.scan(b).then(app.nextCellAction)
+  expect(await books()).toBe('- - - - / A B - -')
+
+  await app.moveCells(run('B', 1, 2), run('A', 1, 2), true)
+  expect(await books()).toBe('A B - - / - - - -')
+  expect(S().current).toEqual(at('A', 3)) // 뒷면 셋째 칸에서 스캔을 기다렸으니 앞면 셋째 칸에서 이어 간다
+  await app.undo()
+  expect(await books()).toBe('- - - - / A B - -')
+  expect(S().current).toEqual(at('B', 3))
+
+  // 앞면 첫 칸에서 C를 스캔하다가 뒷면 기록을 가져온다
+  await app.gotoCell(at('A', 1))
+  await app.scan('C')
+  await app.moveCells(run('B', 1, 2), run('A', 1, 2), true)
+  expect(await books()).toBe('A B - - / C - - -')
+  expect(S().cells.get(cellId(at('B', 1)))!.status).toBe('done')
+  await app.undo()
+  await app.moveCells(run('B', 1, 3), run('A', 1, 3), false)
+  expect(await books()).toBe('A B - - / - - - -')
+  await app.undo()
+
+  // 옮길 칸과 받는 칸이 겹쳐도 한 칸씩 밀리고, 밀려난 기록은 비는 칸으로 간다
+  await app.moveCells([...run('A', 4, 4), ...run('B', 1, 2)], [...run('A', 3, 4), ...run('B', 1, 1)], true)
+  expect(await books()).toBe('C - - A / B - - -')
+  await app.moveCells(run('B', 1, 1), run('B', 2, 2), false)
+  await app.moveCells(run('B', 1, 2), [...run('A', 4, 4), ...run('B', 1, 1)], false) // 기록이 없는 칸은 받는 칸을 지우지 않는다
+  expect(await books()).toBe('C - - A / B - - -')
+})
+
 it("'다음 칸'을 누르지 않고 다른 칸이나 새 서가로 넘어가도 스캔한 칸은 완료가 된다", async () => {
   const start = S().current!
   const status = (c = start) => S().cells.get(cellId(c))?.status

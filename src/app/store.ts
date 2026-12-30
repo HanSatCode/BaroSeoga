@@ -4,7 +4,7 @@ import { inspectionName, writeBackup } from '../db/backup'
 import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, type Face, type Room, type Settings, type Shelf } from '../core/types'
 import { compare, fillPubYears } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
-import { cellId, chainCells, describeCell, makeSeq, nextCell, parseCellId, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
+import { cellId, chainCells, describeCell, hasRecord, makeSeq, nextCell, parseCellId, planMove, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
 import { addArrivals, dropArrivals, inRoom, joinRooms, leaveRoom, mergeArrivals, replaceList, type RoomData } from '../core/export/report'
 import { buildLocationDb, shelvingDb, type LocationDb } from '../core/export/locationDb'
 import { placeArrivals } from '../core/judge/arrivals'
@@ -492,36 +492,59 @@ export async function updateShelf(shelf: Shelf) {
   rejudge()
 }
 
-// 가로로 스캔한 면을 바로잡는다. 스캔한 순서는 그대로 두고 칸만 실제 자리로 옮긴다 (FR-415)
-export async function fixRowScan(shelfId: string, face: Face) {
+// 칸 기록을 통째로 다른 칸으로 옮긴다. moveId는 칸 id를 받아 그 기록이 갈 칸 id를 돌려주고, null이면 기록을 지운다. 바뀔 칸이 없으면 false를 돌려준다
+async function relocate(label: string, moveId: (id: string) => string | null, current: CellRef | null) {
   const before = get()
-  const { shelves, current } = before
-  const shelf = shelves.find((s) => s.id === shelfId)
-  if (!shelf) return
-  const seq = makeSeq(shelves)
-  const move = <T extends CellRef>(r: T): T => (r.shelfId === shelfId && r.face === face && seq(r) !== null ? rowwiseCell(r, shelf) : r)
-  const moveId = (id: string) => cellId(move(parseCellId(id)))
+  const target = (id: string) => moveId(id) ?? id
   // 옮긴 책 기록과 경계 조정 기록에도 칸 id가 들어 있어 함께 바꾼다. 바뀌지 않은 칸은 같은 객체로 두어 다시 저장하지 않는다
-  const cells = [...before.cells.values()].map((c): Cell => {
+  const cells = [...before.cells.values()].flatMap((c): Cell | [] => {
     const id = moveId(c.id)
-    const stale = c.fixed?.some((m) => m.targetCellId && moveId(m.targetCellId) !== m.targetCellId)
+    if (id === null) return []
+    const stale = c.fixed?.some((m) => m.targetCellId && target(m.targetCellId) !== m.targetCellId)
     if (id === c.id && !stale) return c
-    return { ...move(c), id, ...(c.fixed && { fixed: c.fixed.map((m) => ({ ...m, targetCellId: m.targetCellId && moveId(m.targetCellId) })) }) }
+    return { ...c, ...parseCellId(id), id, ...(c.fixed && { fixed: c.fixed.map((m) => ({ ...m, targetCellId: m.targetCellId && target(m.targetCellId) })) }) }
   })
   const { put, del } = diffById(before.cells.values(), cells)
-  if (!put.length) return toast('자리가 바뀔 칸이 없어요')
+  if (!put.length && !del.length) return false
   let adjusted: Adjustment[] = []
   await db.transaction('rw', db.cells, db.adjustments, async () => {
     adjusted = await db.adjustments.filter((a) => moveId(a.fromCellId) !== a.fromCellId || moveId(a.toCellId) !== a.toCellId).toArray()
+    const lost = (a: Adjustment) => moveId(a.fromCellId) === null || moveId(a.toCellId) === null
     await db.cells.bulkDelete(del)
     await db.cells.bulkPut(put)
-    await db.adjustments.bulkPut(adjusted.map((a) => ({ ...a, fromCellId: moveId(a.fromCellId), toCellId: moveId(a.toCellId) })))
+    await db.adjustments.bulkDelete(adjusted.filter(lost).map((a) => a.id))
+    await db.adjustments.bulkPut(adjusted.filter((a) => !lost(a)).map((a) => ({ ...a, fromCellId: target(a.fromCellId), toCellId: target(a.toCellId) })))
   })
-  remember('가로 스캔 바로잡기', before, { addAdj: adjusted })
-  set({ cells: new Map(cells.map((c) => [c.id, c])), current: current && move(current), dirty: true })
+  remember(label, before, { addAdj: adjusted })
+  set({ cells: new Map(cells.map((c) => [c.id, c])), current, dirty: true })
   rejudge()
   await savePosition()
+  return true
+}
+
+// 가로로 스캔한 면을 바로잡는다. 스캔한 순서는 그대로 두고 칸만 실제 자리로 옮긴다 (FR-415)
+export async function fixRowScan(shelfId: string, face: Face) {
+  const { shelves, current } = get()
+  const shelf = shelves.find((s) => s.id === shelfId)
+  if (!shelf) return
+  const seq = makeSeq(shelves)
+  const move = (r: CellRef): CellRef => (r.shelfId === shelfId && r.face === face && seq(r) !== null ? rowwiseCell(r, shelf) : r)
+  if (!(await relocate('가로 스캔 바로잡기', (id) => cellId(move(parseCellId(id))), current && move(current)))) return toast('자리가 바뀔 칸이 없어요')
   showResult({ kind: 'info', label: '가로 스캔 바로잡기', title: `${shelf.no}번 서가 ${faceName(face)}`, message: '스캔한 순서대로 칸을 가로로 다시 놓았어요. Ctrl+Z로 되돌릴 수 있어요' })
+}
+
+// 다른 면이나 서가에 잘못 스캔한 칸들의 기록을 from[i] → to[i]로 옮긴다. 받는 칸에 있던 기록은 swap이면 내용을 옮겨 비게 된 칸으로 보내고, 아니면 지운다 (FR-416)
+export async function moveCells(from: CellRef[], to: CellRef[], swap: boolean) {
+  const { shelves, current } = get()
+  const at = (list: CellRef[]) => list.findIndex((r) => current && cellId(r) === cellId(current))
+  if (at(from) < 0 && at(to) >= 0) await finishCell() // 스캔하던 칸의 기록이 다른 칸으로 밀려나므로 완료로 남긴다
+  const { cells } = get()
+  const plan = planMove(cells, from, to, swap)
+  // 스캔하던 칸을 옮겼으면 따라가고, 옮길 칸들 바로 다음의 빈 칸에 있었으면 옮긴 칸들 바로 다음 칸에서 이어 스캔한다
+  const after = nextCell(from.at(-1)!, shelves)
+  const follow = to[at(from)] ?? (after && at([after]) === 0 && !hasRecord(cells.get(cellId(after))) ? nextCell(to.at(-1)!, shelves) : null)
+  if (!(await relocate('칸 옮기기', (id) => (plan.has(id) ? plan.get(id)! : id), follow ?? current))) return
+  showResult({ kind: 'info', label: '칸 옮기기', title: `${from.length}칸`, message: `${describeCell(to[0], shelves)}부터 옮겼어요. Ctrl+Z로 되돌릴 수 있어요` })
 }
 
 // 서가 삭제: 그 서가의 칸 기록과 경계 조정 기록도 함께 지운다. 다른 서가 번호는 실제 표지와 맞아야 하므로 그대로 둔다.

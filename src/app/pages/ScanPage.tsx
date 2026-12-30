@@ -12,9 +12,9 @@ import { bookName, moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
 import { hasHangul } from '../../core/input/hangul2eng'
-import { AddBookDialog, BoundaryDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
+import { AddBookDialog, BoundaryDialog, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
 
-type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf'
+type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'move'
 
 export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; icon: string; border: string }> = {
   ok: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'check_circle', border: 'border-ok/60' },
@@ -166,6 +166,7 @@ export function ScanPage() {
         else setDialog('add')
       }
       else if (k === 'F8') e.preventDefault(), queue(toggleExclude)
+      else if (k === 'F9') e.preventDefault(), setDialog('move')
       else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') e.preventDefault(), queue(undo)
     }
     window.addEventListener('keydown', onKey)
@@ -404,6 +405,7 @@ export function ScanPage() {
           ['F6', '검색'],
           ['F7', '새 책'],
           ['F8', '정렬 제외'],
+          ['F9', '칸 옮기기'],
         ].map(([k, l]) => (
           <span key={k}>
             <kbd className="mono bg-surface border border-line-2 rounded-md px-1.5 py-0.5 mr-1">{k}</kbd>
@@ -422,7 +424,8 @@ export function ScanPage() {
       />
       <SearchDialog open={dialog === 'search'} onClose={() => setDialog(null)} onNew={() => setDialog('add')} />
       <BoundaryDialog open={dialog === 'boundary'} onClose={() => setDialog(null)} />
-      <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} onBoundary={() => setDialog('boundary')} />
+      <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} onBoundary={() => setDialog('boundary')} onMove={() => setDialog('move')} />
+      <MoveCellsDialog open={dialog === 'move'} view={view} onClose={() => setDialog(null)} />
     </div>
   )
 }
@@ -875,7 +878,7 @@ function ShelfMap(p: MapProps) {
         </div>
         <div className="flex items-center gap-1">
           {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
-          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 경계 조정" title="서가 크기 고치기 · 칸 경계 조정">
+          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 옮기기, 칸 경계 조정" title="서가 크기 고치기 · 칸 옮기기 · 칸 경계 조정">
             <Icon name="edit" className="!text-[16px]" />
           </button>
           <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
