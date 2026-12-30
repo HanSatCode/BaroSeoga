@@ -129,13 +129,14 @@ interface Undo extends Pick<State, 'shelves' | 'cells' | 'current'> {
   title?: string // 책을 다룬 동작이면 그 책
   addAdj?: Adjustment[] // 되돌릴 때 다시 넣을 경계 조정 기록
   delAdj?: string[] // 되돌릴 때 지울 경계 조정 기록
+  away?: { put: Cell[]; del: string[] } // 되돌릴 때 다른 자료실에 다시 넣고 지울 칸
 }
 // 새로고침하거나 자료실을 바꾸면 비운다. shortcut: 최근 50번까지만, 더 멀리 되돌려야 하면 늘린다
 let undos: Undo[] = []
 
 // 동작이 저장된 뒤에 부른다. before는 동작 전 상태(get()).
 // 되돌리기는 서가·칸을 통째로 before로 맞추므로, 서가나 칸을 바꾸는 동작은 빠짐없이 남겨야 한다.
-function remember(label: string, { shelves, cells, current }: State, more?: Pick<Undo, 'title' | 'addAdj' | 'delAdj'>) {
+function remember(label: string, { shelves, cells, current }: State, more?: Partial<Undo>) {
   undos = [...undos, { label, shelves, cells, current, ...more }].slice(-50)
 }
 
@@ -150,8 +151,8 @@ export async function undo() {
     await db.transaction('rw', db.shelves, db.cells, db.adjustments, async () => {
       await db.shelves.bulkDelete(shelves.del)
       await db.shelves.bulkPut(shelves.put)
-      await db.cells.bulkDelete(cells.del)
-      await db.cells.bulkPut(cells.put)
+      await db.cells.bulkDelete([...cells.del, ...(u.away?.del ?? [])])
+      await db.cells.bulkPut([...cells.put, ...(u.away?.put ?? [])])
       await db.adjustments.bulkDelete(u.delAdj ?? [])
       await db.adjustments.bulkPut(u.addAdj ?? [])
     })
@@ -265,6 +266,7 @@ export async function deleteRoom(roomId: string) {
   await db.kv.bulkDelete([listFileKey(roomId), mergedFilesKey(roomId), arrivalFilesKey(roomId), settledKey(roomId)])
   const rooms = get().rooms.filter((r) => r.id !== roomId)
   set({ rooms, books })
+  if (undos.some((u) => u.away)) undos = [] // 지운 자료실과 주고받은 칸은 되돌릴 수 없다
   if (get().roomId !== roomId) return
   if (rooms[0]) return selectRoom(rooms[0].id)
   set({ roomId: null, shelves: [], cells: new Map(), current: null, result: null })
@@ -495,30 +497,38 @@ export async function updateShelf(shelf: Shelf) {
 }
 
 // 칸 기록을 통째로 다른 칸으로 옮긴다. moveId는 칸 id를 받아 그 기록이 갈 칸 id를 돌려주고, null이면 기록을 지운다. 바뀔 칸이 없으면 false를 돌려준다
-async function relocate(label: string, moveId: (id: string) => string | null, current: CellRef | null) {
+// 다른 자료실과 주고받을 때는 그 자료실의 칸(away)과 각 서가가 속한 자료실(rooms)도 넘긴다
+async function relocate(label: string, moveId: (id: string) => string | null, current: CellRef | null, away: Cell[] = [], rooms = new Map<string, string>()) {
   const before = get()
+  const all = [...before.cells.values(), ...away]
   const target = (id: string) => moveId(id) ?? id
+  const roomOf = (id: string) => rooms.get(parseCellId(id).shelfId)
+  const apart = (a: string, b: string) => !!roomOf(a) && !!roomOf(b) && roomOf(a) !== roomOf(b)
   // 옮긴 책 기록과 경계 조정 기록에도 칸 id가 들어 있어 함께 바꾼다. 바뀌지 않은 칸은 같은 객체로 두어 다시 저장하지 않는다
-  const cells = [...before.cells.values()].flatMap((c): Cell | [] => {
+  const cells = all.flatMap((c): Cell | [] => {
     const id = moveId(c.id)
     if (id === null) return []
-    const stale = c.fixed?.some((m) => m.targetCellId && target(m.targetCellId) !== m.targetCellId)
-    if (id === c.id && !stale) return c
-    return { ...c, ...parseCellId(id), id, ...(c.fixed && { fixed: c.fixed.map((m) => ({ ...m, targetCellId: m.targetCellId && target(m.targetCellId) })) }) }
+    const goal = (to?: string) => (to && !apart(target(to), id) ? target(to) : undefined) // 두 칸이 다른 자료실로 갈라지면 책이 간 칸은 비워 둔다
+    if (id === c.id && !c.fixed?.some((m) => goal(m.targetCellId) !== m.targetCellId)) return c
+    return { ...c, ...parseCellId(id), id, roomId: roomOf(id) ?? c.roomId, ...(c.fixed && { fixed: c.fixed.map((m) => ({ ...m, targetCellId: goal(m.targetCellId) })) }) }
   })
-  const { put, del } = diffById(before.cells.values(), cells)
+  const { put, del } = diffById(all, cells)
   if (!put.length && !del.length) return false
   let adjusted: Adjustment[] = []
   await db.transaction('rw', db.cells, db.adjustments, async () => {
     adjusted = await db.adjustments.filter((a) => moveId(a.fromCellId) !== a.fromCellId || moveId(a.toCellId) !== a.toCellId).toArray()
-    const lost = (a: Adjustment) => moveId(a.fromCellId) === null || moveId(a.toCellId) === null
+    const lost = (a: Adjustment) => moveId(a.fromCellId) === null || moveId(a.toCellId) === null || apart(target(a.fromCellId), target(a.toCellId))
     await db.cells.bulkDelete(del)
     await db.cells.bulkPut(put)
     await db.adjustments.bulkDelete(adjusted.filter(lost).map((a) => a.id))
-    await db.adjustments.bulkPut(adjusted.filter((a) => !lost(a)).map((a) => ({ ...a, fromCellId: target(a.fromCellId), toCellId: target(a.toCellId) })))
+    await db.adjustments.bulkPut(adjusted.filter((a) => !lost(a)).map((a) => ({ ...a, roomId: roomOf(target(a.fromCellId)) ?? a.roomId, fromCellId: target(a.fromCellId), toCellId: target(a.toCellId) })))
   })
-  remember(label, before, { addAdj: adjusted })
-  set({ cells: new Map(cells.map((c) => [c.id, c])), current, dirty: true })
+  const here = (c: Cell) => c.roomId === before.roomId
+  remember(label, before, {
+    addAdj: adjusted,
+    ...(rooms.size > 0 && { away: diffById(cells.filter((c) => !here(c)), away) }),
+  })
+  set({ cells: new Map(cells.filter(here).map((c) => [c.id, c])), current, dirty: true })
   rejudge()
   await savePosition()
   return true
@@ -535,18 +545,51 @@ export async function fixRowScan(shelfId: string, face: Face) {
   showResult({ kind: 'info', label: '가로 스캔 바로잡기', title: `${shelf.no}번 서가 ${faceName(face)}`, message: '스캔한 순서대로 칸을 가로로 다시 놓았어요. Ctrl+Z로 되돌릴 수 있어요' })
 }
 
-// 다른 면이나 서가에 잘못 스캔한 칸들의 기록을 from[i] → to[i]로 옮긴다. 받는 칸에 있던 기록은 swap이면 내용을 옮겨 비게 된 칸으로 보내고, 아니면 지운다 (FR-416)
+// 다른 면·서가·자료실에 잘못 스캔한 칸들의 기록을 from[i] → to[i]로 옮긴다. from과 to는 저마다 한 자료실의 칸이어야 한다.
+// 받는 칸에 있던 기록은 swap이면 내용을 옮겨 비게 된 칸으로 보내고, 아니면 지운다 (FR-416). 옮길 수 없으면 알리고 false를 돌려준다
 export async function moveCells(from: CellRef[], to: CellRef[], swap: boolean) {
-  const { shelves, current } = get()
+  const { shelves, current, roomId, rooms } = get()
   const at = (list: CellRef[]) => list.findIndex((r) => current && cellId(r) === cellId(current))
-  if (at(from) < 0 && at(to) >= 0) await finishCell() // 스캔하던 칸의 기록이 다른 칸으로 밀려나므로 완료로 남긴다
-  const { cells } = get()
+  const all = await db.shelves.toArray()
+  const owner = new Map(all.map((s) => [s.id, s.roomId]))
+  const [src, dst] = [from, to].map((list) => owner.get(list[0].shelfId)!)
+  const others = [...new Set([src, dst])].filter((id) => id !== roomId)
+  // 스캔하던 칸의 기록이 다른 칸으로 밀려나거나 다른 자료실로 가면 완료로 남긴다
+  if (src !== dst ? at([...from, ...to]) >= 0 : at(from) < 0 && at(to) >= 0) await finishCell()
+  const away = others.length ? await db.cells.where('roomId').anyOf(others).toArray() : []
+  const cells = new Map([...get().cells, ...away.map((c) => [c.id, c] as const)])
   const plan = planMove(cells, from, to, swap)
-  // 스캔하던 칸을 옮겼으면 따라가고, 옮길 칸들 바로 다음의 빈 칸에 있었으면 옮긴 칸들 바로 다음 칸에서 이어 스캔한다
+  const moveId = (id: string) => (plan.has(id) ? plan.get(id)! : id)
+  // 한 자료실에서 책은 한 칸에만 있어야 한다. 어느 칸이 맞는지 앱은 알 수 없으니 옮기지 않고 알린다
+  if (src !== dst) {
+    const seen = new Set<string>()
+    const twice = [...cells.values()].flatMap((c) => {
+      const id = moveId(c.id)
+      const room = id && (owner.get(parseCellId(id).shelfId) ?? c.roomId)
+      return room ? c.barcodes.filter((b) => seen.has(room + b) || !seen.add(room + b)) : []
+    })
+    if (twice.length) {
+      toast(`옮기면 책 ${twice.length}권이 한 자료실에 두 번 들어가요 (${bookName(get().books, twice[0]) || twice[0]}). 한쪽 칸에서 뺀 뒤 옮겨 주세요`, 'bad')
+      return false
+    }
+  }
+  // 스캔하던 칸을 옮겼으면 따라가고, 옮길 칸들 바로 다음의 빈 칸에 있었으면 옮긴 칸들 바로 다음 칸에서 이어 스캔한다. 다른 자료실로 옮기면 보던 칸에 그대로 있는다
   const after = nextCell(from.at(-1)!, shelves)
-  const follow = to[at(from)] ?? (after && at([after]) === 0 && !hasRecord(cells.get(cellId(after))) ? nextCell(to.at(-1)!, shelves) : null)
-  if (!(await relocate('칸 옮기기', (id) => (plan.has(id) ? plan.get(id)! : id), follow ?? current))) return
-  showResult({ kind: 'info', label: '칸 옮기기', title: `${from.length}칸`, message: `${describeCell(to[0], shelves)}부터 옮겼어요. Ctrl+Z로 되돌릴 수 있어요` })
+  const follow = others.length ? null : (to[at(from)] ?? (after && at([after]) === 0 && !hasRecord(cells.get(cellId(after))) ? nextCell(to.at(-1)!, shelves) : null))
+  if (!(await relocate('칸 옮기기', moveId, follow ?? current, away, others.length ? owner : undefined))) return true
+  const name = others.length ? `${rooms.find((r) => r.id === dst)?.name} ` : ''
+  showResult({ kind: 'info', label: '칸 옮기기', title: `${from.length}칸`, message: `${name}${describeCell(to[0], all)}${from.length > 1 ? '부터' : '으로'} 옮겼어요. Ctrl+Z로 되돌릴 수 있어요` })
+  return true
+}
+
+// 열어 두지 않은 자료실 끝에 서가를 하나 더한다. 칸을 옮겨 받을 자리가 모자랄 때 쓴다. 크기는 그 자료실의 마지막 서가를 따른다
+export async function addShelfTo(roomId: string) {
+  const last = (await db.shelves.where('roomId').equals(roomId).sortBy('no')).at(-1)
+  const { rows, cols } = last ?? get().settings.defaultShelfSize
+  const shelf: Shelf = { id: uid(), roomId, no: (last?.no ?? 0) + 1, rows, cols, faces: last?.faces ?? 2 }
+  await db.shelves.add(shelf)
+  set({ dirty: true })
+  return shelf
 }
 
 // 서가 삭제: 그 서가의 칸 기록과 경계 조정 기록도 함께 지운다. 다른 서가 번호는 실제 표지와 맞아야 하므로 그대로 둔다.

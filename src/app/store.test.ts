@@ -294,6 +294,68 @@ it('다른 면에 스캔한 칸들을 옮기고, 받는 칸의 기록은 바꾸�
   expect(await books()).toBe('C - - A / B - - -')
 })
 
+it('다른 자료실로 칸을 옮기면 경계 조정 기록도 따라가고, 되돌리면 두 자료실이 모두 돌아온다', async () => {
+  const one = S().roomId!
+  const at = (shelfId: string, row: number) => ({ shelfId, face: 'A' as const, row, col: 1 })
+  const [s1] = S().shelves
+  await app.createRoom('2실')
+  const two = S().roomId!
+  expect(S().shelves).toEqual([])
+  const s2 = await app.addShelfTo(two) // 서가가 없던 자료실
+  expect(s2).toMatchObject({ no: 1, rows: 2, cols: 2, faces: 2 })
+  expect((await app.addShelfTo(two)).no).toBe(2)
+
+  await app.selectRoom(one)
+  const own = await app.addManualBook({ barcode: 'M1', callNumber: '100 ㄱ1', title: '직접 추가한 책' })
+  await app.gotoCell(at(s1.id, 1))
+  for (const b of ['A', own.barcode]) await app.scan(b)
+  await app.nextCellAction()
+  await app.scan('B')
+  await app.adjustBoundary(1, true) // 둘째 칸의 책을 셋째 칸(다음 줄)으로 넘긴 기록
+  await app.scan('C')
+  const saved = async () => {
+    const [cells, adjustments, books] = await Promise.all([db.cells.toArray(), db.adjustments.toArray(), db.books.toArray()])
+    return { cells: cells.sort((a, b) => a.id.localeCompare(b.id)), adjustments, books }
+  }
+  const where = async (room: string) => (await db.cells.where('roomId').equals(room).toArray()).filter((c) => c.barcodes.length).map((c) => `${c.shelfId === s1.id ? 1 : 2}실 ${c.row}단 ${c.col}칸 ${c.barcodes.join('')} ${c.status}`).sort()
+  const start = S().current
+  const old = await saved()
+
+  // 첫 칸만 옮긴다. 보던 칸은 그대로 있다
+  expect(await app.moveCells([at(s1.id, 1)], [at(s2.id, 2)], true)).toBe(true)
+  expect(await where(two)).toEqual(['2실 2단 1칸 AM1 done'])
+  expect([...S().cells.values()].every((c) => c.roomId === one)).toBe(true)
+  expect(S().current).toEqual(start)
+  await app.undo()
+  expect(await saved()).toEqual(old)
+
+  // 스캔하던 칸을 옮기면 완료로 남기고, 경계 조정한 두 칸이 갈라지면 그 기록은 지운다
+  const twoCells = [at(s1.id, 1), at(s1.id, 2)]
+  await app.moveCells(twoCells, [at(s2.id, 1), at(s2.id, 2)], true)
+  expect((await where(two)).every((c) => c.endsWith('done'))).toBe(true)
+  expect(await db.adjustments.count()).toBe(0)
+  await app.undo()
+  expect(await db.adjustments.count()).toBe(1)
+
+  // 받을 자료실에 이미 스캔한 책이면 옮기지 않는다
+  await app.selectRoom(two)
+  await app.gotoCell(at(s2.id, 1))
+  await app.scan('A')
+  const before = await saved()
+  expect(await app.moveCells([at(s1.id, 1)], [at(s2.id, 2)], true)).toBe(false)
+  expect((await saved()).cells.map((c) => c.barcodes)).toEqual(before.cells.map((c) => c.barcodes))
+  // 그 칸을 덮어쓰거나 서로 바꾸면 겹치지 않는다. 다른 자료실에서 가져올 수도 있다
+  await app.moveCells([at(s1.id, 1)], [at(s2.id, 1)], true)
+  expect(S().cells.get(cellId(at(s2.id, 1)))!.barcodes).toEqual(['A', 'M1'])
+  expect((await db.cells.get(cellId(at(s1.id, 1))))).toMatchObject({ roomId: one, barcodes: ['A'], status: 'done' })
+
+  // 주고받은 자료실을 지우면 되돌리지 않는다
+  await app.deleteRoom(one)
+  await app.undo()
+  expect(S().cells.get(cellId(at(s2.id, 1)))!.barcodes).toEqual(['A', 'M1'])
+  expect(await db.cells.where('roomId').equals(one).count()).toBe(0)
+})
+
 it("'다음 칸'을 누르지 않고 다른 칸이나 새 서가로 넘어가도 스캔한 칸은 완료가 된다", async () => {
   const start = S().current!
   const status = (c = start) => S().cells.get(cellId(c))?.status
