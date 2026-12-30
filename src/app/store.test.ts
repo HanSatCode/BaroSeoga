@@ -512,7 +512,8 @@ it('도서 목록에 이미 있는 책도 스캔되지 않았으면 신착 책�
 })
 
 it('신착DB 파일은 더할 때마다 남아 결과 엑셀에서 찾아볼 수 있다', async () => {
-  const [list, one, two] = ['목록', '신착1', '신착2'].map((n) => new File([n], n, { lastModified: 1 }))
+  // Node 22는 File을 복제하면 이름을 잃어 배포 서버에서만 실패한다. 그래서 파일을 구분할 때 보는 값만 담는다
+  const [list, one, two] = ['목록', '신착1', '신착2'].map((name) => ({ name, size: 1, lastModified: 1 }) as File)
   await app.rememberListFile(list)
   for (const f of [one, two, one]) await app.rememberArrivalsFile(f)
   await app.importBooks(LIST)
