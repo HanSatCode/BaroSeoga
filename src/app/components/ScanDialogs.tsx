@@ -38,8 +38,8 @@ export function AddBookDialog({ open, barcode, onClose }: { open: boolean; barco
   async function save() {
     try {
       const book = await addManualBook({ barcode: code, callNumber: call, title })
-      if (barcode) announce(book.barcode) // 이미 칸에 있으니 판정만 다시
-      else await scan(book.barcode) // 지금 칸에 꽂혀 있는 책으로 추가
+      if (!barcode) await scan(book.barcode) // 지금 칸에 꽂혀 있는 책으로 추가
+      else if (useApp.getState().page === 'scan') announce(book.barcode) // 이미 칸에 있으니 판정만 다시. 결과보기에서는 다른 칸 책일 수 있어 알리지 않는다
       toast(`'${book.title}'을(를) 직접 추가했어요`, 'ok')
       onClose()
     } catch (e) {

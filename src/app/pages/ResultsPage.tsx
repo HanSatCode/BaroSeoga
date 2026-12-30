@@ -6,6 +6,7 @@ import { buildReport, type Report, type RoomData } from '../../core/export/repor
 import { listRows, reportXlsx } from '../../core/export/xlsx'
 import { readInWorker } from '../components/ImportDialog'
 import { SendDialog } from '../components/SendDialog'
+import { AddBookDialog } from '../components/ScanDialogs'
 import { describeCell, parseCellId } from '../../core/layout/traverse'
 import { moveText } from '../../core/judge/text'
 import type { Book } from '../../core/types'
@@ -24,6 +25,7 @@ export function ResultsPage() {
   const [data, setData] = useState<RoomData[] | null>(null)
   const [tab, setTab] = useState<Tab>('moves')
   const [sending, setSending] = useState(false)
+  const [adding, setAdding] = useState<string | null>(null) // 도서 추가 창에 띄운 미등록 바코드
   const [picks, setPicks] = useState<Set<string>>(new Set()) // 왼쪽에서 체크한 서가. 비어 있으면 자료실 전체
   const restoreRef = useRef<HTMLInputElement>(null)
 
@@ -99,7 +101,7 @@ export function ResultsPage() {
     { value: 'manual', icon: 'edit', label: '직접 추가', n: manual.length, sub: '직접 입력해 넣은 책' },
   ]
   const count = tabs.find((t) => t.value === tab)!.n
-  const heads = { moves: ['스캔한 곳', '구분', movesLabel, '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['스캔한 곳', '등록번호'], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
+  const heads = { moves: ['스캔한 곳', '구분', movesLabel, '할 일'], missing: ['서명', '청구기호', '등록번호'], unknown: ['스캔한 곳', '등록번호', ''], manual: ['서명', '청구기호', '등록번호', ''] }[tab]
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -245,6 +247,13 @@ export function ResultsPage() {
                         <span className="mono">{u.barcode}</span>
                         {books.has(u.barcode) && <span className="ml-2 px-2 py-1 rounded-md text-xs font-bold bg-soft text-primary whitespace-nowrap">추가함</span>}
                       </td>
+                      <td className="px-4 py-1.5 text-right">
+                        {!books.has(u.barcode) && (
+                          <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setAdding(u.barcode)} aria-label={`${u.barcode} 추가`}>
+                            추가
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 {(tab === 'missing' || tab === 'manual') &&
@@ -280,6 +289,7 @@ export function ResultsPage() {
         </div>
       </section>
 
+      <AddBookDialog open={!!adding} barcode={adding} onClose={() => setAdding(null)} />
       <WorkOrder r={r} />
 
     </div>
