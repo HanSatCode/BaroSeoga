@@ -536,6 +536,10 @@ it('꽂을 책은 비울 때까지 모이고, 예전에 덮어써 사라진 기�
   await app.settleArrivals()
   expect(await sent()).toBe('MNZ') // 자리를 아는 책이 없는 묶음을 반영해도 그대로다
 
+  await add(book('K', 102.5))
+  await app.settleArrivals(true) // 앞서 반영한 책을 다 꽂았다고 하면 이번 책만 남는다
+  expect(await sent()).toBe('K')
+
   await db.kv.put({ key: 'settled', value: ['Z'] }) // 예전 버전이 덮어쓴 기록
   expect(await sent()).toBe('Z')
   await app.importArrivals([n, m, z]) // 처음 더하는 파일이면 칸에 있는 책은 스캔한 책이라 담지 않는다

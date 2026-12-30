@@ -27,6 +27,7 @@ export function StartPage() {
   const [clearing, setClearing] = useState(false)
   const [clearingArrivals, setClearingArrivals] = useState(false)
   const [settling, setSettling] = useState(false)
+  const [shelvedAll, setShelvedAll] = useState(false) // 앞서 반영한 책을 다 꽂았는지. 반영하는 창에서 고른다
   const [settled, setSettled] = useState<string[]>([]) // 도서 목록에 반영한 신착 책. 꽂을 자리를 QR로 보낸다
   const [sending, setSending] = useState(false)
   const [clearingSettled, setClearingSettled] = useState(false)
@@ -337,7 +338,7 @@ export function StartPage() {
                 }
                 {arrived > 0 ? (
                   <Num key="settle" label="신착 책" value={arrived} on className="sm:basis-0">
-                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSettling(true)}>
+                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => (setShelvedAll(false), setSettling(true))}>
                       <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
                     </button>
                     <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
@@ -469,10 +470,23 @@ export function StartPage() {
       <ConfirmDialog
         open={settling}
         title="도서 목록에 반영"
-        message={`신착 책 ${arrived.toLocaleString()}권을 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
+        message={
+          <>
+            {`신착 책 ${arrived.toLocaleString()}권을 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
+            {settled.length > 0 && (
+              <label className="mt-4 tile p-3.5 flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" className="w-4 h-4 mt-1 accent-primary shrink-0" checked={shelvedAll} onChange={(e) => setShelvedAll(e.target.checked)} />
+                <span>
+                  <b className="block text-ink">전에 반영한 {settled.length.toLocaleString()}권은 다 꽂았어요</b>
+                  체크하면 새 책만 QR로 보내고, 그대로 두면 함께 보내요.
+                </span>
+              </label>
+            )}
+          </>
+        }
         action={{ label: '반영', icon: 'library_books' }}
         onConfirm={async () => {
-          const { unknown } = await settleArrivals()
+          const { unknown } = await settleArrivals(shelvedAll)
           toast(`신착 책 ${arrived.toLocaleString()}권을 반영했어요${unknown ? `. ${unknown.toLocaleString()}권은 아직 스캔하지 않은 구간이라 직접 꽂아야 해요` : ''}`, 'ok')
           const todo = await settledBooks()
           setSettled(todo)

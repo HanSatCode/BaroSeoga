@@ -419,13 +419,14 @@ async function findPlaces(before: State, waiting: Book[]) {
 }
 
 // 신착 책을 모두 도서 목록에 반영하고 스캔한 칸의 제자리에 넣는다. 지금 자료실에서 자리를 못 찾은 책은 다른 자료실에서도 찾는다. 아직 스캔하지 않은 구간의 책은 목록에만 반영한다. 칸에 넣은 권수와 칸을 모르는 권수를 돌려준다 (FR-113)
-export async function settleArrivals() {
+// shelvedAll: 앞서 반영한 책을 다 꽂았다. 꽂을 책 기록에 이번 책만 남긴다
+export async function settleArrivals(shelvedAll = false) {
   const scanned = await scannedBarcodes()
   const before = get()
   const waiting = [...before.books.values()].filter((b) => b.source === 'new' && !scanned.has(b.barcode))
   const { moved, away, undoAway, rest } = await findPlaces(before, waiting)
   const books = mergeArrivals(before.books)
-  const unsent = await settledBooks() // 앞서 반영했지만 아직 다 꽂았다고 하지 않은 책
+  const unsent = shelvedAll ? [] : await settledBooks() // 앞서 반영했지만 아직 다 꽂았다고 하지 않은 책
   await db.transaction('rw', db.books, db.cells, db.kv, async () => {
     await saveBooks(books)
     await db.cells.bulkPut([...moved, ...away])
