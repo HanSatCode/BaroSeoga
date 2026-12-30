@@ -10,6 +10,8 @@ import { db } from '../db/schema'
 import * as app from './store'
 import type { Book } from '../core/types'
 import { buildReport } from '../core/export/report'
+import { buildLocationDb } from '../core/export/locationDb'
+import { indexRoom, locate } from '../core/guide/locate'
 import { cellMoves } from '../core/judge/cell'
 import { compare } from '../core/callnumber/compare'
 import { cellId, parseCellId } from '../core/layout/traverse'
@@ -291,6 +293,190 @@ it('직접 추가: 한글 상태로 스캔한 바코드를 되돌리고, 지운 
   await app.scan(t.barcode)
   await app.deleteManualBook(t.barcode)
   expect((await app.addManualBook({ callNumber: '100 ㄱ1', title: '새 책' })).barcode).toBe('TMP-0002')
+})
+
+it('신착DB: 목록은 그대로 두고 더하며, 위치 DB로 내보내면 휴대폰이 꽂을 자리를 찾는다', async () => {
+  for (const b of ['A', 'B', 'N']) await app.scan(b) // N은 먼저 꽂혀 있던 신착 책
+  await app.importBooks([book('A', 100), book('B', 101), book('C', 104)])
+  await app.scan('C')
+  expect(await app.importArrivals([book('A', 999), book('M', 103), book('N', 102)])).toBe(2)
+  expect(S().books.get('A')!.callNumber).toBe('100 ㄱ1') // 이미 목록에 있는 책은 바꾸지 않는다
+  expect(S().judgement.verdicts.get('N')).toEqual({ kind: 'ok' })
+
+  const data = await app.loadRooms()
+  const guide = indexRoom(buildLocationDb(data, S().books, ''), S().roomId!)!
+  expect(locate(guide, 'M')).toMatchObject({ kind: 'insert', left: 'N', right: 'C' })
+  await app.nextCellAction()
+  expect(buildReport((await app.loadRooms())[0], S().books, S().settings).missing).toEqual([]) // 아직 안 꽂은 M을 분실로 보이게 하지 않는다
+
+  // 새 목록에 들어 있어도 스캔하기 전이면 반영을 기다리는 신착 책이고, 이미 스캔했으면 목록 책이 된다
+  await app.importBooks([...LIST, book('M', 103), book('N', 102)])
+  expect([S().books.get('M')!.source, S().books.get('N')!.source]).toEqual(['new', 'list'])
+  expect(S().books.get('M')!.roomIds).toEqual([S().roomId])
+  await app.importBooks([]) // 목록을 지워도 신착 책은 남는다
+  expect([...S().books.keys()]).toEqual(['M'])
+  await app.importArrivals([book('N', 102)])
+
+  // 신착 책을 지우면 이 자료실 몫만 빠진다. 도서 목록은 그대로고 다른 자료실 몫도 남는다
+  const first = S().roomId!
+  await app.createRoom('2실')
+  await app.importBooks([book('A', 100)])
+  await app.importArrivals([book('N', 102)])
+  await app.clearArrivals()
+  expect(S().books.get('N')!.roomIds).toEqual([first])
+  await app.selectRoom(first)
+  await app.clearArrivals()
+  expect((await db.books.toArray()).map((b) => b.barcode)).toEqual(['A'])
+})
+
+const missing = async () => buildReport((await app.loadRooms())[0], S().books, S().settings).missing.map((b) => b.barcode)
+
+it('신착 책을 반영하면 목록 책이 되고 스캔한 칸의 제자리에 들어간다', async () => {
+  for (const b of ['A', 'B', 'C', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  await app.importArrivals([book('N', 101), book('M', 99), book('Z', 900)])
+  expect(await missing()).toEqual([])
+  expect(await app.settleArrivals()).toEqual({ placed: 1, unknown: 2 }) // M과 Z는 스캔한 책의 범위 밖이라 목록에만 반영한다
+  expect((await db.books.toArray()).filter((b) => b.source === 'new')).toEqual([])
+  expect(await missing()).toEqual([]) // 스캔하지 않은 구간의 책을 분실로 보이게 하지 않는다
+  expect((await db.cells.toArray()).map((c) => c.barcodes.join('')).join()).toBe('ABNCD')
+  expect(['N', 'C'].map((b) => S().judgement.verdicts.get(b)!.kind)).toEqual(['ok', 'ok'])
+  await app.undo() // 잘못 눌렀으면 칸 기록을 되돌리고 신착DB를 다시 더할 수 있다
+  expect([...S().cells.values()].map((c) => c.barcodes.join('')).join('')).toBe('ABCD')
+  expect(await app.importArrivals([book('N', 101)])).toBe(1)
+  await app.settleArrivals()
+
+  await app.importBooks(LIST) // 톱니바퀴로 목록 설정을 다시 해도 원본 파일에는 N이 없다
+  expect(S().books.has('N')).toBe(true)
+  await app.clearArrivals() // 신착 책을 지워도 이미 반영한 책은 남는다
+  expect(S().books.has('N')).toBe(true)
+  await app.importBooks([])
+  expect(await db.books.count()).toBe(0)
+})
+
+it('반영한 신착 책은 그 책과 옆 책만 담아 휴대폰에 보낸다', async () => {
+  for (const b of ['A', 'B', 'C', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  expect(await app.settledBooks()).toEqual([])
+  await app.importArrivals([book('N', 101.2), book('M', 101.1), book('Z', 900)])
+  await app.settleArrivals()
+  const todo = await app.settledBooks()
+  expect(todo).toEqual(['M', 'N', 'Z'])
+
+  const small = await app.locationDb(todo)
+  expect(small.todo).toEqual(['M', 'N', 'Z'])
+  expect(Object.keys(small.books).sort()).toEqual(['B', 'C', 'M', 'N', 'Z'])
+  const guide = indexRoom(small, S().roomId!)!
+  expect(locate(guide, 'M')).toMatchObject({ kind: 'found', left: 'B', right: 'C' }) // 아직 안 꽂은 N 옆이라고 하지 않는다
+  expect(locate(guide, 'N')).toMatchObject({ kind: 'found', left: 'B', right: 'C' }) // M을 먼저 꽂았는지 알 수 없다
+  expect(locate(guide, 'Z')).toEqual({ kind: 'none', barcode: 'Z' }) // 스캔한 범위 밖이라 안내하지 않지만 휴대폰에서 스캔은 된다
+  expect((await app.locationDb()).todo).toBeUndefined()
+
+  await app.undo() // 칸 기록만 되돌려도 꽂을 자리는 안내한다
+  expect(locate(indexRoom(await app.locationDb(await app.settledBooks()), S().roomId!)!, 'M')).toMatchObject({ kind: 'insert', left: 'B', right: 'C' })
+  await app.importArrivals([book('N', 101.2)]) // 신착DB로 다시 더하면 반영하기 전으로 돌아간다
+  expect(await app.settledBooks()).toEqual(['M', 'Z'])
+})
+
+it('꽂을 책은 비울 때까지 모이고, 예전에 덮어써 사라진 기록은 같은 신착DB를 다시 더하면 되살아난다', async () => {
+  fakeFolder()
+  const [n, m, z] = [book('N', 101.2), book('M', 101.1), book('Z', 900)]
+  const file = { name: '신착.xlsx', size: 1, lastModified: 1 } as File
+  const add = async (...list: Book[]) => app.importArrivals(list, await app.rememberArrivalsFile(file))
+  const sent = async () => (await app.settledBooks()).join('')
+  for (const b of ['A', 'B', 'C', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  await add(n)
+  await app.settleArrivals()
+  await add(m, z)
+  await app.settleArrivals()
+  expect(await sent()).toBe('MNZ') // 두 번째 반영이 N을 밀어내지 않는다
+  await add(z)
+  await app.settleArrivals()
+  expect(await sent()).toBe('MNZ') // 자리를 아는 책이 없는 묶음을 반영해도 그대로다
+
+  await db.kv.put({ key: `settled:${S().roomId}`, value: ['Z'] }) // 예전 버전이 덮어쓴 기록
+  expect(await sent()).toBe('Z')
+  await app.importArrivals([n, m, z]) // 처음 더하는 파일이면 칸에 있는 책은 스캔한 책이라 담지 않는다
+  await app.settleArrivals()
+  expect(await sent()).toBe('Z')
+  await add(n, m, z)
+  await app.settleArrivals()
+  expect(await sent()).toBe('MNZ')
+
+  const first = S().roomId!
+  await app.createRoom('2실')
+  await app.mergeRooms([S().roomId!, first])
+  expect(await sent()).toBe('MNZ') // 자료실을 합쳐도 따라온다
+  await app.clearSettled()
+  await add(n, m, z)
+  await add(n, m, z)
+  expect(await sent()).toBe('') // 칸에 넣은 책은 비운 뒤에 신착DB를 다시 더해도 돌아오지 않는다
+})
+
+it('스캔하지 않은 구간의 신착 책도 반영해 휴대폰에 보내고, 그 구간을 스캔하면 자리를 안내한다', async () => {
+  const at = (row: number, col: number) => app.gotoCell({ ...S().current!, row, col })
+  const waiting = () => [...S().books.values()].flatMap((b) => (b.source === 'new' ? b.barcode : []))
+  const arrivals = [book('N', 101.5), book('M', 99), book('Z', 900)]
+  await app.scan('B')
+  await at(1, 2)
+  await app.scan('C')
+  await at(2, 1)
+  await app.importArrivals(arrivals)
+  // N은 앞뒤 책 사이에 스캔하지 않은 칸이 있고, M과 Z는 스캔한 책의 범위 밖이다
+  expect(await app.settleArrivals()).toEqual({ placed: 0, unknown: 3 })
+  expect(waiting()).toEqual([])
+  const kinds = async () => {
+    const guide = indexRoom(await app.locationDb(await app.settledBooks()), S().roomId!)!
+    return ['M', 'N', 'Z'].map((b) => locate(guide, b).kind)
+  }
+  expect(await app.settledBooks()).toEqual(['M', 'N', 'Z'])
+  expect(await kinds()).toEqual(['none', 'none', 'none']) // 자리를 어림하지 않고 직접 꽂게 한다
+
+  await app.markEmpty()
+  expect(await kinds()).toEqual(['none', 'insert', 'none']) // 다시 반영하지 않아도 안내한다
+  expect(await app.importArrivals(arrivals)).toBe(3)
+  expect(await app.settleArrivals()).toEqual({ placed: 1, unknown: 2 })
+  expect([...S().cells.values()].map((c) => c.barcodes.join('')).join('')).toBe('BNC')
+  expect(waiting()).toEqual([])
+  expect(await app.settledBooks()).toEqual(['M', 'N', 'Z'])
+})
+
+it('스캔하지 않은 구간의 신착 책은 옆 구간에 꽂을 책이 있어도 휴대폰에서 자리를 어림하지 않는다', async () => {
+  await app.importBooks([...LIST, book('E', 104)])
+  const at = (row: number, col: number) => app.gotoCell({ ...S().current!, row, col })
+  for (const b of ['A', 'B']) await app.scan(b)
+  await at(1, 2) // 2단은 건너뛴다
+  await app.scan('C')
+  await at(2, 2)
+  for (const b of ['D', 'E']) await app.scan(b)
+  await app.importArrivals([book('M', 100.5), book('N', 101.5), book('K', 103.5)])
+  expect(await app.settleArrivals()).toEqual({ placed: 2, unknown: 1 })
+  const guide = indexRoom(await app.locationDb(await app.settledBooks()), S().roomId!)!
+  expect(['M', 'N', 'K'].map((b) => locate(guide, b).kind)).toEqual(['found', 'none', 'found'])
+})
+
+it('도서 목록에 이미 있는 책도 스캔되지 않았으면 신착 책으로 받아 반영한다', async () => {
+  for (const b of ['A', 'B', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  expect(await missing()).toEqual(['C'])
+  expect(await app.importArrivals([book('A', 100), book('C', 999)])).toBe(1) // A는 이미 스캔했다
+  expect(S().books.get('C')).toMatchObject({ source: 'new', callNumber: LIST[2].callNumber })
+  expect(await missing()).toEqual([])
+  await app.clearArrivals() // 신착 책을 지워도 도서 목록에 있던 책은 목록에 남는다
+  expect(await missing()).toEqual(['C'])
+  await app.importArrivals([book('C', 999)])
+  await app.importBooks(LIST) // 새 목록에 들어 있어도 반영할 때까지 기다린다
+  expect(await app.settleArrivals()).toEqual({ placed: 1, unknown: 0 })
+  expect([...S().cells.values()].map((c) => c.barcodes.join('')).join('')).toBe('ABCD')
+})
+
+it('신착DB 파일은 더할 때마다 남아 결과 엑셀에서 찾아볼 수 있다', async () => {
+  const [list, one, two] = ['목록', '신착1', '신착2'].map((n) => new File([n], n, { lastModified: 1 }))
+  await app.rememberListFile(list)
+  for (const f of [one, two, one]) await app.rememberArrivalsFile(f)
+  await app.importBooks(LIST)
+  expect((await app.listFiles(S().roomId!)).map((f) => f.name)).toEqual(['목록', '신착1', '신착2'])
 })
 
 it('저장된 정렬 키가 예전 규칙이어도 켤 때 청구기호에서 다시 읽는다', async () => {

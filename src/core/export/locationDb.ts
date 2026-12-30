@@ -3,6 +3,8 @@ import type { RoomData } from './report'
 import { makeSeq } from '../layout/traverse'
 import { compare } from '../callnumber/compare'
 import { judgeRoom } from '../judge/neighbors'
+import { gapsIn } from '../judge/arrivals'
+import { indexRoom, locate } from '../guide/locate'
 
 export interface LocationDb {
   app: 'shelf-arranger'
@@ -16,6 +18,7 @@ export interface LocationDb {
     shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[]
     cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 스캔하지 않은 칸이 있다
   }[]
+  todo?: string[] // 꽂을 신착 책. 있으면 이 책들과 옆 책만 담은 작은 위치 DB다 (FR-716)
   books: Record<string, [string, string, number?]> // 바코드 → [청구기호, 서명, 연도 기호 대신 비교할 출판년]. 이용자 정보는 넣지 않는다 (NFR-08)
 }
 
@@ -32,11 +35,7 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, bas
       // 제자리에 있는 책만 기준으로 보낸다. 잘못 꽂힌 책 옆으로 반납 책을 안내하지 않게
       const ordered = cells.flatMap((c) => (seq(c) === null ? [] : [{ ...c, seq: seq(c)! }])).sort((a, b) => a.seq - b.seq)
       const j = judgeRoom(ordered, books, compare)
-      const known = new Set(ordered.filter((c) => c.barcodes.length || c.status === 'empty').map((c) => c.seq))
-      const gap = (from: number, to: number) => {
-        for (let s = from + 1; s < to; s++) if (!known.has(s)) return true
-        return false
-      }
+      const gap = gapsIn(ordered)
       return {
         id: room.id,
         name: room.name,
@@ -51,4 +50,18 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, bas
     }),
     books: Object.fromEntries([...books.values()].map((b) => [b.barcode, b.key.pubYear ? [b.callNumber, b.title, b.key.pubYear] : [b.callNumber, b.title]])),
   }
+}
+
+// 반영한 신착 책을 꽂는 데 필요한 것만 남긴 위치 DB. 책마다 옆에 꽂혀 있는 책만 있으면 되므로 전체의 수십 분의 일로 줄어든다.
+// 자리를 모르는 책도 휴대폰에서 스캔할 수 있게 청구기호와 서명은 담는다 (FR-716)
+export function shelvingDb(db: LocationDb, roomId: string, todo: string[]): LocationDb {
+  const index = indexRoom(db, roomId)!
+  // 자리를 모르는 책도 옆 책을 함께 담는다. 빼면 휴대폰은 그 사이에 스캔하지 않은 칸이 있는 줄 모르고 엉뚱한 자리를 알려 준다
+  const near = todo.flatMap((b) => {
+    const at = locate(index, b)
+    return at.kind === 'none' ? [] : [at.left, at.right].filter((x) => x !== undefined)
+  })
+  const keep = new Set([...todo, ...near])
+  const cells = index.room.cells.map((c) => ({ ...c, books: c.books.filter((b) => keep.has(b)) })).filter((c) => c.books.length)
+  return { ...db, rooms: [{ ...index.room, cells }], todo, books: Object.fromEntries([...keep].map((b) => [b, db.books[b]])) }
 }

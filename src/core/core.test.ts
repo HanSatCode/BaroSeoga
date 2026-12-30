@@ -14,6 +14,7 @@ import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
 import { listRows, reportXlsx } from './export/xlsx'
 import { benchRoom } from './bench'
 import { diffById } from './diff'
+import { analyze, autoMap, isArrivals } from './input/importer'
 import { fitFaces } from '../app/pages/mapFit'
 
 const cmp = compare
@@ -271,6 +272,18 @@ describe('판정', () => {
 })
 
 describe('입력', () => {
+  it('VOLCOPY가 없는 신착DB는 권차와 복본 열을 읽는다', () => {
+    const head = ['등록번호', '청구기호', '권차', '복본', '서명']
+    const none = { types: null, locations: null }
+    const { books } = analyze([head, ['A', '539.9 ㄱ984ㄷ -2027', 'v.2', 'C3', 'x'], ['B', '540 ㄱ1', '', '', 'y']], 0, autoMap(head), none)
+    expect(books.map((b) => b.callNumber)).toEqual(['539.9 ㄱ984ㄷ -2027 v.2 C3', '540 ㄱ1'])
+    expect(books[0].key).toMatchObject({ volume: '2', copy: 3 })
+    // 머리글만 보고 신착DB와 도서 목록을 구분한다
+    expect([head, ['등록번호', '청구기호', '서명', 'VOLCOPY', '복본수'], ['등록번호', '청구기호', '서명']].map((h) => isArrivals(autoMap(h)))).toEqual([true, false, false])
+    // 결과 엑셀에 옮길 때도 신착DB의 열 이름을 알아본다
+    const row = listRows([[['등록번호', '권차', '복본', '저자', '자료실'], ['A', 'v.2', 'C3', '김', '과학(SA1)']]]).get('A')!
+    expect([row[3], row[8], row[10]]).toEqual(['김', 'v.2 C3', '과학(SA1)'])
+  })
   it('한글 상태로 깨진 바코드를 되돌린다', () => {
     expect(hangul2eng('ㅛ0060259')).toBe('Y0060259')
     expect(hangul2eng('뮤12')).toBe('AB12')

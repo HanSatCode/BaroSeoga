@@ -5,7 +5,9 @@ export const FIELDS = {
   barcode: { label: '바코드(등록번호)', names: ['등록번호', '바코드'], required: true },
   callNumber: { label: '청구기호', names: ['청구기호'], required: true },
   title: { label: '서명', names: ['서명', '도서명'], required: true },
-  volcopy: { label: '권차·복본', names: ['VOLCOPY'], required: false },
+  volcopy: { label: '권차·복본(VOLCOPY)', names: ['VOLCOPY'], required: false },
+  volume: { label: '권차', names: ['권차'], required: false }, // 신착DB는 VOLCOPY 대신 권차와 복본이 따로 있다
+  copy: { label: '복본', names: ['복본'], required: false },
   prefix: { label: '별치기호', names: ['별치기호'], required: false },
   pubYear: { label: '출판년', names: ['출판년'], required: false },
   type: { label: '자료유형코드', names: ['자료유형코드', '자료유형1'], required: false },
@@ -37,6 +39,9 @@ export function autoMap(header: string[]): Mapping {
   }
   return m
 }
+
+// 신착DB는 VOLCOPY 대신 권차와 복본이 따로 있다. 이것으로 도서 목록과 구분한다 (FR-113)
+export const isArrivals = (m: Mapping) => m.volcopy < 0 && (m.volume >= 0 || m.copy >= 0)
 
 export interface RowError {
   row: number // 엑셀 행 번호(1부터)
@@ -83,7 +88,8 @@ export function analyze(
     const call = get(r, 'callNumber')
     if (!barcode) return void errors.push({ row: rowNo, barcode, reason: '바코드 없음' })
     if (!call) return void errors.push({ row: rowNo, barcode, reason: '청구기호 없음' })
-    const key = parseCallNumber(call, get(r, 'volcopy'), get(r, 'prefix'))
+    const volcopy = get(r, 'volcopy') || `${get(r, 'volume')} ${get(r, 'copy')}`.trim()
+    const key = parseCallNumber(call, volcopy, get(r, 'prefix'))
     if (!key) return void errors.push({ row: rowNo, barcode, reason: `분류번호가 없는 청구기호 "${call}"` })
     const dup = seen.get(barcode)
     if (dup) return void errors.push({ row: rowNo, barcode, reason: `바코드 중복 (${dup}행과 같음)` })
@@ -91,7 +97,7 @@ export function analyze(
     const pubYear = Number(get(r, 'pubYear').match(/\d{4}/)?.[0]) // "c2005", "[1998]"처럼 적힌 것도 있다
     books.push({
       barcode,
-      callNumber: joinCallNumber(call, get(r, 'volcopy'), get(r, 'prefix')),
+      callNumber: joinCallNumber(call, volcopy, get(r, 'prefix')),
       title: get(r, 'title'),
       ...(pubYear && { pubYear }),
       key,

@@ -5,8 +5,9 @@ import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, 
 import { compare, fillPubYears } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, chainCells, describeCell, makeSeq, nextCell, parseCellId, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
-import { joinRooms, leaveRoom, replaceList, type RoomData } from '../core/export/report'
-import { buildLocationDb, type LocationDb } from '../core/export/locationDb'
+import { addArrivals, dropArrivals, inRoom, joinRooms, leaveRoom, mergeArrivals, replaceList, type RoomData } from '../core/export/report'
+import { buildLocationDb, shelvingDb, type LocationDb } from '../core/export/locationDb'
+import { placeArrivals } from '../core/judge/arrivals'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
 import { diffById } from '../core/diff'
 import { applyMove, cellMoves, type Move } from '../core/judge/cell'
@@ -259,7 +260,7 @@ export async function deleteRoom(roomId: string) {
     for (const t of [db.shelves, db.cells, db.adjustments, db.inspections] as const) await t.where('roomId').equals(roomId).delete()
     await saveBooks(books)
   })
-  await db.kv.bulkDelete([listFileKey(roomId), mergedFilesKey(roomId)])
+  await db.kv.bulkDelete([listFileKey(roomId), mergedFilesKey(roomId), arrivalFilesKey(roomId), settledKey(roomId)])
   const rooms = get().rooms.filter((r) => r.id !== roomId)
   set({ rooms, books })
   if (get().roomId !== roomId) return
@@ -298,8 +299,10 @@ export async function mergeRooms(ids: string[], byCell = false) {
   })
   // 남겨 둔 목록 파일은 자료실 하나의 것이라, 합친 뒤 다시 적용하면 나머지 책이 목록에서 빠진다. 결과 엑셀에서 찾아볼 수만 있게 따로 둔다
   const files = onlyOnce((await Promise.all(ids.map(listFiles))).flat())
-  await db.kv.bulkDelete(ids.flatMap((id) => [listFileKey(id), mergedFilesKey(id)]))
+  const settled = (await Promise.all(ids.map((id) => kvGet<string[]>(settledKey(id))))).flatMap((b) => b ?? [])
+  await db.kv.bulkDelete(ids.flatMap((id) => [listFileKey(id), mergedFilesKey(id), arrivalFilesKey(id), settledKey(id)]))
   await kvSet(mergedFilesKey(to), files)
+  await kvSet(settledKey(to), settled)
   // 판정이 끝난 뒤에 목록에서 뺀다. 같이 하면 화면이 멈춰 접히는 애니메이션이 보이지 않는다
   await selectRoom(to, current ? merged.moveId(cellId(current)) : undefined)
   set({ rooms: rooms.filter((r) => !from.includes(r.id)), books, dirty: true })
@@ -322,14 +325,17 @@ export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
 // 지금 자료실의 목록만 바꾼다. 다른 자료실 목록은 건드리지 않는다(FR-112).
 const listFileKey = (roomId: string) => `listFile:${roomId}`
 const mergedFilesKey = (roomId: string) => `mergedListFiles:${roomId}`
+const arrivalFilesKey = (roomId: string) => `arrivalFiles:${roomId}`
+const settledKey = (roomId: string) => `settled:${roomId}`
 
 // 자료실마다 같은 목록을 불러온 경우가 많아 같은 파일은 하나만 남긴다
 const onlyOnce = (files: File[]) => [...new Map(files.map((f) => [`${f.name}:${f.size}:${f.lastModified}`, f])).values()]
 
-// 이 자료실의 목록 원본. 합친 자료실이면 합치기 전에 쓰던 파일도 준다. 결과 엑셀에 저자명 같은 열을 채울 때 읽는다
+// 이 자료실의 목록 원본과 신착DB 파일. 합친 자료실이면 합치기 전에 쓰던 파일도 준다. 결과 엑셀에 저자명 같은 열을 채울 때 읽는다
 export async function listFiles(roomId: string): Promise<File[]> {
   const last = await kvGet<File>(listFileKey(roomId))
-  return onlyOnce([...(last ? [last] : []), ...((await kvGet<File[]>(mergedFilesKey(roomId))) ?? [])])
+  const [merged, arrivals] = await Promise.all([mergedFilesKey, arrivalFilesKey].map((key) => kvGet<File[]>(key(roomId))))
+  return onlyOnce([...(last ? [last] : []), ...(merged ?? []), ...(arrivals ?? [])])
 }
 
 // 마지막으로 적용한 목록 원본 파일. 새로고침 뒤에도 열 맞추기·거르기를 다시 할 수 있게 자료실별로 둔다
@@ -338,10 +344,21 @@ export const lastListFile = async () => {
   return roomId ? kvGet<File>(listFileKey(roomId)) : undefined
 }
 
-// 읽은 목록 원본을 남긴다. 적용하지 않고 창을 닫아도 다음에 설정을 바로 열 수 있게 읽자마자 둔다
+// 적용하는 목록 원본을 남긴다
 export async function rememberListFile(file: File) {
   const roomId = get().roomId
   if (roomId) await kvSet(listFileKey(roomId), file)
+}
+
+// 신착DB는 여러 번 더하므로 파일을 모두 남긴다. 도서 목록에 반영한 뒤에도 결과 엑셀을 만들 때 이 파일에서 찾는다
+// 전에 더한 적이 있는 파일이면 true를 돌려준다
+export async function rememberArrivalsFile(file: File) {
+  const roomId = get().roomId
+  if (!roomId) return false
+  const old = (await kvGet<File[]>(arrivalFilesKey(roomId))) ?? []
+  const files = onlyOnce([...old, file])
+  await kvSet(arrivalFilesKey(roomId), files)
+  return files.length === old.length
 }
 
 // 지금 책과 달라진 것만 저장소에 쓴다. 트랜잭션 안에서 부른다
@@ -351,12 +368,74 @@ async function saveBooks(next: Map<string, Book>) {
   await db.books.bulkPut([...next.values()].filter((b) => now.get(b.barcode) !== b))
 }
 
+// 모든 자료실에서 스캔한 바코드
+const scannedBarcodes = async () => new Set((await db.cells.toArray()).flatMap((c) => c.barcodes))
+
 // 빈 목록이면(목록 지우기) 남긴 원본도 지운다
 export async function importBooks(list: Book[]) {
   const roomId = get().roomId ?? undefined
-  const books = fillPubYears(replaceList(get().books, list, roomId))
+  const books = fillPubYears(replaceList(get().books, list, roomId, await scannedBarcodes()))
   await db.transaction('rw', db.books, () => saveBooks(books))
   if (roomId) await db.kv.bulkDelete([mergedFilesKey(roomId), ...(list.length ? [] : [listFileKey(roomId)])])
+  set({ books, dirty: true })
+  rejudge()
+}
+
+// 신착DB를 지금 목록에 더한다. 새로 신착 책이 된 권수를 돌려준다. again: 전에 더한 파일이다 (FR-113)
+export async function importArrivals(list: Book[], again = false): Promise<number> {
+  const { books: before, roomId } = get()
+  const books = fillPubYears(addArrivals(before, list, roomId ?? undefined, await scannedBarcodes()))
+  await db.transaction('rw', db.books, () => saveBooks(books))
+  // 예전에는 반영할 때마다 꽂을 책 기록을 덮어써서 앞서 넣은 책이 빠졌다. 그렇게 사라진 기록은 칸에 이미 들어간 책으로 되살린다. 빈 기록([])은 사용자가 비운 것이라 그대로 둔다
+  const saved = again && roomId ? await kvGet<string[]>(settledKey(roomId)) : []
+  if (saved?.length !== 0 && !shelvedOf(saved ?? []).length) await kvSet(settledKey(roomId!), [...(saved ?? []), ...shelvedOf(list.map((b) => b.barcode))])
+  set({ books, dirty: true })
+  rejudge()
+  const count = (m: Map<string, Book>) => [...m.values()].filter((b) => b.source === 'new').length
+  return count(books) - count(before)
+}
+
+// 이 자료실의 신착 책을 모두 도서 목록에 반영하고 스캔한 칸의 제자리에 넣는다. 아직 스캔하지 않은 구간의 책은 목록에만 반영한다. 칸에 넣은 권수와 칸을 모르는 권수를 돌려준다 (FR-113)
+export async function settleArrivals() {
+  const scanned = await scannedBarcodes()
+  const before = get()
+  const waiting = [...before.books.values()].filter((b) => b.source === 'new' && inRoom(b, before.roomId) && !scanned.has(b.barcode))
+  const moved = [...placeArrivals(orderedCells(before), before.judgement, before.books, waiting, compare)].map(([id, barcodes]): Cell => ({ ...before.cells.get(id)!, barcodes, updatedAt: Date.now() }))
+  const put = new Set(moved.flatMap((c) => c.barcodes))
+  const placed = waiting.filter((b) => put.has(b.barcode)).length
+  const books = mergeArrivals(before.books, before.roomId)
+  const unsent = await settledBooks() // 앞서 반영했지만 아직 다 꽂았다고 하지 않은 책
+  await db.transaction('rw', db.books, db.cells, db.kv, async () => {
+    await saveBooks(books)
+    await db.cells.bulkPut(moved)
+    await kvSet(settledKey(before.roomId!), [...unsent, ...waiting.map((b) => b.barcode)])
+  })
+  set({ books, cells: new Map([...before.cells, ...moved.map((c) => [c.id, c] as const)]), dirty: true })
+  if (moved.length) remember('신착 책 넣기', before)
+  rejudge()
+  return { placed, unknown: waiting.length - placed }
+}
+
+// 지금 자료실의 칸 기록에 들어 있는 책만 남긴다
+function shelvedOf(barcodes: string[]) {
+  const shelved = new Set([...get().cells.values()].flatMap((c) => c.barcodes))
+  return barcodes.filter((b) => shelved.has(b))
+}
+
+// 이 자료실에서 반영한 신착 책을 청구기호 순으로 돌려준다. 자리를 모르는 책도 담아 비울 때까지 모아 둔다. 목록에서 지웠거나 신착DB로 다시 더한 책은 뺀다
+export async function settledBooks(): Promise<string[]> {
+  const { roomId, books } = get()
+  const saved = roomId ? await kvGet<string[]>(settledKey(roomId)) : undefined
+  return (saved ?? []).filter((b) => books.get(b)?.source === 'list').sort((a, b) => compare(books.get(a)!.key, books.get(b)!.key))
+}
+
+// 다 꽂았으면 꽂을 책 기록만 비운다. 도서 목록과 칸 기록은 그대로 둔다 (FR-716)
+export const clearSettled = () => kvSet(settledKey(get().roomId!), [])
+
+// 이 자료실의 신착 책만 지운다. 도서 목록은 그대로 둔다 (FR-113)
+export async function clearArrivals() {
+  const books = dropArrivals(get().books, get().roomId ?? undefined)
+  await db.transaction('rw', db.books, () => saveBooks(books))
   set({ books, dirty: true })
   rejudge()
 }
@@ -366,7 +445,7 @@ export async function addManualBook(input: { barcode?: string; callNumber: strin
   let barcode = normalize(input.barcode ?? '')
   if (!barcode) {
     // 바코드 없는 책은 실제 바코드와 겹치지 않게 TMP- 접두어 (FR-109). 지운 책의 번호가 칸 기록에 남아 있으면 그 번호도 피한다
-    const scanned = (await db.cells.toArray()).flatMap((c) => c.barcodes)
+    const scanned = await scannedBarcodes()
     const max = Math.max(0, ...[...books.keys(), ...scanned].filter((b) => b.startsWith('TMP-')).map((b) => Number(b.slice(4)) || 0))
     barcode = `TMP-${String(max + 1).padStart(4, '0')}`
   }
@@ -759,12 +838,14 @@ export async function loadRooms(): Promise<RoomData[]> {
   )
 }
 
-export async function locationDb(): Promise<LocationDb> {
+// todo를 주면 지금 자료실에 그 책들을 꽂는 데 필요한 만큼만 담는다
+export async function locationDb(todo?: string[]): Promise<LocationDb> {
   const data = await loadRooms()
-  const { books } = get()
+  const { books, roomId } = get()
   // 기준 날짜는 내보낸 날이 아니라 마지막으로 스캔한 날
   const last = data.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
-  return buildLocationDb(data, books, today(last ? new Date(last) : undefined))
+  const all = buildLocationDb(data, books, today(last ? new Date(last) : undefined))
+  return todo ? shelvingDb(all, roomId!, todo) : all
 }
 
 export async function exportLocation() {

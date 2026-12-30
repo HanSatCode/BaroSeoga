@@ -14,19 +14,20 @@ const LIST_COLS: Cols = [
   ['No.', 8], ['등록번호', 14], ['서명', 40], ['저자명', 20], ['출판사', 16], ['출판년', 8], ['별치기호', 9], ['청구기호', 24], ['VOLCOPY', 10],
   ['소장위치', 9], ['소장위치명', 22], ['자료유형1', 13], ['복본수', 8], ['자료유형코드', 12], ['서지번호', 12],
 ]
+const ALIAS: Record<string, string> = { 저자명: '저자', 소장위치명: '자료실' } // 신착DB에서는 이름이 다른 열
 const NUMERIC = ['출판년', '복본수', '서지번호']
 
-// 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이다
+// 목록 원본에서 등록번호마다 LIST_COLS 순서로 값을 뽑는다. 원본에 없는 열은 빈칸이고 VOLCOPY가 없으면 권차와 복본을 합친다
 export function listRows(tables: string[][][]): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const rows of tables) {
     const at = findHeaderRow(rows)
     const header = (rows[at] ?? []).map((c) => c.trim())
-    const code = autoMap(header).barcode
-    const cols = LIST_COLS.map(([name]) => header.indexOf(name))
-    for (const r of code < 0 ? [] : rows.slice(at + 1)) {
-      const barcode = (r[code] ?? '').trim().toUpperCase()
-      if (barcode && !out.has(barcode)) out.set(barcode, cols.map((i) => (r[i] ?? '').trim()))
+    const m = autoMap(header)
+    const cols = LIST_COLS.map(([name]) => (name === 'VOLCOPY' && m.volcopy < 0 ? [m.volume, m.copy] : [header.indexOf(header.includes(name) ? name : ALIAS[name])]))
+    for (const r of m.barcode < 0 ? [] : rows.slice(at + 1)) {
+      const barcode = (r[m.barcode] ?? '').trim().toUpperCase()
+      if (barcode && !out.has(barcode)) out.set(barcode, cols.map((at) => at.map((i) => (r[i] ?? '').trim()).join(' ').trim()))
     }
   }
   return out

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Icon, Modal, cx, nth, CountUp } from '../../shared/ui'
-import { FIELDS, analyze, autoMap, columnValues, findHeaderRow, type Field, type Mapping } from '../../core/input/importer'
+import { Icon, Modal, Segmented, cx, nth, CountUp } from '../../shared/ui'
+import { FIELDS, analyze, autoMap, columnValues, findHeaderRow, isArrivals, type Field, type Mapping } from '../../core/input/importer'
 import { readTable } from '../../core/input/readTable'
 import type { Book } from '../../core/types'
 
@@ -27,6 +27,7 @@ export function readInWorker(file: File): Promise<string[][]> {
 
 export interface Table {
   name: string
+  arrivals?: boolean // 도서 목록이 아니라 신착DB
   rows: string[][]
 }
 
@@ -38,11 +39,12 @@ export function importDefaults(rows: string[][]) {
   // 비도서 제외: 기본은 단행본(cm)만 (FR-111). cm이 없으면 전부.
   const types = mapping.type < 0 ? null : new Set(typeVals.includes('cm') ? ['cm'] : typeVals)
   const missing = (Object.keys(FIELDS) as Field[]).filter((f) => FIELDS[f].required && mapping[f] < 0)
-  return { headerRow, mapping, types, missing }
+  return { headerRow, mapping, types, missing, arrivals: isArrivals(mapping) }
 }
 
 // 읽은 표로 열을 맞추고 거를 것을 고른다. 읽기·저장은 부른 쪽이 하고 로딩도 거기서 보여 준다
-export function ImportDialog({ open, table, onClose, onImport }: { open: boolean; table: Table | null; onClose: () => void; onImport: (books: Book[]) => void }) {
+export function ImportDialog({ open, table, onClose, onImport }: { open: boolean; table: Table | null; onClose: () => void; onImport: (books: Book[], arrivals: boolean) => void }) {
+  const [arrivals, setArrivals] = useState(false)
   const [headerRow, setHeaderRow] = useState(0)
   const [mapping, setMapping] = useState<Mapping | null>(null)
   const [types, setTypes] = useState<Set<string> | null>(null)
@@ -53,6 +55,7 @@ export function ImportDialog({ open, table, onClose, onImport }: { open: boolean
   useEffect(() => {
     if (!table) return
     const d = importDefaults(table.rows)
+    setArrivals(!!table.arrivals)
     setHeaderRow(d.headerRow)
     setMapping(d.mapping)
     setTypes(d.types)
@@ -73,13 +76,13 @@ export function ImportDialog({ open, table, onClose, onImport }: { open: boolean
     <Modal
       open={open}
       onClose={onClose}
-      title="도서 목록 설정"
+      title={arrivals ? '신착DB 설정' : '도서 목록 설정'}
       icon="upload_file"
       wide
       footer={
         result && (
           <>
-            <button className="btn-primary h-10 px-5 text-sm" disabled={missingRequired.length > 0 || !result.books.length} onClick={() => result && onImport(result.books)}>
+            <button className="btn-primary h-10 px-5 text-sm" disabled={missingRequired.length > 0 || !result.books.length} onClick={() => result && onImport(result.books, arrivals)}>
               {result.errors.length ? `오류 ${result.errors.length}행 빼고 ` : ''}
               {result.books.length.toLocaleString()}권으로 적용
             </button>
@@ -92,6 +95,11 @@ export function ImportDialog({ open, table, onClose, onImport }: { open: boolean
           <p className="text-sm text-ink-2" style={nth(0)}>
             <b className="text-ink">{fileName}</b> · {header.length}개 열, {(rows.length - headerRow - 1).toLocaleString()}행 ({headerRow + 1}행이 머리글)
           </p>
+
+          <section style={nth(0.5)} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <Segmented value={arrivals ? 'new' : 'list'} onChange={(v) => setArrivals(v === 'new')} options={[{ value: 'list', label: '도서 목록' }, { value: 'new', label: '신착DB' }]} />
+            <span className="text-xs text-ink-2">{arrivals ? '지금 목록은 그대로 두고 신착 책만 더해요.' : '지금 쓰는 도서 목록을 이 파일로 바꿔요.'}</span>
+          </section>
 
           <section style={nth(1)}>
             <h3 className="label mb-2">열 맞추기</h3>

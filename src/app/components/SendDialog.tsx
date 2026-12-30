@@ -24,25 +24,25 @@ function draw(canvas: HTMLCanvasElement, { data, width }: WriteResult['symbol'])
   canvas.getContext('2d')!.putImageData(image, 0, 0)
 }
 
-// 위치 DB를 QR 여러 장으로 나눠 빠르게 넘긴다. 휴대폰 가이드의 'QR로 받기'가 읽는다
-export function SendDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+// 위치 DB를 QR 여러 장으로 나눠 빠르게 넘긴다. 휴대폰 가이드의 'QR로 받기'가 읽는다. todo를 주면 그 신착 책들의 자리만 보낸다
+export function SendDialog({ open, todo, onClose }: { open: boolean; todo?: string[]; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [data, setData] = useState<Uint8Array | null>(null)
-  const [size, setSize] = useState('1100') // QR 한 장에 담는 바이트 수
+  const [size, setSize] = useState(todo ? '700' : '1100') // QR 한 장에 담는 바이트 수. 신착 책은 양이 적어 읽기 쉬운 성긴 QR로 보낸다
   const [fps, setFps] = useState('15')
   useWakeLock(open)
 
   useEffect(() => {
     if (!open) return
     let closed = false
-    locationDb()
+    locationDb(todo)
       .then((db) => !closed && setData(pack(db)))
       .catch((e) => toast(`위치 DB를 만들지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad'))
     return () => {
       closed = true
       setData(null)
     }
-  }, [open])
+  }, [open, todo])
 
   // 한 장의 크기를 바꾸면 처음부터 다시 보내고 속도만 바꾸면 이어서 보낸다
   const next = useMemo(() => data && encoder(data, Number(size)), [data, size])
@@ -72,8 +72,8 @@ export function SendDialog({ open, onClose }: { open: boolean; onClose: () => vo
   }, [next, fps])
 
   return (
-    <Modal open={open} onClose={onClose} title="QR로 휴대폰에 보내기" icon="grid_view" wide>
-      <p className="text-sm text-ink-2">휴대폰 가이드에서 ‘QR로 받기’를 누르고 이 화면을 비춰 주세요. 다 받을 때까지 QR이 계속 바뀌어요.</p>
+    <Modal open={open} onClose={onClose} title={todo ? '신착 책 꽂을 자리 보내기' : 'QR로 휴대폰에 보내기'} icon="grid_view" wide>
+      <p className="text-sm text-ink-2">휴대폰 가이드에서 ‘QR로 받기’를 누르고 이 화면을 비춰 주세요. {todo ? `신착 책 ${todo.length.toLocaleString()}권이 담겨 있어요. 받은 뒤 휴대폰으로 책을 스캔하면 꽂을 자리를 알려 줘요. 아직 스캔하지 않은 구간의 책은 직접 꽂아 주세요.` : '다 받을 때까지 QR이 계속 바뀌어요.'}</p>
       <div className="my-3 grid place-items-center min-h-60">
         {data ? <canvas ref={canvas} className="[image-rendering:pixelated]" role="img" aria-label="위치 DB를 담은 QR" /> : <Spinner className="w-8 h-8 text-primary" />}
       </div>

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { useApp, saveSettings, renameRoom, importBooks, importArrivals, clearArrivals, settleArrivals, settledBooks, clearSettled, lastListFile, rememberListFile, rememberArrivalsFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
+import { SendDialog } from '../components/SendDialog'
 import { analyze } from '../../core/input/importer'
 import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
@@ -29,44 +30,62 @@ export function StartPage() {
   const lock = loading ? 'opacity-50 transition-opacity duration-300' : 'transition-opacity duration-300'
   const [dragging, setDragging] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [clearingArrivals, setClearingArrivals] = useState(false)
+  const [settling, setSettling] = useState(false)
+  const [settled, setSettled] = useState<string[]>([]) // 도서 목록에 반영한 신착 책. 꽂을 자리를 QR로 보낸다
+  const [sending, setSending] = useState(false)
+  const [clearingSettled, setClearingSettled] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const forceDialog = useRef(false) // 톱니바퀴로 고른 파일은 바로 불러오지 않고 열 맞추기 창으로
+  // 도서 목록이면 지금 목록을 바꾸고 신착DB면 신착 책만 더한다. 어느 쪽인지는 머리글을 보고 안다. stored: 저장해 둔 목록 원본을 다시 읽는다
   async function openFile(f?: File, stored = false) {
     if (!f || loading) return
     setLoading('목록을 읽는 중이에요')
     let rows: string[][]
     try {
       rows = await readInWorker(f)
-      if (!stored) await rememberListFile(f)
     } catch (e) {
       setLoading(null)
       return toast(`읽지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
     }
     const d = importDefaults(rows)
+    const arrivals = !stored && d.arrivals
     const result = d.missing.length || forceDialog.current ? null : analyze(rows, d.headerRow, d.mapping, { types: d.types, locations: null })
+    // 신착DB를 도서 목록으로 잘못 알아보면 목록이 통째로 바뀐다. 책이 너무 적으면 바꾸기 전에 묻는다
+    const few = !!result?.books.length && !arrivals && result.books.length < listed / 2
     forceDialog.current = false
-    setTable({ name: f.name, rows, file: f, roomId: room?.id })
-    // 열을 다 찾았으면 창 없이 바로 불러온다. 못 찾은 열이 있거나 불러올 책이 없을 때만 열 맞추기 창을 띄운다
-    if (!result?.books.length) {
+    setTable({ name: f.name, rows, file: f, roomId: room?.id, arrivals })
+    // 열을 다 찾았으면 창 없이 바로 불러온다. 못 찾은 열이 있거나 불러올 책이 없거나 너무 적을 때만 열 맞추기 창을 띄운다
+    if (!result?.books.length || few) {
       setLoading(null)
       setImportOpen(true)
       if (d.missing.length) toast('열 이름을 찾지 못했어요. 어느 열인지 골라 주세요')
+      else if (few) toast('지금 목록보다 책이 훨씬 적어요. 도서 목록인지 신착DB인지 골라 주세요')
       return
     }
-    await saveList(result.books, result.errors.length)
+    await saveList(f, result.books, arrivals, result.errors.length)
   }
-  async function saveList(list: Book[], skipped = 0) {
+  async function saveList(file: File, list: Book[], arrivals: boolean, skipped = 0) {
     setImportOpen(false)
     setLoading('저장하는 중이에요')
     try {
-      await importBooks(list)
-      toast(`${list.length.toLocaleString()}권을 불러왔어요${skipped ? ` (문제 있는 ${skipped.toLocaleString()}행은 뺐어요)` : ''}`, 'ok')
+      let added = list.length
+      if (arrivals) added = await importArrivals(list, await rememberArrivalsFile(file))
+      else {
+        await rememberListFile(file)
+        await importBooks(list)
+      }
+      const left = [list.length > added && `이미 있는 ${(list.length - added).toLocaleString()}권`, skipped && `문제 있는 ${skipped.toLocaleString()}행`].filter(Boolean).join('과 ')
+      toast(`${arrivals ? '신착 책 ' : ''}${added.toLocaleString()}권을 ${arrivals ? '더했어요' : '불러왔어요'}${left && ` (${left}은 뺐어요)`}`, 'ok')
     } catch (e) {
       toast(`목록을 저장하지 못했어요. 저장 공간을 확인해 주세요: ${e instanceof Error ? e.message : e}`, 'bad')
     } finally {
       setLoading(null)
     }
   }
+  const [listFile, setListFile] = useState('') // 지금 도서 목록을 불러온 파일 이름
+  useEffect(() => void lastListFile().then((f) => setListFile(f?.name ?? '')), [room?.id, books])
+  useEffect(() => void settledBooks().then(setSettled), [room?.id, books, cells])
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
@@ -97,7 +116,8 @@ export function StartPage() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const cancelRename = useRef(false) // Esc로 닫을 때 뒤따르는 blur가 저장하지 않게
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual').length, [books])
-  const listed = useMemo(() => [...books.values()].filter((b) => b.source === 'list' && inRoom(b, room?.id ?? null)).length, [books, room])
+  const listed = useMemo(() => [...books.values()].filter((b) => (b.source === 'list' || b.listed) && inRoom(b, room?.id ?? null)).length, [books, room])
+  const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new' && inRoom(b, room?.id ?? null)).length, [books, room])
   const scanned = useMemo(() => [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0), [cells])
 
   async function add() {
@@ -288,7 +308,7 @@ export function StartPage() {
           // 도서 목록
         }
         <section
-          className="card p-4 flex flex-col gap-3 shrink-0"
+          className="card p-4 flex flex-col gap-3 shrink-0 lg:grow"
           onDragOver={(e) => {
             if (!e.dataTransfer.types.includes('Files')) return
             e.preventDefault()
@@ -305,21 +325,15 @@ export function StartPage() {
         >
           <div className="flex items-center justify-between">
             <Heading icon="library_books" title="도서 목록" />
-            <div className="flex items-center gap-0.5">
-              {listed > 0 && (
-                <button className="btn-text h-8 px-2.5 text-xs hover:!text-bad hover:!bg-bad-bg animate-fade-in" disabled={!!loading} onClick={() => setClearing(true)}>
-                  <Icon name="delete" className="!text-[16px]" />목록 지우기
-                </button>
-              )}
-              {
-                // 목록을 불러오기 전에는 맞출 열이 없어 숨긴다
-              }
-              {listed > 0 && (
+            {
+              // 목록을 불러오기 전에는 맞출 열이 없어 숨긴다
+            }
+            {listed > 0 && (
               <button
                 className="btn-text w-8 h-8 !rounded-full group animate-pop-in"
                 disabled={!!loading}
                 onClick={() => {
-                  if (table && table.roomId === room?.id) return setImportOpen(true)
+                  if (table && !table.arrivals && table.roomId === room?.id) return setImportOpen(true)
                   forceDialog.current = true
                   // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
                   void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
@@ -329,17 +343,49 @@ export function StartPage() {
               >
                 <Icon name="settings" className="!text-[18px] transition-transform duration-500 ease-[var(--ease-out)] group-hover:rotate-90" />
               </button>
+            )}
+          </div>
+          {listed + manual + arrived > 0 && (
+            <div className="flex flex-col gap-2.5 animate-fade-in">
+              <div className="tile p-4 pr-2 [@media(max-height:760px)]:py-2.5 flex items-start">
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs text-ink-2">목록에서 불러온 책</div>
+                  <div className="text-[32px] leading-10 [@media(max-height:760px)]:text-[26px] [@media(max-height:760px)]:leading-8 font-bold mono">
+                    <CountUp value={listed} />
+                    <span className="text-base font-semibold text-ink-2 ml-0.5 font-sans">권</span>
+                  </div>
+                  {listed > 0 && listFile && <div className="text-xs text-ink-2 truncate [@media(max-height:760px)]:hidden" title={listFile}>{listFile}</div>}
+                </div>
+                {listed > 0 && <ClearButton label="도서 목록 지우기" disabled={!!loading} onClick={() => setClearing(true)} />}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Num label="직접 추가한 책" value={manual} />
+                <Num label="신착 책" value={arrived} on={arrived > 0} />
+              </div>
+              {
+                // 반영할 책이 있으면 반영하기, 없으면 반영해 둔 책의 자리 보내기. 반영하면 QR이 바로 뜨니 단추는 하나만 둔다
+              }
+              {arrived > 0 ? (
+                <div key="settle" className="flex items-center gap-1 animate-fade-in">
+                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading} onClick={() => setSettling(true)}>
+                    <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
+                  </button>
+                  <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
+                </div>
+              ) : settled.length > 0 && (
+                <div key="send" className="flex items-center gap-1 animate-fade-in">
+                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading} onClick={() => setSending(true)}>
+                    <Icon name="grid_view" className="!text-[18px]" /> 신착 책 {settled.length.toLocaleString()}권 꽂을 자리 보내기
+                  </button>
+                  <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
+                </div>
               )}
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Num label="목록에서 불러온 책" value={listed} />
-            <Num label="직접 추가한 책" value={manual} />
-          </div>
+          )}
           <button
             className={cx(
-              'rounded-xl border-2 border-dashed px-4 py-2.5 flex items-center gap-3 text-left transition-[background-color,border-color,color,transform,translate,scale] duration-300 ease-[var(--ease-spring)]',
-              dragging ? 'border-primary bg-soft text-primary scale-[1.02]' : listed ? 'border-line-2 text-ink-2 hover:border-primary hover:text-primary' : 'border-primary/60 bg-soft/50 text-primary hover:border-primary',
+              'rounded-2xl border-2 border-dashed p-3 lg:grow min-h-24 [@media(max-height:760px)]:min-h-14 [@media(max-height:760px)]:py-1.5 flex flex-col [@media(max-height:760px)]:flex-row items-center justify-center gap-1.5 [@media(max-height:760px)]:gap-3 text-center transition-[background-color,border-color,color,transform,translate,scale] duration-300 ease-[var(--ease-spring)]',
+              dragging ? 'border-primary bg-soft text-primary ' : listed ? 'border-line-2 text-ink-2 hover:border-primary hover:text-primary' : 'border-primary/60 bg-soft/50 text-primary hover:border-primary',
             )}
             onClick={() => {
               forceDialog.current = false
@@ -348,23 +394,12 @@ export function StartPage() {
             disabled={!!loading}
             aria-busy={!!loading}
           >
-            {loading ? (
-              <>
-                <Spinner className="w-6 h-6 shrink-0" />
-                <span key={loading} className="text-sm leading-5 animate-fade-in">
-                  <span className="block font-semibold">{loading}</span>
-                  <span className="block text-xs opacity-80">책이 많으면 시간이 조금 걸릴 수 있어요.</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[24px] shrink-0', dragging && 'animate-bounce')} />
-                <span className="text-sm leading-5">
-                  <span className="block font-semibold">{dragging ? '놓으면 불러와요' : listed ? '새 목록으로 바꾸기' : '목록 불러오기'}</span>
-                  <span className="block text-xs opacity-80">엑셀·CSV를 끌어다 놓아도 돼요.</span>
-                </span>
-              </>
-            )}
+            {loading ? <Spinner className="w-7 h-7" /> : <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[28px]', dragging && 'animate-bounce')} />}
+            <span key={loading} className="text-sm leading-5 animate-fade-in">
+              <span className="block font-semibold">{loading ?? (dragging ? '놓으면 불러와요' : listed ? '새 목록·신착DB 불러오기' : '목록 불러오기')}</span>
+              <span className="block text-xs opacity-80 mt-0.5">{loading ? '책이 많으면 조금 걸려요.' : '엑셀·CSV를 끌어다 놓아도 돼요.'}</span>
+              {listed > 0 && !loading && <span className="block text-xs opacity-80 [@media(max-height:760px)]:hidden">어느 파일인지 앱이 알아서 구분해요.</span>}
+            </span>
           </button>
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
         </section>
@@ -470,18 +505,54 @@ export function StartPage() {
         open={importOpen}
         table={table}
         onClose={() => setImportOpen(false)}
-        onImport={(list) => void saveList(list)}
+        onImport={(list, arrivals) => void saveList(table!.file, list, arrivals)}
       />
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
-        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 스캔한 기록과 직접 추가한 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
+        message={`${room?.name ?? ''}에 불러온 책 ${listed.toLocaleString()}권을 목록에서 지워요. 스캔한 기록과 직접 추가한 책, 신착 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await importBooks([])
           toast('도서 목록을 지웠어요', 'ok')
         }}
         onClose={() => setClearing(false)}
       />
+      <ConfirmDialog
+        open={clearingArrivals}
+        title="신착 책 지우기"
+        message={`${room?.name ?? ''}에 더한 신착 책 ${arrived.toLocaleString()}권을 지워요. 도서 목록과 스캔한 기록은 그대로예요. 다시 쓰려면 신착DB 파일을 새로 불러와야 해요.`}
+        onConfirm={async () => {
+          await clearArrivals()
+          toast('신착 책을 지웠어요', 'ok')
+        }}
+        onClose={() => setClearingArrivals(false)}
+      />
+      <ConfirmDialog
+        open={settling}
+        title="도서 목록에 반영"
+        message={`신착 책 ${arrived.toLocaleString()}권을 ${room?.name ?? ''} 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
+        action={{ label: '반영', icon: 'library_books' }}
+        onConfirm={async () => {
+          const { unknown } = await settleArrivals()
+          toast(`신착 책 ${arrived.toLocaleString()}권을 반영했어요${unknown ? `. ${unknown.toLocaleString()}권은 아직 스캔하지 않은 구간이라 직접 꽂아야 해요` : ''}`, 'ok')
+          setSettled(await settledBooks())
+          setSending(true)
+        }}
+        onClose={() => setSettling(false)}
+      />
+      <ConfirmDialog
+        open={clearingSettled}
+        title="다 꽂은 책 비우기"
+        message={`꽂을 책 ${settled.length.toLocaleString()}권을 QR로 보낼 목록에서 비워요. 도서 목록과 스캔한 기록은 그대로예요. 비운 목록은 되돌릴 수 없으니 책을 모두 꽂은 뒤에 비워 주세요.`}
+        action={{ label: '비우기', icon: 'delete' }}
+        onConfirm={async () => {
+          await clearSettled()
+          setSettled([])
+          toast('꽂을 책 목록을 비웠어요', 'ok')
+        }}
+        onClose={() => setClearingSettled(false)}
+      />
+      <SendDialog open={sending} todo={settled} onClose={() => setSending(false)} />
     </div>
   )
 }
@@ -511,27 +582,23 @@ export function Heading({ icon, title, sub }: { icon: string; title: string; sub
   )
 }
 
-function Row({ label, sub, children }: { label: string; sub?: string; children: ReactNode }) {
+function Num({ label, value, on }: { label: string; value: number; on?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <div>
-        <div className="text-sm font-semibold">{label}</div>
-        {sub && <div className="text-xs text-ink-2">{sub}</div>}
+    <div className={cx('rounded-[14px] px-3.5 py-2.5 transition-colors duration-300', on ? 'bg-soft text-primary' : 'bg-tile')}>
+      <div className={cx('text-xs', !on && 'text-ink-2')}>{label}</div>
+      <div className="text-xl font-bold mono mt-0.5">
+        <CountUp value={value} />
+        <span className={cx('text-sm font-semibold ml-0.5 font-sans', !on && 'text-ink-2')}>권</span>
       </div>
-      {children}
     </div>
   )
 }
 
-function Num({ label, value }: { label: string; value: number }) {
+function ClearButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
-    <div className="tile px-3.5 py-2">
-      <div className="text-xs text-ink-2">{label}</div>
-      <div className="text-xl font-bold mono mt-0.5">
-        <CountUp value={value} />
-        <span className="text-sm font-semibold text-ink-2 ml-0.5">권</span>
-      </div>
-    </div>
+    <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+      <Icon name="delete" className="!text-[17px]" />
+    </button>
   )
 }
 
