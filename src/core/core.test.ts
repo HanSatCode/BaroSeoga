@@ -264,10 +264,10 @@ describe('판정', () => {
     const old = new Map<string, Book>([['a', { ...list[0], roomId: 'r1' }]])
     expect(replaceList(old, list, 'r2').get('a')!.roomIds).toEqual(['r1', 'r2'])
   })
-  it('칸 색은 다른 칸 > 순서 > 목록에 없음 순으로 하나만 고른다', () => {
+  it('칸 색은 목록에 없음 > 다른 칸 > 순서 틀림 순으로 하나만 고른다', () => {
     const v = new Map([['o', { kind: 'otherCell', targetCellId: '1' }], ['m', { kind: 'misordered' }], ['u', { kind: 'unknown' }], ['ok', { kind: 'ok' }]] as const)
     const of = (...b: string[]) => cellProblem(cell('1', b), v)
-    expect([of('ok', 'u', 'm', 'o'), of('u', 'm'), of('ok', 'u'), of('ok'), cellProblem(undefined, v)]).toEqual(['otherCell', 'misordered', 'unknown', null, null])
+    expect([of('ok', 'm', 'o', 'u'), of('m', 'o'), of('ok', 'm'), of('ok'), cellProblem(undefined, v)]).toEqual(['unknown', 'otherCell', 'misordered', null, null])
   })
 })
 
