@@ -8,7 +8,6 @@ import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../co
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 import { cellProblem } from '../../core/judge/cell'
-import { TUTORIAL } from '../../db/schema'
 import { fitFaces } from './mapFit'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
@@ -403,19 +402,6 @@ export function StartPage() {
           </button>
           <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
         </section>
-
-        {!TUTORIAL && (
-          <a href="?tutorial" inert={!!loading} className={cx('card lift p-4 flex items-center gap-3 shrink-0', lock)}>
-            <span className="w-9 h-9 rounded-[11px] bg-mis-bg text-mis inline-flex items-center justify-center shrink-0">
-              <Icon name="star" fill />
-            </span>
-            <span className="flex-1">
-              <span className="block font-bold">튜토리얼</span>
-              <span className="block text-xs text-ink-2">연습용 책을 직접 스캔해 보며 사용법을 익혀요.</span>
-            </span>
-            <Icon name="chevron_right" className="text-ink-2" />
-          </a>
-        )}
         </div>
       </div>
 

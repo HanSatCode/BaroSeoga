@@ -5,7 +5,7 @@ import { applyDark } from '../../shared/theme'
 import { TONE } from '../pages/ScanPage'
 import { beep, unlockAudio, type Sound } from '../../shared/feedback'
 import { benchHistory, fmtMs } from './BenchPanel'
-import { db } from '../../db/schema'
+import { db, TUTORIAL } from '../../db/schema'
 import { usePwa, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
 import { backupFolderName, canPickFolder, pickBackupFolder, restore } from '../../db/backup'
 import { DEFAULT_SETTINGS, type Settings } from '../../core/types'
@@ -44,6 +44,15 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
     <>
     <Drawer open={open} onClose={onClose} title="설정">
       <div className="flex flex-col gap-6">
+        {!TUTORIAL && (
+          <Group icon="help" title="사용법" i={i++}>
+            <Row label="튜토리얼" sub="연습용 책을 직접 스캔해 보며 사용법을 익혀요.">
+              <a href="?tutorial" className="btn-ghost h-9 px-3 text-xs shrink-0">
+                시작하기 <Icon name="arrow_forward" className="!text-[16px]" />
+              </a>
+            </Row>
+          </Group>
+        )}
         <Group icon="contrast" title="화면" i={i++}>
           <Row label="화면 모드">
             <Segmented
