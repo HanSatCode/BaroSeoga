@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 const saved = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) })
-const { useGuide, chooseRoom, addBook, markDone, clearItems } = await import('./store')
+const { useGuide, initGuide, loadDb, chooseRoom, addBook, markDone, removeItem, clearItems, leaveArrivals } = await import('./store')
 
 const cell = (col: number, books: string[]) => ({ shelf: 1, face: 'A', row: 1, col, seq: col, books })
 const room = (id: string, cells: object[]) => ({ id, name: id, type: 'domestic', shelves: [{ no: 1, rows: 1, cols: 3, faces: 1 }], cells })
@@ -34,4 +34,30 @@ it('자료실을 바꿔도 스캔한 책은 남고 자리만 새 자료실에서
   clearItems()
   chooseRoom('r2')
   expect(list()).toEqual([])
+})
+
+it('신착 책 자리를 받으면 빈 목록에서 시작해 스캔한 책만 담고, 끝내면 전체 위치 DB와 반납 목록으로 돌아간다', async () => {
+  await loadDb(DB as never)
+  chooseRoom('r1')
+  addBook('D')
+  const small = { ...DB, todo: ['N', 'M', 'E'], rooms: [room('r1', [cell(1, ['A', 'N', 'B']), cell(2, ['D', 'M'])])], books: { ...DB.books, N: ['100.5 ㄱ1', 'N'], M: ['104 ㄱ1', 'M'] } }
+  await loadDb(small as never)
+  expect(list()).toEqual([])
+  for (const b of ['E', 'M', 'N']) addBook(b)
+  expect(list()).toEqual(['N:found', 'M:found', 'E:none']) // 자리를 모르는 책은 맨 뒤에 온다
+  markDone('N')
+
+  await initGuide() // 꽂다가 새로고침해도 이어진다
+  expect(list()).toEqual(['N:found:완료', 'M:found', 'E:none'])
+  for (const b of ['N', 'M', 'E']) removeItem(b)
+  expect(list()).toEqual([])
+  addBook('M') // 목록을 비워도 받은 신착 책은 남아 있어 이어서 스캔한다
+  expect(list()).toEqual(['M:found'])
+
+  await loadDb(small as never) // QR을 다시 받으면 새로 시작한다
+  expect(list()).toEqual([])
+  await leaveArrivals()
+  expect(useGuide.getState().db).toEqual(DB)
+  await initGuide()
+  expect(list()).toEqual(['D:found'])
 })

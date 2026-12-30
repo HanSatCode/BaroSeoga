@@ -26,10 +26,13 @@ export const useGuide = create<State>(() => ({ ready: false, onboarded: !!localS
 const set = useGuide.setState
 const get = useGuide.getState
 
+// db: 전체 위치 DB, shelving: 신착 책 꽂을 자리만 담은 위치 DB. 따로 저장해서 신착 책을 꽂는 동안에도 전체 위치 DB가 남는다 (FR-716)
+const savedDb = async (key: 'db' | 'shelving') => ((await gdb.kv.get(key))?.value as LocationDb | undefined) ?? null
+
 export async function initGuide() {
-  const db = (await gdb.kv.get('db'))?.value as LocationDb | undefined
+  const db = (await savedDb('shelving')) ?? (await savedDb('db'))
   const roomId = localStorage.getItem('guide-room')
-  set({ ready: true, db: db ?? null })
+  set({ ready: true, db })
   if (db && roomId) chooseRoom(roomId)
 }
 
@@ -43,7 +46,13 @@ export const loadDbFile = async (file: File) => loadDb(JSON.parse(await file.tex
 
 export async function loadDb(db: LocationDb) {
   if (db.app !== 'shelf-arranger' || db.kind !== 'location-db') throw new Error('바로서가 위치 DB 파일이 아니에요')
-  await gdb.kv.put({ key: 'db', value: db })
+  if (db.todo) {
+    await gdb.kv.put({ key: 'shelving', value: db })
+    localStorage.removeItem(TODO_ITEMS) // 목록은 비운 채로 시작한다. 스캔한 책만 담는다
+  } else {
+    await gdb.kv.put({ key: 'db', value: db })
+    await gdb.kv.delete('shelving')
+  }
   set({ db, roomId: null, index: null, items: [], active: null })
   if (db.rooms.length === 1) chooseRoom(db.rooms[0].id)
 }
@@ -63,10 +72,11 @@ const bySeq = (items: Item[]) => items.sort((a, b) => seqOf(a) - seqOf(b))
 // 스캔한 반납 목록은 새로고침하거나 자료실을 바꿔도 남고, 자리만 고른 자료실에서 다시 찾는다. 모두 지우기(clearItems)로만 비운다.
 // 칸 객체는 다시 찾아 써야 같은 칸 비교(===)가 맞으므로 바코드와 완료 여부만 저장한다
 const ITEMS = 'guide-items'
+const TODO_ITEMS = 'guide-todo' // 스캔한 신착 책. 스캔해 둔 반납 목록과 섞이지 않게 따로 저장한다
 function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active: string | null } {
   try {
     // 자료실마다 따로 저장하던 때의 목록이 있으면 이어서 쓴다
-    const saved = JSON.parse(localStorage.getItem(ITEMS) ?? localStorage.getItem(`${ITEMS}:${roomId}`) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
+    const saved = JSON.parse((get().db?.todo ? localStorage.getItem(TODO_ITEMS) : (localStorage.getItem(ITEMS) ?? localStorage.getItem(`${ITEMS}:${roomId}`))) ?? 'null') as { items: { b: string; done: boolean }[]; active: string | null } | null
     if (!saved) return { items: [], active: null }
     const items = bySeq(saved.items.map((x) => ({ loc: locate(index, x.b), done: x.done })))
     return { items, active: items.some((i) => i.loc.barcode === saved.active) ? saved.active : null }
@@ -76,7 +86,7 @@ function restoreItems(index: RoomIndex, roomId: string): { items: Item[]; active
 }
 useGuide.subscribe((s, prev) => {
   if (!s.roomId || !s.index || (s.items === prev.items && s.active === prev.active)) return
-  localStorage.setItem(ITEMS, JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
+  localStorage.setItem(s.db?.todo ? TODO_ITEMS : ITEMS, JSON.stringify({ items: s.items.map((i) => ({ b: i.loc.barcode, done: i.done })), active: s.active }))
 })
 
 // 스캔하거나 직접 입력한 값을 목록에 있는 바코드로
@@ -97,7 +107,17 @@ export function addBook(raw: string): Item | null {
 
 export const openItem = (barcode: string | null) => set({ active: barcode })
 export const markDone = (barcode: string) => set({ items: get().items.map((i) => (i.loc.barcode === barcode ? { ...i, done: true } : i)) })
-export const removeItem = (barcode: string) => set({ items: get().items.filter((i) => i.loc.barcode !== barcode) })
+export const removeItem = (barcode: string) => (get().items.length > 1 ? set({ items: get().items.filter((i) => i.loc.barcode !== barcode) }) : clearItems())
+
 export const clearItems = () => set({ items: [], active: null })
+
+// 신착 책 정리를 끝내면 받아 둔 전체 위치 DB와 반납 목록으로 돌아간다 (FR-716)
+export async function leaveArrivals() {
+  const { roomId } = get()
+  await gdb.kv.delete('shelving')
+  localStorage.removeItem(TODO_ITEMS)
+  set({ db: await savedDb('db'), roomId: null, index: null, items: [], active: null })
+  if (roomId) chooseRoom(roomId)
+}
 export const titleOf = (barcode?: string) => (barcode ? (get().db?.books[barcode]?.[1] ?? barcode) : '')
 export const callOf = (barcode?: string) => (barcode ? (get().db?.books[barcode]?.[0] ?? '') : '')

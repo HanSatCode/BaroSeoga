@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { useGuide, finishOnboarding, loadDb, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
+import { useGuide, finishOnboarding, loadDb, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, leaveArrivals, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
 import { Camera } from './Camera'
@@ -19,9 +19,17 @@ const md = (iso: string) => {
 // 안내·불러오기·자료실 고르기 화면의 틀. 노치와 홈 막대에 글씨와 버튼이 가리지 않게 띄운다
 const PAGE = 'flex-1 flex flex-col px-6 pt-[max(24px,calc(env(safe-area-inset-top)+8px))] pb-[max(24px,env(safe-area-inset-bottom))]'
 
+// 폰 맨 위 상태 표시줄 색
+const barColor = (dark: boolean) => (useGuide.getState().db?.todo ? (dark ? '#06231f' : '#00806b') : dark ? '#07142c' : '#0a66ff')
+
 export function App() {
   useWakeLock() // FR-713
   const { ready, onboarded, db, roomId } = useGuide()
+  // 신착 책을 꽂는 동안은 민트색 화면 (FR-716)
+  useLayoutEffect(() => {
+    document.body.classList.toggle('mint', !!db?.todo)
+    document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = barColor(document.documentElement.classList.contains('dark'))
+  }, [db])
   if (!ready)
     return (
       <div className="min-h-dvh grid place-items-center text-primary">
@@ -175,6 +183,7 @@ function Main() {
   const camPresence = usePresence(cam !== null, 260)
   const item = items.find((i) => i.loc.barcode === active)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const dbRef = useRef<HTMLInputElement>(null)
   const [receiving, setReceiving] = useState(false) // 위치 DB를 QR이나 파일로 받는 창
   // 자동 업데이트: 스캔한 책이 없고 카메라나 안내 창도 닫혀 있을 때만 새 버전으로 바꾼다
@@ -191,6 +200,8 @@ function Main() {
   const prev = pos > 0 ? queue[pos - 1] : null
   const next = pos >= 0 ? (queue[pos + 1] ?? null) : null
   const firstTodo = queue.find((i) => !i.done) ?? null
+  const kind = db!.todo ? '신착' : '반납'
+  const byHand = !!db!.todo && items.some((i) => !i.done && i.loc.kind === 'none') // 자리를 몰라 직접 꽂을 신착 책이 남았는지
   const goTo = (it: Item | null) => {
     openItem(it?.loc.barcode ?? null)
     scrollTo({ top: 0 })
@@ -201,7 +212,7 @@ function Main() {
   const flipTheme = () => {
     const d = !dark
     localStorage.setItem('guide-theme', d ? 'dark' : 'light')
-    applyDark(d, d ? '#07142c' : '#0a66ff', () => flushSync(() => setDark(d))) // 버튼 아이콘도 바뀐 뒤 화면을 캡처해야 같이 페이드된다
+    applyDark(d, barColor(d), () => flushSync(() => setDark(d))) // 버튼 아이콘도 바뀐 뒤 화면을 캡처해야 같이 페이드된다
   }
   const onNext = () => {
     vibrate(30)
@@ -211,6 +222,8 @@ function Main() {
 
 
   const onAdd = (text: string) => {
+    const todo = db!.todo
+    if (todo && !isIsbn(barcodeOf(text)) && !todo.includes(barcodeOf(text))) return toast(`${tag(barcodeOf(text))}은(는) 신착 목록에 없는 책이에요`, 'bad')
     const it = addBook(text)
     if (!it) {
       const b = barcodeOf(text)
@@ -220,7 +233,8 @@ function Main() {
     }
     vibrate(30)
     const loc = it.loc
-    if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 스캔된 적 없는 책이에요`, 'bad')
+    if (loc.kind === 'none' && todo) toast(`${tag(loc.barcode)} 담았어요 → 스캔 전 구간이라 직접 꽂아 주세요`)
+    else if (loc.kind === 'none') toast(`${tag(loc.barcode)}은(는) 이 자료실에서 스캔된 적 없는 책이에요`, 'bad')
     else toast(`${tag(loc.barcode)} 담았어요 → ${loc.cell.shelf}번 서가 ${faceName(loc.cell.face)} ${loc.cell.col}칸 ${loc.cell.row}단`, 'ok')
   }
 
@@ -304,15 +318,22 @@ function Main() {
       </header>
 
       <main className="flex-1 flex flex-col">
-        {item ? <Detail key={item.loc.barcode} item={item} step={`${pos + 1} / ${queue.length}`} shelves={room.shelves} /> : <List items={items} />}
+        {item ? <Detail key={item.loc.barcode} item={item} step={`${pos + 1} / ${queue.length}`} shelves={room.shelves} /> : <List items={items} onLeave={() => setConfirmLeave(true)} />}
       </main>
 
       <div className="sticky bottom-0 p-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-gradient-to-t from-(--sky-end) via-(--sky-end)/90 to-transparent">
         {item ? (
           item.loc.kind === 'none' ? (
-            <button key="back" className="btn-ghost w-full h-16 text-lg rounded-2xl animate-fade-up" onClick={() => goTo(null)}>
-              목록으로
-            </button>
+            <div key="back" className="flex gap-2 animate-fade-up">
+              <button className="btn-ghost flex-1 h-16 text-lg rounded-2xl" onClick={() => goTo(null)}>
+                목록으로
+              </button>
+              {db!.todo && (
+                <button className="btn-primary flex-1 h-16 text-lg rounded-2xl" onClick={() => (vibrate(30), markDone(item.loc.barcode), goTo(null))}>
+                  <Icon name="check" /> 꽂았어요
+                </button>
+              )}
+            </div>
           ) : (
             // 다음을 누르면 지금 책은 꽂은 것으로 치고 넘어간다. 마지막 책이면 목록으로
             <div key="steps" className="flex gap-2 animate-fade-up">
@@ -339,19 +360,20 @@ function Main() {
               <Icon name="add" /> 추가 스캔
             </button>
             <button className="btn-primary flex-1 min-w-0 h-16 px-3 text-base rounded-2xl" disabled={!firstTodo} onClick={() => goTo(firstTodo)}>
-              {!firstTodo ? '모두 정리했어요' : items.some((i) => i.done) ? '이어서 정리하기' : '정리 시작하기'} {firstTodo && <Icon name="arrow_forward" />}
+              {!firstTodo ? (byHand ? '안내할 책이 없어요' : '모두 정리했어요') : items.some((i) => i.done) ? '이어서 정리하기' : '정리 시작하기'} {firstTodo && <Icon name="arrow_forward" />}
             </button>
           </div>
         ) : (
           <button key="add" className="btn-primary w-full h-16 text-lg rounded-2xl animate-fade-up" onClick={() => setCam('add')}>
-            <Icon name="barcode_scanner" /> 반납 책 스캔하기
+            <Icon name="barcode_scanner" /> {kind} 책 스캔하기
           </button>
         )}
       </div>
 
-      {camPresence.mounted && shownCam.current === 'add' && <Camera leaving={camPresence.leaving} title="반납 책 스캔하기" hint="여러 권을 연달아 스캔해도 돼요" continuous count={items.length} onResult={onAdd} onClose={() => setCam(null)} />}
+      {camPresence.mounted && shownCam.current === 'add' && <Camera leaving={camPresence.leaving} title={`${kind} 책 스캔하기`} hint="여러 권을 연달아 스캔해도 돼요" continuous count={items.length} onResult={onAdd} onClose={() => setCam(null)} />}
       {receiving && <Receive onDone={async (db, summary) => ((await openDb(loadDb(db))) && toast(summary, 'ok'), setReceiving(false))} onPickFile={() => dbRef.current?.click()} onClose={() => setReceiving(false)} />}
-      <ClearSheet open={confirmClear} count={items.length} onClear={() => (goTo(null), clearItems())} onClose={() => setConfirmClear(false)} />
+      <ClearSheet open={confirmClear} title={`${kind} 목록을 지울까요?`} body={`스캔한 ${items.length}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.`} label="지우기" onClear={() => (goTo(null), clearItems())} onClose={() => setConfirmClear(false)} />
+      <ClearSheet open={confirmLeave} title="신착 책 정리를 끝낼까요?" body="받아 둔 신착 책 자리가 사라져요. 다시 보려면 노트북에서 QR을 다시 받아야 해요." label="끝내기" onClear={() => void leaveArrivals()} onClose={() => setConfirmLeave(false)} />
     </>
   )
 }
@@ -407,18 +429,18 @@ function Sheet({ open, label, onClose, children }: { open: boolean; label: strin
   )
 }
 
-// 반납 목록 지우기: 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다
-function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: number; onClear: () => void; onClose: () => void }) {
+// 목록 지우기와 신착 책 정리 끝내기: 엄지로 누르기 쉬운 큰 단추를 꾹 눌러야 지워진다
+function ClearSheet({ open, title, body, label, onClear, onClose }: { open: boolean; title: string; body: string; label: string; onClear: () => void; onClose: () => void }) {
   return (
-    <Sheet open={open} label="반납 목록 지우기" onClose={onClose}>
+    <Sheet open={open} label={title} onClose={onClose}>
       <span className="w-14 h-14 rounded-2xl bg-surface ring-1 ring-line-2 text-bad grid place-items-center">
         <Icon name="delete_sweep" className="!text-[30px]" />
       </span>
-      <h2 className="text-2xl font-bold mt-4">반납 목록을 지울까요?</h2>
-      <p className="text-ink-2 mt-2 leading-relaxed">스캔한 {count}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.</p>
+      <h2 className="text-2xl font-bold mt-4">{title}</h2>
+      <p className="text-ink-2 mt-2 leading-relaxed">{body}</p>
       <div className="flex flex-col gap-2.5 mt-6">
-        <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label="지우기" onHold={() => (onClear(), onClose())}>
-          <Icon name="delete" /> {HOLD_MS / 1000}초 동안 눌러서 지우기
+        <HoldButton className="btn w-full h-16 text-lg rounded-2xl" label={label} onHold={() => (onClear(), onClose())}>
+          <Icon name="delete" /> {HOLD_MS / 1000}초 동안 눌러서 {label}
         </HoldButton>
         <button className="btn-ghost w-full h-16 text-lg rounded-2xl" onClick={onClose}>
           그만두기
@@ -432,25 +454,38 @@ function ClearSheet({ open, count, onClear, onClose }: { open: boolean; count: n
 const short = (t: string) => (t.length > 10 ? t.slice(0, 9) + '…' : t)
 const tag = (b: string) => `'${short(titleOf(b))}'${callOf(b) ? `(${callOf(b)})` : ''}`
 
-const group = (it?: Item) => (!it ? '' : it.loc.kind === 'none' ? '자리를 못 찾은 책' : `${it.loc.cell.shelf}번 서가`)
+const group = (it?: Item) => (!it ? '' : it.loc.kind === 'none' ? (useGuide.getState().db?.todo ? '직접 꽂을 책' : '자리를 못 찾은 책') : `${it.loc.cell.shelf}번 서가`)
 
-function List({ items }: { items: Item[] }) {
+function List({ items, onLeave }: { items: Item[]; onLeave: () => void }) {
+  const todo = useGuide((s) => s.db?.todo)
+  const arrivals = !!todo
   if (!items.length)
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 animate-fade-in">
         <span className="w-20 h-20 rounded-[26px] bg-soft text-primary grid place-items-center animate-pop-in">
           <Icon name="menu_book" className="!text-[40px]" />
         </span>
-        <p className="text-lg font-bold">반납된 책을 스캔해 주세요</p>
-        <p className="text-ink-2 text-sm">여러 권을 스캔하면 서가를 따라 한 방향으로 돌 수 있게 순서대로 정리해 드려요.</p>
+        <p className="text-lg font-bold">{todo ? '꽂을 신착 책을 스캔해 주세요' : '반납된 책을 스캔해 주세요'}</p>
+        <p className="text-ink-2 text-sm">{todo && `신착 책 ${todo.length.toLocaleString()}권을 받아 뒀어요. 스캔한 책만 꽂을 자리를 알려 드려요. `}여러 권을 스캔하면 서가를 따라 한 방향으로 돌 수 있게 순서대로 정리해 드려요.</p>
+        {todo && (
+          <button className="btn-ghost h-12 px-5 text-base rounded-2xl mt-2" onClick={onLeave}>
+            신착 책 정리 끝내기
+          </button>
+        )}
         <InstallButton />
       </div>
     )
   const left = items.filter((i) => !i.done && i.loc.kind !== 'none').length // 자리를 못 찾은 책은 꽂을 수 없으니 세지 않는다
+  const byHand = arrivals ? items.filter((i) => !i.done && i.loc.kind === 'none').length : 0
   return (
     <div className="p-5 flex flex-col gap-3">
       <p className="text-sm text-ink-2 animate-fade-in">
-        <b key={left} className="text-ink inline-block animate-pop-in">{left}권</b> 남았어요
+        {(left > 0 || !byHand) && (
+          <>
+            <b key={left} className="text-ink inline-block animate-pop-in">{left}권</b> 남았어요{byHand > 0 && ' · '}
+          </>
+        )}
+        {byHand > 0 && `직접 꽂을 책 ${byHand}권`}
       </p>
       <ul className="flex flex-col gap-2.5 stagger">
         {items.map((it, i) => (
@@ -460,24 +495,24 @@ function List({ items }: { items: Item[] }) {
             }
             {group(it) !== group(items[i - 1]) && <p className={cx('text-sm font-bold text-ink px-1 mb-2', i > 0 && 'mt-3')}>{group(it)}</p>}
             <div className="flex items-center gap-1">
-            <button disabled={it.loc.kind === 'none'} onClick={() => openItem(it.loc.barcode)} className={cx('flex-1 min-w-0 text-left tile p-4 flex items-center gap-3 enabled:active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
-              <span className={cx('w-10 h-10 rounded-xl grid place-items-center font-bold shrink-0 transition-colors duration-500', it.done ? 'bg-ok text-white' : it.loc.kind === 'none' ? 'bg-bad-bg text-bad' : 'bg-surface text-primary')}>
-                {it.done ? <Icon name="check" className="animate-pop-in" /> : it.loc.kind === 'none' ? <Icon name="help" /> : i + 1}
+            <button disabled={it.loc.kind === 'none' && !arrivals} onClick={() => openItem(it.loc.barcode)} className={cx('flex-1 min-w-0 text-left tile p-4 flex items-center gap-3 enabled:active:scale-[0.98] transition-[transform,translate,scale,opacity] duration-300', it.done && 'opacity-50')}>
+              <span className={cx('w-10 h-10 rounded-xl grid place-items-center font-bold shrink-0 transition-colors duration-500', it.done ? 'bg-ok text-white' : it.loc.kind === 'none' && !arrivals ? 'bg-bad-bg text-bad' : 'bg-surface text-primary')}>
+                {it.done ? <Icon name="check" className="animate-pop-in" /> : it.loc.kind === 'none' ? <Icon name={arrivals ? 'menu_book' : 'help'} /> : i + 1}
               </span>
               <span className="flex-1 min-w-0">
                 <span className="block font-bold truncate">{titleOf(it.loc.barcode)}</span>
-                {it.loc.kind === 'none' ? (
+                {it.loc.kind === 'none' && !arrivals ? (
                   <span className="block text-sm text-ink-2 truncate">이 자료실에서 스캔된 적 없는 책이에요</span>
                 ) : (
                   <>
                     <span className="block mono font-bold truncate">{callOf(it.loc.barcode)}</span>
                     <span className="block text-sm text-ink-2 truncate">
-                      {it.loc.cell.shelf}번 서가 {faceName(it.loc.cell.face)} {it.loc.cell.col}칸 {it.loc.cell.row}단
+                      {it.loc.kind === 'none' ? '스캔 전 구간이에요' : `${it.loc.cell.shelf}번 서가 ${faceName(it.loc.cell.face)} ${it.loc.cell.col}칸 ${it.loc.cell.row}단`}
                     </span>
                   </>
                 )}
               </span>
-              {it.loc.kind !== 'none' && <Icon name="chevron_right" className="text-muted" />}
+              {(it.loc.kind !== 'none' || arrivals) && <Icon name="chevron_right" className="text-muted" />}
             </button>
             <button className="w-11 h-11 -mr-2 rounded-full grid place-items-center text-ink-2 active:bg-tile shrink-0" onClick={() => removeItem(it.loc.barcode)} aria-label={`'${titleOf(it.loc.barcode)}' 목록에서 빼기`}>
               <Icon name="close" className="!text-[20px]" />
@@ -492,6 +527,19 @@ function List({ items }: { items: Item[] }) {
 
 function Detail({ item, step, shelves }: { item: Item; step: string; shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[] }) {
   const loc = item.loc
+  const arrivals = useGuide((s) => !!s.db?.todo)
+  if (loc.kind === 'none' && arrivals)
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 animate-rise">
+        <span className="w-20 h-20 rounded-[26px] bg-soft text-primary grid place-items-center animate-pop-in">
+          <Icon name="menu_book" className="!text-[40px]" />
+        </span>
+        <p className="text-xl font-bold">직접 꽂아 주세요</p>
+        <p className="mono text-[26px] leading-8 font-bold text-primary">{callOf(loc.barcode)}</p>
+        <p className="font-bold">{titleOf(loc.barcode)}</p>
+        <p className="text-ink-2 text-sm">아직 스캔하지 않은 구간의 책이라 자리를 안내할 수 없어요. 청구기호 순서를 보고 꽂아 주세요.</p>
+      </div>
+    )
   if (loc.kind === 'none')
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 animate-rise">

@@ -178,6 +178,9 @@ body.sky {
    background-attachment: fixed 는 폰에서 스크롤할 때마다 다시 그려 무거워서 쓰지 않는다 */
 body.sky { background: transparent; } /* 기본 바탕색(bg-page)이 하늘을 덮지 않게 */
 html:has(> body.sky) { --sky-end: #d3ecff; background: var(--sky-end) linear-gradient(180deg, #74bfff 0%, #a6d8ff 42%, var(--sky-end) 100%) no-repeat 0 0 / 100% 100lvh; }
+/* 신착 책을 꽂는 동안은 배경·아이콘·단추를 민트색으로. 반납 책 화면과 헷갈리지 않게 (FR-716). 흰 글자와 대비 4.9:1 */
+body.mint { --color-primary: #00806b; --color-primary-2: #006c5a; --color-soft: #dcf7ef; --color-soft-2: #c3efe2; }
+html:has(> body.mint) { --sky-end: #d2f8ec; background-image: linear-gradient(180deg, #5fdcbf 0%, #9debd7 42%, var(--sky-end) 100%); }
 /* 카메라가 화면을 다 덮는 동안은 배경 움직임을 멈춰 폰 배터리·발열을 아낀다 */
 body.sky.bg-paused::before, body.sky.bg-paused::after { animation-play-state: paused; }
 body.sky::before, body.sky::after { content: ''; position: fixed; z-index: -1; pointer-events: none; will-change: transform; }
@@ -235,8 +238,10 @@ body.sky::after {
   }
   .card { box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -18px rgb(0 0 0 / 0.6); }
   body.sky { --color-primary: #3d8bff; --color-primary-2: #2f7af0; --color-soft: #16294a; --color-soft-2: #1d3560; }
+  body.mint { --color-primary: #12a088; --color-primary-2: #0e8d78; --color-soft: #103530; --color-soft-2: #154640; }
   /* 밤하늘: 같은 물결·네모를 어둡게 깔고 흐리게 */
   &:has(> body.sky) { --sky-end: #0c1a33; background-image: linear-gradient(180deg, #07142c 0%, #0d2146 42%, var(--sky-end) 100%); }
+  &:has(> body.mint) { --sky-end: #0a2c27; background-image: linear-gradient(180deg, #06231f 0%, #0c4038 42%, var(--sky-end) 100%); }
   body.sky::before, body.sky::after { opacity: 0.18; }
 }
 
