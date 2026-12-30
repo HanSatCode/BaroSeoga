@@ -253,6 +253,25 @@ it('옮긴 책은 현재 결과에서 빠지고 누적 결과에 남는다. 되�
   expect([wrong(false), wrong(true)]).toEqual([1, 1])
 })
 
+it('일괄 완료는 다른 칸 책까지 모두 옮기고, 한 번에 되돌린다', async () => {
+  await app.importBooks([...LIST, ...['E', 'F', 'G'].map((b, i) => book(b, 104 + i))])
+  for (const b of ['C', 'F', 'B', 'A', 'G']) await app.scan(b) // F와 G는 다음 칸 책
+  const here = cellId(S().current!)
+  await app.nextCellAction()
+  for (const b of ['D', 'E']) await app.scan(b)
+  const there = cellId(S().current!)
+  const books = () => [here, there].map((id) => S().cells.get(id)!.barcodes.join(''))
+  const before = books()
+  const n = cellMoves(S().cells.get(here)!, S().judgement, S().books, compare).length
+  expect(n).toBeGreaterThan(1)
+  await app.completeAllMoves(here) // 다른 칸을 보고 있어도 누른 칸을 고친다
+  expect(books().join('')).toBe('ABCDEFG')
+  expect([...S().judgement.verdicts.values()].every((v) => v.kind === 'ok')).toBe(true)
+  expect(S().cells.get(here)!.fixed).toHaveLength(n)
+  await app.undo()
+  expect(books()).toEqual(before)
+})
+
 it('이어 스캔한 책 여러 권을 스캔한 순서 그대로 다음 칸 맨 앞에 옮기고 한 번에 되돌린다', async () => {
   for (const b of ['A', 'B', 'D']) await app.scan(b)
   await app.nextCellAction()

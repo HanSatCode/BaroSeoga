@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type RefObject } from 'react'
 import {
-  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveCells, moveOrphanHere,
+  useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, completeAllMoves, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveCells, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
 import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
@@ -392,7 +392,7 @@ export function ScanPage() {
               </div>
             </div>
           </header>
-          <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
+          <MoveTable moves={moves} order={curCell?.barcodes ?? []} onDone={(m) => queue(() => completeMove(m))} onDoneAll={() => queue(() => completeAllMoves(cellId(current)))} unknown={unknownHere} onAddUnknown={(b) => useApp.setState({ pendingUnknown: b })} />
         </section>
 
       <footer className="hidden lg:flex in-[[inert]]:!hidden lg:col-span-3 items-center gap-x-4 px-1 text-xs text-ink-2 whitespace-nowrap overflow-hidden no-print">
@@ -721,9 +721,33 @@ function showSpine(barcode: string) {
 }
 
 // 줄 왼쪽 띠는 책등 테두리와 같은 색이라 어느 책인지 찾을 수 있다. 줄을 누르면 책 배치가 그 책으로 옮겨 간다
-function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => Promise<unknown> }) {
+function MoveTable({ moves, order, unknown, onAddUnknown, onDone, onDoneAll }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => Promise<unknown>; onDoneAll: () => Promise<unknown> }) {
   const { books, shelves } = useApp()
-  const [leaving, setLeaving] = useState<string[]>([]) // 완료를 눌러 밀려나는 줄. 여러 권을 연달아 누를 수 있다
+  const [leaving, setLeaving] = useState(new Map<string, number>()) // 완료를 눌러 밀려나는 줄과 늦게 출발할 시간(ms). 여러 권을 연달아 누를 수 있다
+  // 줄이 밀려나는 걸 보여 준 뒤 기록에 반영한다. 일괄 완료면 위에서부터 차례로 밀려난다
+  const leave = (list: Move[], save: () => Promise<unknown>) => {
+    const delays = list.map((m, i): [string, number] => [m.barcode, Math.min(i, 8) * 50])
+    setLeaving((l) => new Map([...l, ...delays]))
+    setTimeout(async () => {
+      await save()
+      setLeaving((l) => new Map([...l].filter(([b]) => !list.some((m) => m.barcode === b))))
+    }, 200 + delays.at(-1)![1])
+  }
+  // 줄이 빠지면 남은 줄이 원래 있던 높이에서 위부터 차례로 올라온다
+  const rows = useRef<HTMLOListElement>(null)
+  const tops = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const prev = tops.current
+    const items = [...(rows.current?.children ?? [])] as HTMLElement[]
+    tops.current = new Map(items.map((el) => [el.dataset.row!, el.offsetTop]))
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let n = 0
+    for (const el of items) {
+      const gap = (prev.get(el.dataset.row!) ?? el.offsetTop) - el.offsetTop
+      // 올라오는 중에 또 완료해도 튀지 않게 앞 움직임에 더한다
+      if (gap) el.animate([{ transform: `translateY(${gap}px)` }, { transform: 'translateY(0)' }], { duration: 320, delay: Math.min(n++, 8) * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards', composite: 'add' })
+    }
+  }, [moves, unknown.length])
   if (!moves.length && !unknown.length)
     return (
       <div className="rounded-2xl border border-line py-8 flex flex-col items-center gap-2 text-sm text-ink-2 animate-fade-in lg:flex-1">
@@ -734,15 +758,17 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
       </div>
     )
   return (
-    <ol className="flex flex-col gap-2 overflow-y-auto lg:flex-1 lg:min-h-0 -mr-1 pr-1 stagger">
+    <>
+    <ol ref={rows} className="flex flex-col gap-2 overflow-y-auto overflow-x-hidden lg:flex-1 lg:min-h-0 -mr-1 pr-1 stagger">
       {moves.map((m, i) => {
         const book = books.get(m.barcode)!
         const other = m.kind === 'otherCell'
         return (
           <li
             key={m.barcode}
-            style={{ ...nth(i), borderLeftColor: spineColor(order.indexOf(m.barcode)) }}
-            className={cx('tile relative p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving.includes(m.barcode) && 'opacity-0 translate-x-6')}
+            data-row={m.barcode}
+            style={{ ...nth(i), borderLeftColor: spineColor(order.indexOf(m.barcode)), transitionDelay: `${leaving.get(m.barcode) ?? 0}ms` }}
+            className={cx('tile relative p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving.has(m.barcode) && 'opacity-0 translate-x-6')}
           >
             {
               // after로 누르는 영역을 줄 전체로 넓힌다. 완료 버튼은 그 위에 있다
@@ -758,15 +784,8 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
             <button
               data-quest="done"
               className="relative z-10 self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
-              disabled={leaving.includes(m.barcode)}
-              onClick={() => {
-                // 줄이 밀려나는 걸 보여 준 뒤 기록에 반영한다
-                setLeaving((l) => [...l, m.barcode])
-                setTimeout(async () => {
-                  await onDone(m)
-                  setLeaving((l) => l.filter((b) => b !== m.barcode))
-                }, 200)
-              }}
+              disabled={leaving.has(m.barcode)}
+              onClick={() => leave([m], () => onDone(m))}
               title="옮겼으면 눌러 주세요. 칸 기록도 옮긴 대로 바뀌어요"
             >
               <Icon name="check" className="!text-[16px]" /> 완료
@@ -775,7 +794,7 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
         )
       })}
       {unknown.map((b, i) => (
-        <li key={b} style={{ ...nth(moves.length + i), borderLeftColor: spineColor(order.indexOf(b)) }} className="tile relative p-3 flex items-center gap-2.5 border-l-4">
+        <li key={b} data-row={b} style={{ ...nth(moves.length + i), borderLeftColor: spineColor(order.indexOf(b)) }} className="tile relative p-3 flex items-center gap-2.5 border-l-4">
           <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-bad-bg text-bad shrink-0">목록에 없음</span>
           <button className="mono text-sm text-left flex-1 min-w-0 truncate after:absolute after:inset-0" onClick={() => showSpine(b)} title="책 배치에서 이 책을 보여 줘요">
             {b}
@@ -786,6 +805,17 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
         </li>
       ))}
     </ol>
+    {moves.length > 1 && (
+      <button
+        className="btn-ghost h-10 px-4 text-sm shrink-0 hover:!bg-ok-bg hover:!text-ok"
+        disabled={moves.every((m) => leaving.has(m.barcode))}
+        onClick={() => leave(moves, onDoneAll)}
+        title="목록의 책을 모두 옮겼으면 눌러 주세요"
+      >
+        <Icon name="check" className="!text-[18px]" /> {moves.length}권 일괄 완료
+      </button>
+    )}
+    </>
   )
 }
 

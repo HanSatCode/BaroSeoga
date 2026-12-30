@@ -765,21 +765,36 @@ function keepError(cell: Cell, barcode: string): Cell {
 // 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다.
 // 연달아 누르면 앞 책을 옮기면서 자리가 바뀌므로 지금 기록으로 다시 계산한다. 그사이 다른 칸으로 넘어갔어도 책이 있는 칸을 고친다.
 export async function completeMove({ barcode }: Pick<Move, 'barcode'>) {
+  const found = [...get().cells.values()].find((c) => c.barcodes.includes(barcode))
+  if (found) await complete(found, (m) => m.barcode === barcode)
+}
+
+// 일괄 완료: 칸의 옮길 책을 목록 순서대로 모두 옮긴 것으로 기록한다. 되돌릴 때도 한 번에 돌아간다
+export async function completeAllMoves(id: string) {
+  const found = get().cells.get(id)
+  const n = found ? await complete(found) : 0
+  if (n) showResult({ kind: 'info', label: '일괄 완료', title: `${n}권`, message: '모두 옮긴 것으로 기록했어요. Ctrl+Z로 되돌릴 수 있어요' })
+}
+
+async function complete(found: Cell, pick: (m: Move) => boolean = () => true) {
   const before = get()
-  const found = [...before.cells.values()].find((c) => c.barcodes.includes(barcode))
-  const m = found && cellMoves(found, before.judgement, before.books, compare).find((x) => x.barcode === barcode)
-  if (!m) return
-  const cell = keepError(found, m.barcode)
-  const now = Date.now()
-  if (m.kind === 'misordered' || !m.targetCellId) {
-    await saveCells({ ...cell, barcodes: applyMove(cell.barcodes, m).from, updatedAt: now })
-  } else {
-    const target = get().cells.get(m.targetCellId) ?? blankCell(parseCellId(m.targetCellId))
-    const r = applyMove(cell.barcodes, m, target.barcodes)
-    await saveCells({ ...cell, barcodes: r.from, updatedAt: now }, { ...target, barcodes: r.to, updatedAt: now })
+  const moves = cellMoves(found, before.judgement, before.books, compare).filter(pick)
+  if (!moves.length) return 0
+  const updatedAt = Date.now()
+  const fixed = [...(found.fixed ?? []).filter((x) => !moves.some((m) => m.barcode === x.barcode)), ...moves]
+  const changed = new Map<string, Cell>([[found.id, { ...found, fixed, updatedAt }]])
+  for (const m of moves) {
+    const cell = changed.get(found.id)!
+    const to = m.targetCellId
+    const target = to ? (changed.get(to) ?? before.cells.get(to) ?? blankCell(parseCellId(to))) : undefined
+    const r = applyMove(cell.barcodes, m, target?.barcodes)
+    changed.set(cell.id, { ...cell, barcodes: r.from })
+    if (target) changed.set(target.id, { ...target, barcodes: r.to, updatedAt })
   }
-  remember('책 옮기기', before, { title: bookName(before.books, m.barcode) })
+  await saveCells(...changed.values())
+  remember('책 옮기기', before, { title: moves.length > 1 ? `${moves.length}권` : bookName(before.books, moves[0].barcode) })
   beep('ok', get().settings.volume)
+  return moves.length
 }
 
 // 책 직접 옮기기(끌어 놓기). index가 있으면 그 자리 앞에, 없으면 받는 칸에서 청구기호 순서에 맞는 자리에 넣는다.
