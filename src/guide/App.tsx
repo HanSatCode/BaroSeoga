@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal, flushSync } from 'react-dom'
 import { useGuide, finishOnboarding, loadDb, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, leaveArrivals, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
+import type { LocationDb } from '../core/export/locationDb'
 import { faceName } from '../core/layout/traverse'
 import { Camera } from './Camera'
 import { Receive } from './Receive'
@@ -20,14 +21,15 @@ const md = (iso: string) => {
 const PAGE = 'flex-1 flex flex-col px-6 pt-[max(24px,calc(env(safe-area-inset-top)+8px))] pb-[max(24px,env(safe-area-inset-bottom))]'
 
 // 폰 맨 위 상태 표시줄 색
-const barColor = (dark: boolean) => (useGuide.getState().db?.todo ? (dark ? '#06231f' : '#00806b') : dark ? '#07142c' : '#0a66ff')
+const isMint = (db: LocationDb | null) => !!db?.todo && !db.returned // 신착 책을 꽂는 동안
+const barColor = (dark: boolean) => (isMint(useGuide.getState().db) ? (dark ? '#06231f' : '#00806b') : dark ? '#07142c' : '#0a66ff')
 
 export function App() {
   useWakeLock() // FR-713
   const { ready, onboarded, db, roomId } = useGuide()
   // 신착 책을 꽂는 동안은 민트색 화면 (FR-716)
   useLayoutEffect(() => {
-    document.body.classList.toggle('mint', !!db?.todo)
+    document.body.classList.toggle('mint', isMint(db))
     document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = barColor(document.documentElement.classList.contains('dark'))
   }, [db])
   if (!ready)
@@ -200,7 +202,7 @@ function Main() {
   const prev = pos > 0 ? queue[pos - 1] : null
   const next = pos >= 0 ? (queue[pos + 1] ?? null) : null
   const firstTodo = queue.find((i) => !i.done) ?? null
-  const kind = db!.todo ? '신착' : '반납'
+  const kind = isMint(db) ? '신착' : '반납'
   const byHand = !!db!.todo && items.some((i) => !i.done && i.loc.kind === 'none') // 자리를 몰라 직접 꽂을 신착 책이 남았는지
   const goTo = (it: Item | null) => {
     openItem(it?.loc.barcode ?? null)
@@ -356,9 +358,11 @@ function Main() {
         ) : items.length ? (
           // 버튼 두 개가 좁은 폰(360px)에서도 한 줄에 들어가게 글자를 한 단계 줄인다
           <div key="list" className="flex gap-2 animate-fade-up">
-            <button className="btn-ghost h-16 px-4 text-base rounded-2xl shrink-0" onClick={() => setCam('add')}>
-              <Icon name="add" /> 추가 스캔
-            </button>
+            {!db!.returned && (
+              <button className="btn-ghost h-16 px-4 text-base rounded-2xl shrink-0" onClick={() => setCam('add')}>
+                <Icon name="add" /> 추가 스캔
+              </button>
+            )}
             <button className="btn-primary flex-1 min-w-0 h-16 px-3 text-base rounded-2xl" disabled={!firstTodo} onClick={() => goTo(firstTodo)}>
               {!firstTodo ? (byHand ? '안내할 책이 없어요' : '모두 정리했어요') : items.some((i) => i.done) ? '이어서 정리하기' : '정리 시작하기'} {firstTodo && <Icon name="arrow_forward" />}
             </button>
@@ -372,7 +376,7 @@ function Main() {
 
       {camPresence.mounted && shownCam.current === 'add' && <Camera leaving={camPresence.leaving} title={`${kind} 책 스캔하기`} hint="여러 권을 연달아 스캔해도 돼요" continuous count={items.length} onResult={onAdd} onClose={() => setCam(null)} />}
       {receiving && <Receive onDone={async (db, summary) => ((await openDb(loadDb(db))) && toast(summary, 'ok'), setReceiving(false))} onPickFile={() => dbRef.current?.click()} onClose={() => setReceiving(false)} />}
-      <ClearSheet open={confirmClear} title={`${kind} 목록을 지울까요?`} body={`스캔한 ${items.length}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.`} label="지우기" onClear={() => (goTo(null), clearItems())} onClose={() => setConfirmClear(false)} />
+      <ClearSheet open={confirmClear} title={`${kind} 목록을 지울까요?`} body={`${db!.returned ? '받은' : '스캔한'} ${items.length}권과 정리한 기록이 모두 사라져요. 되돌릴 수 없어요.`} label="지우기" onClear={() => (goTo(null), clearItems())} onClose={() => setConfirmClear(false)} />
       <ClearSheet open={confirmLeave} title="신착 책 정리를 끝낼까요?" body="받아 둔 신착 책 자리가 사라져요. 다시 보려면 노트북에서 QR을 다시 받아야 해요." label="끝내기" onClear={() => void leaveArrivals()} onClose={() => setConfirmLeave(false)} />
     </>
   )

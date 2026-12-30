@@ -76,3 +76,18 @@ it('신착 책은 자료실을 고르지 않아도 꽂을 자료실을 찾아 �
   await leaveArrivals()
   expect(useGuide.getState().roomId).toBe('r2')
 })
+
+it('노트북에서 받은 반납 책은 다시 스캔하지 않아도 목록에 담기고, 비우면 전체 위치 DB로 돌아간다', async () => {
+  await loadDb(DB as never)
+  chooseRoom('r1')
+  addBook('D')
+  const small = { ...DB, returned: true, todo: ['P', 'N'], rooms: [room('r1', [cell(1, ['A', 'N', 'B'])]), room('r2', [cell(1, ['C', 'P', 'D'])])], books: { ...DB.books, N: ['100.5 ㄱ1', 'N'], P: ['102.5 ㄱ1', 'P'] } }
+  await loadDb(small as never)
+  expect(list()).toEqual(['N:found', 'P:found'])
+  markDone('N')
+  await initGuide()
+  expect(list()).toEqual(['N:found:완료', 'P:found'])
+  clearItems()
+  await vi.waitFor(() => expect(list()).toEqual(['D:found']))
+  expect(useGuide.getState().db).toEqual(DB)
+})

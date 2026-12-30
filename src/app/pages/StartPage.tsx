@@ -558,7 +558,7 @@ function Num({ label, value, on, sub, className, children }: { label: string; va
   )
 }
 
-function ClearButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
+export function ClearButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
     <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
       <Icon name="delete" className="!text-[17px]" />

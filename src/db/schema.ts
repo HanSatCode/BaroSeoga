@@ -12,7 +12,7 @@ export const TUTORIAL = params.has('tutorial')
 // 주소에 ?demo를 붙이면 연습용. 저장소가 따로라 실제 기록을 읽지도 쓰지도 않는다
 export const DEMO = TUTORIAL || params.has('demo')
 
-export const db = new Dexie(TUTORIAL ? 'baroseoga-tutorial' : DEMO ? 'baroseoga-demo2' : 'baroseoga') as Dexie & {
+export const db = new Dexie(TUTORIAL ? 'baroseoga-tutorial' : DEMO ? 'baroseoga-demo3' : 'baroseoga') as Dexie & {
   rooms: EntityTable<Room, 'id'>
   books: EntityTable<Book, 'barcode'>
   shelves: EntityTable<Shelf, 'id'>

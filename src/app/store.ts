@@ -17,7 +17,7 @@ import { download, today } from '../shared/download'
 import { beep, type Sound, type Tone } from '../shared/feedback'
 import { toast } from '../shared/ui'
 
-export type Page = 'start' | 'scan' | 'results'
+export type Page = 'start' | 'scan' | 'results' | 'returns'
 export type ResultKind = Exclude<Tone, 'shifted'> | 'free' | 'info' | 'error' // shifted는 소리만 있고 화면 판정은 없다
 
 export interface ScanResult {
@@ -46,6 +46,7 @@ interface State {
   result: ScanResult | null
   pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
   focusBook: string | null // 결과보기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
+  returned: string[] // 반납하기에서 스캔한 책. 비울 때까지 모인다
   busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
   dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
   persisted: boolean | null
@@ -69,6 +70,7 @@ export const useApp = create<State>(() => ({
   result: null,
   pendingUnknown: null,
   focusBook: null,
+  returned: [],
   busy: null,
   dirty: false,
   persisted: null,
@@ -195,17 +197,19 @@ export const onlyTab = () =>
 
 export async function init() {
   await uniteRooms()
-  const [settings, rooms, books, last] = await Promise.all([
+  const [settings, rooms, books, last, returned] = await Promise.all([
     kvGet<Settings>('settings'),
     db.rooms.toArray(),
     db.books.toArray(),
     kvGet<{ roomId: string; cellId: string }>('lastPosition'),
+    kvGet<string[]>(RETURNED),
   ])
   set({
     settings: { ...DEFAULT_SETTINGS, ...settings },
     rooms: rooms.sort((a, b) => a.createdAt - b.createdAt),
     // 저장된 정렬 키는 예전 규칙으로 만든 것일 수 있어 청구기호에서 다시 읽는다. 백업 복원도 새로고침하며 여기를 지난다
     books: fillPubYears(new Map(books.map((b) => [b.barcode, { ...b, key: parseCallNumber(b.callNumber) ?? b.key }]))),
+    returned: returned ?? [],
     ready: true,
   })
   if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
@@ -213,7 +217,7 @@ export async function init() {
   // 자동 업데이트로 새로 열렸으면 보던 화면으로 돌아간다
   const resume = sessionStorage.getItem(RESUME_PAGE) as Page | null
   sessionStorage.removeItem(RESUME_PAGE)
-  if (resume === 'results' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
+  if (resume === 'results' || resume === 'returns' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
   // 저장 공간이 부족해도 지워지지 않게 (FR-803)
   const persisted = navigator.storage?.persist ? await navigator.storage.persist().catch(() => false) : false
   set({ persisted })
@@ -319,6 +323,7 @@ export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
 // 도서 목록은 하나뿐이고 모든 자료실이 같이 쓴다(FR-114).
 const ARRIVAL_FILES = 'arrivalFiles'
 const SETTLED = 'settled'
+export const RETURNED = 'returned' // 반납하기에서 스캔한 책
 
 // 같은 파일은 하나만 남긴다
 const onlyOnce = (files: File[]) => [...new Map(files.map((f) => [`${f.name}:${f.size}:${f.lastModified}`, f])).values()]
@@ -437,6 +442,37 @@ export async function settleArrivals(shelvedAll = false) {
   rejudge()
   return { placed: waiting.length - rest.length, unknown: rest.length }
 }
+
+// 반납된 책을 스캔하면 꽂을 책 목록에 담는다. 점검할 때 스캔하지 못한 책이면 스캔한 칸의 제자리에도 넣는다. 담지 못하면 까닭을 돌려준다 (FR-510)
+export async function scanReturned(raw: string): Promise<{ barcode: string; fail?: string }> {
+  const before = get()
+  const barcode = readBarcode(raw, before.books)
+  const say = (tone: Tone, fail?: string) => {
+    beep(tone, before.settings.volume)
+    return { barcode, fail }
+  }
+  const book = before.books.get(barcode)
+  if (!book) return say('unknown', `도서 목록에 없는 책이에요: ${barcode}`)
+  const kept = (await scannedBarcodes()).has(barcode) // 스캔한 뒤에 대출된 책은 칸 기록에 그대로 남아 있다
+  if (kept && before.returned.includes(barcode)) return say('duplicate')
+  const { moved, away, undoAway } = kept ? { moved: [], away: [], undoAway: {} } : await findPlaces(before, [book])
+  if (!kept && !moved.length && !away.length) return say('misordered', `스캔한 구간에 들어갈 자리가 없어요: ${bookName(before.books, barcode)}`)
+  const returned = [...before.returned.filter((b) => b !== barcode), barcode]
+  await db.transaction('rw', db.cells, db.kv, async () => {
+    await db.cells.bulkPut([...moved, ...away])
+    await kvSet(RETURNED, returned)
+  })
+  set({ returned, cells: new Map([...before.cells, ...moved.map((c) => [c.id, c] as const)]), dirty: true })
+  if (!kept) remember('반납 책 넣기', before, { title: bookName(before.books, barcode), ...undoAway })
+  rejudge()
+  return say('ok')
+}
+
+async function saveReturned(returned: string[]) {
+  await kvSet(RETURNED, returned)
+  set({ returned })
+}
+export const clearReturned = () => saveReturned([])
 
 // 반영한 신착 책을 청구기호 순으로 돌려준다. 자리를 모르는 책도 담아 비울 때까지 모아 둔다. 목록에서 지웠거나 신착DB로 다시 더한 책은 뺀다
 export async function settledBooks(): Promise<string[]> {
@@ -633,17 +669,20 @@ export async function deleteShelf(shelfId: string) {
   await savePosition()
 }
 
+// 한/영 상태로 깨진 값은 되돌린 값이 목록에 있으면 그걸 쓴다 (FR-409, 설계 4.11)
+function readBarcode(raw: string, books: Map<string, Book>) {
+  const typed = raw.trim()
+  const upper = typed.toUpperCase()
+  if (!hasHangul(typed)) return upper
+  const fixed = hangul2eng(typed)
+  return books.has(fixed) || !books.has(upper) ? fixed : upper
+}
+
 export async function scan(raw: string) {
   const s = get()
   if (!s.current) return
-  const typed = raw.trim()
-  if (!typed) return
-  // 한/영 상태로 깨진 값은 되돌린 값이 목록에 있으면 그걸 쓴다 (FR-409, 설계 4.11)
-  let barcode = typed.toUpperCase()
-  if (hasHangul(typed)) {
-    const fixed = hangul2eng(typed)
-    if (s.books.has(fixed) || !s.books.has(barcode)) barcode = fixed
-  }
+  if (!raw.trim()) return
+  const barcode = readBarcode(raw, s.books)
 
   const book = s.books.get(barcode)
   for (const c of s.cells.values()) {
@@ -924,14 +963,14 @@ export async function loadRooms(): Promise<RoomData[]> {
   )
 }
 
-// todo를 주면 그 책들을 꽂는 데 필요한 만큼만 담는다
-export async function locationDb(todo?: string[]): Promise<LocationDb> {
+// todo를 주면 그 책들을 꽂는 데 필요한 만큼만 담는다. returned: 신착 책이 아니라 반납 책이다
+export async function locationDb(todo?: string[], returned = false): Promise<LocationDb> {
   const data = await loadRooms()
   const { books } = get()
   // 기준 날짜는 내보낸 날이 아니라 마지막으로 스캔한 날
   const last = data.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
   const all = buildLocationDb(data, books, today(last ? new Date(last) : undefined))
-  return todo ? shelvingDb(all, todo) : all
+  return todo ? { ...shelvingDb(all, todo), ...(returned && { returned }) } : all
 }
 
 export async function exportLocation() {
@@ -976,6 +1015,8 @@ export async function newInspection() {
   set({ cells: new Map(), current: shelves[0] ? { shelfId: shelves[0].id, face: 'A', row: 1, col: 1 } : null, result: null })
   undos = []
   rejudge()
+  const scanned = await scannedBarcodes()
+  await saveReturned(get().returned.filter((b) => scanned.has(b))) // 지운 기록의 반납 책이 새 점검에서 스캔될 때 목록에 되살아나지 않게
   await savePosition()
   toast('새 점검을 시작했어요', 'ok')
 }

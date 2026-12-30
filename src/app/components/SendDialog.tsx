@@ -25,18 +25,18 @@ function draw(canvas: HTMLCanvasElement, { data, width }: WriteResult['symbol'])
 }
 
 // 보낼 위치 DB. 열 때마다 새로 만든다. todo를 주면 그 책들의 자리만 담는다
-function usePacked(open: boolean, todo?: string[]) {
+function usePacked(open: boolean, todo?: string[], returned?: boolean) {
   const [data, setData] = useState<Uint8Array | null>(null)
   useWakeLock(open)
   useEffect(() => {
     if (!open) return
     let closed = false
     setData(null)
-    locationDb(todo)
+    locationDb(todo, returned)
       .then((db) => !closed && setData(pack(db)))
       .catch((e) => toast(`위치 DB를 만들지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad'))
     return () => void (closed = true)
-  }, [open, todo])
+  }, [open, todo, returned])
   return data
 }
 
@@ -96,9 +96,9 @@ export function SendDialog({ open, onClose }: { open: boolean; onClose: () => vo
   )
 }
 
-// 신착 책을 보내는 말풍선. 누른 버튼 아래에 붙으므로 버튼과 함께 relative 상자에 넣는다. 양이 적어 작고 성긴 QR로도 몇 초면 받는다 (FR-716)
-export function SendBubble({ open, todo, onClose }: { open: boolean; todo: string[]; onClose: () => void }) {
-  const data = usePacked(open, todo)
+// 신착 책이나 반납 책(returned)을 보내는 말풍선. 누른 버튼 아래에 붙으므로 버튼과 함께 relative 상자에 넣는다. 양이 적어 작고 성긴 QR로도 몇 초면 받는다 (FR-716, FR-717)
+export function SendBubble({ open, todo, returned, onClose }: { open: boolean; todo: string[]; returned?: boolean; onClose: () => void }) {
+  const data = usePacked(open, todo, returned)
   const { mounted, leaving } = usePresence(open, 200)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -119,7 +119,7 @@ export function SendBubble({ open, todo, onClose }: { open: boolean; todo: strin
     <div
       ref={box}
       role="dialog"
-      aria-label="신착 책 휴대폰에 보내기"
+      aria-label={`${returned ? '반납' : '신착'} 책 휴대폰에 보내기`}
       className={cx('absolute right-0 top-full mt-3 z-20 p-3 rounded-2xl bg-surface shadow-xl ring-1 ring-line-2 origin-[calc(100%-70px)_-6px] transition-[scale,opacity] duration-200', leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}
     >
       <span aria-hidden="true" className="absolute -top-[7px] right-16 w-3 h-3 rotate-45 rounded-tl-[3px] bg-surface border-l border-t border-line-2" />

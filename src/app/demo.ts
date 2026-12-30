@@ -2,8 +2,8 @@ import { benchRoom } from '../core/bench'
 import { compare } from '../core/callnumber/compare'
 import { parseCallNumber } from '../core/callnumber/parse'
 import type { Book } from '../core/types'
-import { db } from '../db/schema'
-import { createRoom, importBooks, rememberListFile, selectRoom, useApp } from './store'
+import { db, kvSet } from '../db/schema'
+import { createRoom, importBooks, rememberListFile, RETURNED, selectRoom, useApp } from './store'
 
 const SUBJECTS: [number, string[]][] = [
   [410, ['미분적분학', '선형대수학', '확률과 통계', '정수론 입문']],
@@ -47,6 +47,7 @@ export async function seedDemo() {
   await rememberListFile(new File([['등록번호,청구기호,서명', ...books.map((b) => `${b.barcode},${b.callNumber},${b.title}`)].join('\n')], '연습용 목록.csv', { type: 'text/csv' }))
   await db.shelves.bulkPut(room.shelves.map((s) => ({ ...s, roomId })))
   await db.cells.bulkPut(cells)
+  await kvSet(RETURNED, [140, 3, 85, 30, 120, 55].map((n) => cells[n].barcodes[7])) // 반납하기에서 스캔해 둔 책
   await selectRoom(roomId)
   return true
 }

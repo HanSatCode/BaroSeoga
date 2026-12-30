@@ -18,7 +18,8 @@ export interface LocationDb {
     shelves: { no: number; rows: number; cols: number; faces: 1 | 2 }[]
     cells: { shelf: number; face: 'A' | 'B'; row: number; col: number; seq: number; books: string[]; gap?: boolean }[] // gap: 앞 칸과 이 칸 사이에 아직 스캔하지 않은 칸이 있다
   }[]
-  todo?: string[] // 꽂을 신착 책. 있으면 이 책들과 옆 책만 담은 작은 위치 DB다 (FR-716)
+  todo?: string[] // 꽂을 신착 책이나 반납 책. 있으면 이 책들과 옆 책만 담은 작은 위치 DB다 (FR-716, FR-717)
+  returned?: boolean // todo가 반납 책이다. 노트북에서 이미 스캔했으므로 휴대폰은 받자마자 모두 목록에 담는다
   books: Record<string, [string, string, number?]> // 바코드 → [청구기호, 서명, 연도 기호 대신 비교할 출판년]. 이용자 정보는 넣지 않는다 (NFR-08)
 }
 
@@ -52,7 +53,7 @@ export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, bas
   }
 }
 
-// 신착 책을 꽂는 데 필요한 것만 남긴 위치 DB. 책마다 옆에 꽂혀 있는 책만 있으면 되므로 전체의 수십 분의 일로 줄어든다.
+// 신착 책이나 반납 책을 꽂는 데 필요한 것만 남긴 위치 DB. 책마다 옆에 꽂혀 있는 책만 있으면 되므로 전체의 수십 분의 일로 줄어든다.
 // 자리를 모르는 책도 휴대폰에서 스캔할 수 있게 청구기호와 서명은 담는다 (FR-716)
 export function shelvingDb(db: LocationDb, todo: string[]): LocationDb {
   const index = db.rooms.map((r) => indexRoom(db, r.id)!)

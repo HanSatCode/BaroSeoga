@@ -18,7 +18,7 @@ interface State {
   onboarded: boolean
   db: LocationDb | null
   roomId: string | null
-  index: RoomIndex[] // 자리를 찾을 자료실. 전체 위치 DB면 고른 자료실 하나, 신착 책만 받았으면 받은 자료실 모두
+  index: RoomIndex[] // 자리를 찾을 자료실. 전체 위치 DB면 고른 자료실 하나, 신착 책이나 반납 책만 받았으면 받은 자료실 모두
   items: Item[]
   active: string | null // 자세히 보는 책
 }
@@ -27,7 +27,7 @@ export const useGuide = create<State>(() => ({ ready: false, onboarded: !!localS
 const set = useGuide.setState
 const get = useGuide.getState
 
-// db: 전체 위치 DB, shelving: 신착 책 꽂을 자리만 담은 위치 DB. 따로 저장해서 신착 책을 꽂는 동안에도 전체 위치 DB가 남는다 (FR-716)
+// db: 전체 위치 DB, shelving: 신착 책이나 노트북에서 받은 반납 책의 자리만 담은 위치 DB. 따로 저장해서 그 책을 꽂는 동안에도 전체 위치 DB가 남는다 (FR-716, FR-717)
 const savedDb = async (key: 'db' | 'shelving') => ((await gdb.kv.get(key))?.value as LocationDb | undefined) ?? null
 
 export async function initGuide() {
@@ -57,7 +57,8 @@ export async function loadDb(db: LocationDb) {
   }
   set({ db, roomId: null, index: [], items: [], active: null })
   if (db.todo) openArrivals(db)
-  else if ( db.rooms.length === 1) chooseRoom(db.rooms[0].id)
+  if (db.returned) set({ items: bySeq(db.todo!.map((b) => ({ ...locateIn(get().index, b), done: false }))) }) // 반납 책은 노트북에서 이미 스캔했다 (FR-717)
+  else if (!db.todo && db.rooms.length === 1) chooseRoom(db.rooms[0].id)
 }
 
 // 신착 책은 자료실을 고르지 않는다. 스캔하면 어느 자료실에 꽂을 책인지까지 찾아 준다 (FR-716)
@@ -118,7 +119,8 @@ export const openItem = (barcode: string | null) => set({ active: barcode })
 export const markDone = (barcode: string) => set({ items: get().items.map((i) => (i.loc.barcode === barcode ? { ...i, done: true } : i)) })
 export const removeItem = (barcode: string) => (get().items.length > 1 ? set({ items: get().items.filter((i) => i.loc.barcode !== barcode) }) : clearItems())
 
-export const clearItems = () => set({ items: [], active: null })
+// 노트북에서 받은 반납 책은 다시 스캔할 것이 없으므로, 비우면 받기 전으로 돌아간다
+export const clearItems = () => (get().db?.returned ? void leaveArrivals() : set({ items: [], active: null }))
 
 // 신착 책 정리를 끝내면 받아 둔 전체 위치 DB와 반납 목록으로 돌아간다 (FR-716)
 export async function leaveArrivals() {

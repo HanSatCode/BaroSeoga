@@ -42,7 +42,7 @@ beforeEach(async () => {
   vi.restoreAllMocks()
   toasts.length = 0
   await Promise.all(db.tables.map((t) => t.clear()))
-  app.useApp.setState({ rooms: [], roomId: null, books: new Map(), shelves: [], cells: new Map(), current: null, dirty: false, busy: null })
+  app.useApp.setState({ rooms: [], roomId: null, books: new Map(), shelves: [], cells: new Map(), current: null, dirty: false, returned: [], busy: null })
   await app.saveSettings({ defaultShelfSize: { rows: 2, cols: 2 } })
   await app.createRoom('1실')
   await app.importBooks(LIST)
@@ -493,6 +493,43 @@ it('신착 책을 반영하면 목록 책이 되고 스캔한 칸의 제자리�
   expect(S().books.has('N')).toBe(true)
   await app.importBooks([])
   expect(await db.books.count()).toBe(0)
+})
+
+it('반납 책을 스캔하면 스캔한 칸의 제자리에 들어가고, 그 책들의 자리만 휴대폰에 보낸다', async () => {
+  await app.importBooks([...LIST, book('X', 300), book('Y', 301), book('Z', 302), book('Q', 900)])
+  for (const b of ['A', 'C', 'D']) await app.scan(b)
+  await app.nextCellAction()
+  const first = S().roomId!
+  await app.createRoom('2실')
+  await app.startScan()
+  for (const b of ['X', 'Z']) await app.scan(b)
+  await app.nextCellAction()
+  await app.selectRoom(first)
+  expect(await missing()).toEqual(['B'])
+
+  expect(await app.scanReturned('B')).toEqual({ barcode: 'B', fail: undefined })
+  expect(await missing()).toEqual([])
+  await app.scanReturned('Y') // 다른 자료실에 꽂을 책
+  await app.scanReturned('C') // 스캔한 뒤에 대출됐던 책은 기록을 그대로 두고 자리만 알려 준다
+  await app.scanReturned('B')
+  expect((await app.scanReturned('Q')).fail).toContain('들어갈 자리가 없어요') // 스캔한 구간 밖
+  expect((await app.scanReturned('없음')).fail).toContain('도서 목록에 없는')
+  const cells = async () => (await app.loadRooms()).map((r) => r.cells.map((c) => c.barcodes.join('')).join(''))
+  expect(await cells()).toEqual(['ABCD', 'XYZ'])
+  expect(S().returned).toEqual(['B', 'Y', 'C'])
+
+  const sent = await app.locationDb(S().returned, true)
+  expect(sent.returned).toBe(true)
+  const at = (b: string) => { const { loc, room } = locateIn(sent.rooms.map((r) => indexRoom(sent, r.id)!), b); return loc.kind === 'none' ? '없음' : `${room.name} ${loc.left}-${loc.right}` }
+  expect(['B', 'C', 'Y'].map(at)).toEqual(['1실 A-D', '1실 A-D', '2실 X-Z']) // 같이 반납된 책은 기준으로 삼지 않는다
+
+  await app.undo() // 다른 자료실에 넣은 책부터 하나씩 되돌린다
+  await app.undo()
+  expect(await cells()).toEqual(['ACD', 'XZ'])
+  await app.init() // 새로고침해도 목록이 남는다
+  expect(S().returned).toEqual(['B', 'Y', 'C'])
+  await app.clearReturned()
+  expect((await db.kv.get('returned'))!.value).toEqual([])
 })
 
 it('반영한 신착 책은 그 책과 옆 책만 담아 휴대폰에 보낸다', async () => {
