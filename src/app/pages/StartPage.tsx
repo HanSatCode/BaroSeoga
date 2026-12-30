@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useApp, saveSettings, renameRoom, importBooks, importArrivals, clearArrivals, settleArrivals, settledBooks, clearSettled, lastListFile, rememberListFile, rememberArrivalsFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { useApp, renameRoom, importBooks, importArrivals, clearArrivals, settleArrivals, settledBooks, clearSettled, lastListFile, rememberListFile, rememberArrivalsFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { SendDialog } from '../components/SendDialog'
@@ -9,8 +9,6 @@ import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { cellProblem } from '../../core/judge/cell'
 import { fitFaces } from './mapFit'
 
-const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
-
 export function StartPage() {
   const rooms = useApp((s) => s.rooms)
   const room = useApp(currentRoom)
@@ -18,8 +16,7 @@ export function StartPage() {
   const shelves = useApp((s) => s.shelves)
   const cells = useApp((s) => s.cells)
   const current = useApp((s) => s.current)
-  const settings = useApp((s) => s.settings)
-  const def = settings.defaultShelfSize
+  const size = useApp((s) => s.settings.defaultShelfSize)
   const [importOpen, setImportOpen] = useState(false)
   const [table, setTable] = useState<(Table & { file: File }) | null>(null) // 마지막으로 읽은 목록 파일
   // 읽기·저장 중 표시는 팝업 대신 도서 목록 카드에서. 앱 전체가 알도록 스토어에 둔다
@@ -34,7 +31,11 @@ export function StartPage() {
   const [sending, setSending] = useState(false)
   const [clearingSettled, setClearingSettled] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const forceDialog = useRef(false) // 톱니바퀴로 고른 파일은 바로 불러오지 않고 열 맞추기 창으로
+  const forceDialog = useRef(false) // 목록 설정 버튼으로 고른 파일은 바로 불러오지 않고 열 맞추기 창으로
+  const pickFile = () => {
+    forceDialog.current = false
+    fileRef.current?.click()
+  }
   // 도서 목록이면 지금 목록을 바꾸고 신착DB면 신착 책만 더한다. 어느 쪽인지는 머리글을 보고 안다. stored: 저장해 둔 목록 원본을 다시 읽는다
   async function openFile(f?: File, stored = false) {
     if (!f || loading) return
@@ -87,18 +88,6 @@ export function StartPage() {
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
-  const presetId = SIZES.find((s) => s.rows === def.rows && s.cols === def.cols)?.id ?? 'custom'
-  const [sizeId, setSizeId] = useState<string>(presetId)
-  const [custom, setCustom] = useState(def)
-  const size = sizeId === 'custom' ? custom : SIZES.find((s) => s.id === sizeId)!
-  // 어느 버튼으로 시작해도 고른 크기로 만들도록 고르는 순간 저장한다 (FR-412)
-  const saveSize = ({ rows, cols }: { rows: number; cols: number }) => void saveSettings({ defaultShelfSize: { rows, cols } })
-  const editCustom = (patch: Partial<typeof custom>) => {
-    const next = { ...custom, ...patch }
-    setCustom(next)
-    saveSize(next)
-  }
-
   const [removing, setRemoving] = useState<Room | null>(null)
   const [picks, setPicks] = useState<string[] | null>(null) // 합칠 자료실을 누른 순서대로 담는다. null이면 합치는 중이 아니다
   const [merging, setMerging] = useState({ open: false, names: '' })
@@ -126,187 +115,152 @@ export function StartPage() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[576px_minmax(0,1fr)] xl:grid-cols-[696px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4 lg:min-h-0 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
-        {
-          // 자료실: 한 열을 세로로 다 쓰고 길어지면 스크롤
-        }
-        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:min-h-0', lock)}>
-          <div className="flex items-center justify-between">
-            <Heading icon="meeting_room" title="자료실" />
-            <div inert={adding || !!picks} className={cx('flex items-center gap-0.5 transition-opacity duration-300', (adding || picks) && 'opacity-0')}>
-              {rooms.length > 1 && (
-                <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicks([])}>
-                  <Icon name="drive_file_move" className="!text-[16px]" />합치기
-                </button>
-              )}
-              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setAdding(true)}>
-                <Icon name="add" className="!text-[16px]" />새 자료실
+    // 스캔 화면과 같은 배치: 왼쪽 한 열, 오른쪽 위아래 두 카드
+    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,28%)_minmax(0,1fr)]">
+      {
+        // 자료실: 한 열을 세로로 다 쓰고 길어지면 스크롤
+      }
+      <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 lg:min-h-0', lock)}>
+        <div className="flex items-center justify-between">
+          <Heading icon="meeting_room" title="자료실" />
+          <div inert={adding || !!picks} className={cx('flex items-center gap-0.5 transition-opacity duration-300', (adding || picks) && 'opacity-0')}>
+            {rooms.length > 1 && (
+              <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setPicks([])}>
+                <Icon name="drive_file_move" className="!text-[16px]" />합치기
               </button>
-            </div>
+            )}
+            <button className="btn-text h-8 px-2.5 text-xs" onClick={() => setAdding(true)}>
+              <Icon name="add" className="!text-[16px]" />새 자료실
+            </button>
           </div>
-          <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto -m-2 p-2">
-            <ul className="flex flex-col -mb-2 [&>li]:mb-2 stagger">
-              {[...rooms, ...gone].sort((a, b) => a.createdAt - b.createdAt).map((r, i) => {
-                const leaving = gone.includes(r)
-                const at = picks ? picks.indexOf(r.id) : -1
-                const on = picks ? at >= 0 : r.id === room?.id
-                if (renaming?.id === r.id)
-                  return (
-                    <li key={r.id}>
-                      <form
-                        className="flex items-center gap-2 rounded-2xl px-4 py-3 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          e.currentTarget.querySelector('input')?.blur()
-                        }}
-                      >
-                        <Icon name="edit" className="!text-[20px] text-primary" />
-                        <input
-                          className="flex-1 min-w-0 h-9 bg-transparent font-semibold outline-none"
-                          autoFocus
-                          aria-label="자료실 이름"
-                          value={renaming.name}
-                          onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onKeyDown={(e) => {
-                            if (e.key !== 'Escape') return
-                            e.preventDefault()
-                            cancelRename.current = true
-                            e.currentTarget.blur()
-                          }}
-                          onBlur={async () => {
-                            if (!cancelRename.current && renaming.name.trim() && renaming.name.trim() !== r.name) {
-                              await renameRoom(r.id, renaming.name)
-                              toast('자료실 이름을 바꿨어요', 'ok')
-                            }
-                            cancelRename.current = false
-                            setRenaming(null)
-                          }}
-                        />
-                        <span className="text-[11px] text-muted shrink-0">Enter 저장 · Esc 취소</span>
-                      </form>
-                    </li>
-                  )
+        </div>
+        <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto -m-2 p-2">
+          <ul className="flex flex-col -mb-2 [&>li]:mb-2 stagger">
+            {[...rooms, ...gone].sort((a, b) => a.createdAt - b.createdAt).map((r, i) => {
+              const leaving = gone.includes(r)
+              const at = picks ? picks.indexOf(r.id) : -1
+              const on = picks ? at >= 0 : r.id === room?.id
+              if (renaming?.id === r.id)
                 return (
-                  <li key={r.id} inert={leaving} style={leaving ? { animation: 'var(--animate-grow-out)' } : nth(i)} className="relative group">
-                    <button
-                      onClick={() => (picks ? setPicks(on ? picks.filter((id) => id !== r.id) : [...picks, r.id]) : selectRoom(r.id))}
-                      aria-pressed={on}
-                      className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
+                  <li key={r.id}>
+                    <form
+                      className="flex items-center gap-2 rounded-2xl px-4 py-3 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        e.currentTarget.querySelector('input')?.blur()
+                      }}
                     >
-                      {at >= 0 ? (
-                        <span key={at} className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
-                      ) : (
-                        <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors animate-pop-in', on ? 'text-primary' : 'text-muted')} />
-                      )}
-                      <span className="flex-1 min-w-0">
-                        <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
-                        <SubLine show={at === 0}>이 자료실로 합쳐요</SubLine>
-                        <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 스캔</SubLine>
-                      </span>
-                    </button>
-                    <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
-                      <button
-                        className="w-8 h-8 rounded-full grid place-items-center text-muted hover:text-primary hover:bg-soft opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-200"
-                        onClick={() => setRenaming({ id: r.id, name: r.name })}
-                        aria-label={`${r.name} 자료실 이름 바꾸기`}
-                        title="이름 바꾸기"
-                      >
-                        <Icon name="edit" className="!text-[18px]" />
-                      </button>
-                      <button
-                        className="w-8 h-8 rounded-full grid place-items-center text-muted hover:text-bad hover:bg-bad-bg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-200"
-                        onClick={() => setRemoving(r)}
-                        aria-label={`${r.name} 자료실 삭제`}
-                        title="자료실 삭제"
-                      >
-                        <Icon name="delete" className="!text-[18px]" />
-                      </button>
-                    </span>
+                      <Icon name="edit" className="!text-[20px] text-primary" />
+                      <input
+                        className="flex-1 min-w-0 h-9 bg-transparent font-semibold outline-none"
+                        autoFocus
+                        aria-label="자료실 이름"
+                        value={renaming.name}
+                        onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Escape') return
+                          e.preventDefault()
+                          cancelRename.current = true
+                          e.currentTarget.blur()
+                        }}
+                        onBlur={async () => {
+                          if (!cancelRename.current && renaming.name.trim() && renaming.name.trim() !== r.name) {
+                            await renameRoom(r.id, renaming.name)
+                            toast('자료실 이름을 바꿨어요', 'ok')
+                          }
+                          cancelRename.current = false
+                          setRenaming(null)
+                        }}
+                      />
+                      <span className="text-[11px] text-muted shrink-0">Enter 저장 · Esc 취소</span>
+                    </form>
                   </li>
                 )
-              })}
-            </ul>
-            {picking.mounted && (
-              <div inert={picking.leaving} className={cx('tile p-3 mt-2 flex flex-col gap-2.5', picking.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
-                <p className="text-sm text-ink-2">서가 순서대로 자료실을 눌러 주세요. 누른 순서대로 1번 서가부터 번호를 붙여요.</p>
-                <div className="flex items-center gap-2">
-                  <button className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setPicks(null)}>
-                    취소
-                  </button>
-                  <button className="btn-primary h-9 px-4 text-sm" disabled={!!picks && picks.length < 2} onClick={() => setMerging({ open: true, names: picks!.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ') })}>
-                    합치기
-                  </button>
-                </div>
-              </div>
-            )}
-            {form.mounted && (
-              <form
-                inert={form.leaving}
-                className={cx('tile p-3 flex flex-col gap-2.5', form.leaving ? 'animate-grow-out' : 'animate-grow-in', rooms.length > 0 && 'mt-2')}
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void add()
-                }}
-              >
-                <input className="field bg-surface" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
-                <div className="flex items-center gap-2">
-                  {rooms.length > 0 && (
-                    <button type="button" className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setAdding(false)}>
-                      취소
-                    </button>
-                  )}
-                  <button className={cx('btn-primary h-9 px-4 text-sm', rooms.length === 0 && 'ml-auto')} disabled={!name.trim()}>
-                    만들기
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </section>
-
-        <div className="flex flex-col gap-4 shrink-0 lg:min-h-0 lg:overflow-y-auto lg:-m-1 lg:p-1">
-        {
-          // 서가 크기
-        }
-        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0', lock)}>
-          <Heading icon="grid_view" title="서가 설정" />
-          <div className="grid grid-cols-2 gap-2.5">
-            {[...SIZES, { id: 'custom', rows: custom.rows, cols: custom.cols }].map((s) => {
-              const on = sizeId === s.id
               return (
-                <button key={s.id} onClick={() => (setSizeId(s.id), saveSize(s))} aria-pressed={on} className={cx('lift rounded-2xl p-3 border-2 flex flex-col items-center gap-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}>
-                  <MiniGrid rows={Math.min(s.rows, 8)} cols={Math.min(s.cols, 8)} on={on} />
-                  <span className="text-sm font-bold">{s.id === 'custom' ? '직접 입력' : `${s.rows}단 × ${s.cols}칸`}</span>
-                </button>
+                <li key={r.id} inert={leaving} style={leaving ? { animation: 'var(--animate-grow-out)' } : nth(i)} className="relative group">
+                  <button
+                    onClick={() => (picks ? setPicks(on ? picks.filter((id) => id !== r.id) : [...picks, r.id]) : selectRoom(r.id))}
+                    aria-pressed={on}
+                    className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
+                  >
+                    {at >= 0 ? (
+                      <span key={at} className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
+                    ) : (
+                      <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors animate-pop-in', on ? 'text-primary' : 'text-muted')} />
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
+                      <SubLine show={at === 0}>이 자료실로 합쳐요</SubLine>
+                      <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 스캔</SubLine>
+                    </span>
+                  </button>
+                  <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
+                    <button
+                      className="w-8 h-8 rounded-full grid place-items-center text-muted hover:text-primary hover:bg-soft opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-200"
+                      onClick={() => setRenaming({ id: r.id, name: r.name })}
+                      aria-label={`${r.name} 자료실 이름 바꾸기`}
+                      title="이름 바꾸기"
+                    >
+                      <Icon name="edit" className="!text-[18px]" />
+                    </button>
+                    <button
+                      className="w-8 h-8 rounded-full grid place-items-center text-muted hover:text-bad hover:bg-bad-bg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-200"
+                      onClick={() => setRemoving(r)}
+                      aria-label={`${r.name} 자료실 삭제`}
+                      title="자료실 삭제"
+                    >
+                      <Icon name="delete" className="!text-[18px]" />
+                    </button>
+                  </span>
+                </li>
               )
             })}
-          </div>
-          {
-            // 직접 입력 칸: 높이가 0↔제 높이로 접히고 펴지며 서서히 나타나고 사라진다. 접힐 때는 위 간격(gap-3)도 함께 없앤다
-          }
-          <div inert={sizeId !== 'custom'} className={cx('grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[var(--ease-out)]', sizeId === 'custom' ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 -mt-3')}>
-            <div className="min-h-0 overflow-hidden -m-1">
-              <div className="grid grid-cols-2 gap-2.5 p-1">
-                <label className="flex flex-col gap-1">
-                  <span className="label">단 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.rows} onChange={(e) => editCustom({ rows: Math.max(1, Number(e.target.value)) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="label">칸 수</span>
-                  <input className="field" type="number" min={1} max={20} value={custom.cols} onChange={(e) => editCustom({ cols: Math.max(1, Number(e.target.value)) })} />
-                </label>
+          </ul>
+          {picking.mounted && (
+            <div inert={picking.leaving} className={cx('tile p-3 mt-2 flex flex-col gap-2.5', picking.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
+              <p className="text-sm text-ink-2">서가 순서대로 자료실을 눌러 주세요. 누른 순서대로 1번 서가부터 번호를 붙여요.</p>
+              <div className="flex items-center gap-2">
+                <button className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setPicks(null)}>
+                  취소
+                </button>
+                <button className="btn-primary h-9 px-4 text-sm" disabled={!!picks && picks.length < 2} onClick={() => setMerging({ open: true, names: picks!.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ') })}>
+                  합치기
+                </button>
               </div>
             </div>
-          </div>
-        </section>
+          )}
+          {form.mounted && (
+            <form
+              inert={form.leaving}
+              className={cx('tile p-3 flex flex-col gap-2.5', form.leaving ? 'animate-grow-out' : 'animate-grow-in', rooms.length > 0 && 'mt-2')}
+              onSubmit={(e) => {
+                e.preventDefault()
+                void add()
+              }}
+            >
+              <input className="field bg-surface" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
+              <div className="flex items-center gap-2">
+                {rooms.length > 0 && (
+                  <button type="button" className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setAdding(false)}>
+                    취소
+                  </button>
+                )}
+                <button className={cx('btn-primary h-9 px-4 text-sm', rooms.length === 0 && 'ml-auto')} disabled={!name.trim()}>
+                  만들기
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </section>
 
+      <div className="flex flex-col gap-4 lg:min-h-0">
         {
           // 도서 목록
         }
         <section
-          className="card p-4 flex flex-col gap-3 shrink-0 lg:grow"
+          className={cx('card p-4 flex flex-col gap-3 shrink-0 outline-2 outline-dashed -outline-offset-2 transition-[outline-color] duration-300', dragging && listed > 0 ? 'outline-primary' : 'outline-transparent')}
           onDragOver={(e) => {
             if (!e.dataTransfer.types.includes('Files')) return
             e.preventDefault()
@@ -321,114 +275,115 @@ export function StartPage() {
             void openFile(e.dataTransfer.files[0])
           }}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading icon="library_books" title="도서 목록" />
-            {
-              // 목록을 불러오기 전에는 맞출 열이 없어 숨긴다
-            }
             {listed > 0 && (
               <button
-                className="btn-text w-8 h-8 !rounded-full group animate-pop-in"
+                className={cx('btn h-9 px-4 text-sm', loading ? 'bg-soft text-primary disabled:opacity-100' : dragging ? 'bg-primary text-white' : 'btn-ghost')}
+                onClick={pickFile}
                 disabled={!!loading}
-                onClick={() => {
-                  if (table && !table.arrivals) return setImportOpen(true)
-                  forceDialog.current = true
-                  // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
-                  void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
-                }}
-                aria-label="도서 목록 다시 설정하기 (열 지정·책 거르기)"
-                title="열 지정과 거를 책을 다시 정해요."
+                aria-busy={!!loading}
+                title="엑셀·CSV를 카드에 끌어다 놓아도 돼요. 새 목록인지 신착DB인지는 앱이 알아서 구분해요."
               >
-                <Icon name="settings" className="!text-[18px] transition-transform duration-500 ease-[var(--ease-out)] group-hover:rotate-90" />
+                {loading ? <Spinner className="w-4 h-4" /> : <Icon name={dragging ? 'download' : 'upload_file'} className="!text-[18px]" />}
+                {loading ?? (dragging ? '놓으면 불러와요' : '새 목록·신착DB 불러오기')}
               </button>
             )}
           </div>
-          {listed + manual + arrived > 0 && (
-            <div className="flex flex-col gap-2.5 animate-fade-in">
-              <div className="tile p-4 pr-2 [@media(max-height:760px)]:py-2.5 flex items-start">
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs text-ink-2">목록에서 불러온 책</div>
-                  <div className="text-[32px] leading-10 [@media(max-height:760px)]:text-[26px] [@media(max-height:760px)]:leading-8 font-bold mono">
-                    <CountUp value={listed} />
-                    <span className="text-base font-semibold text-ink-2 ml-0.5 font-sans">권</span>
-                  </div>
-                  {listed > 0 && listFile && <div className="text-xs text-ink-2 truncate [@media(max-height:760px)]:hidden" title={listFile}>{listFile}</div>}
-                </div>
-                {listed > 0 && <ClearButton label="도서 목록 지우기" disabled={!!loading} onClick={() => setClearing(true)} />}
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <Num label="직접 추가한 책" value={manual} />
-                <Num label="신착 책" value={arrived} on={arrived > 0} />
-              </div>
-              {
-                // 반영할 책이 있으면 반영하기, 없으면 반영해 둔 책의 자리 보내기. 반영하면 QR이 바로 뜨니 단추는 하나만 둔다
-              }
-              {arrived > 0 ? (
-                <div key="settle" className="flex items-center gap-1 animate-fade-in">
-                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSettling(true)}>
-                    <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
-                  </button>
-                  <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
-                </div>
-              ) : settled.length > 0 && (
-                <div key="send" className="flex items-center gap-1 animate-fade-in">
-                  <button className="btn flex-1 h-10 text-sm bg-soft text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSending(true)}>
-                    <Icon name="grid_view" className="!text-[18px]" /> 신착 책 {settled.length.toLocaleString()}권 꽂을 자리 보내기
-                  </button>
-                  <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
-                </div>
-              )}
-            </div>
-          )}
-          <button
-            className={cx(
-              'rounded-2xl border-2 border-dashed p-3 lg:grow min-h-24 [@media(max-height:760px)]:min-h-14 [@media(max-height:760px)]:py-1.5 flex flex-col [@media(max-height:760px)]:flex-row items-center justify-center gap-1.5 [@media(max-height:760px)]:gap-3 text-center transition-[background-color,border-color,color,transform,translate,scale] duration-300 ease-[var(--ease-spring)]',
-              dragging ? 'border-primary bg-soft text-primary ' : listed ? 'border-line-2 text-ink-2 hover:border-primary hover:text-primary' : 'border-primary/60 bg-soft/50 text-primary hover:border-primary',
-            )}
-            onClick={() => {
-              forceDialog.current = false
-              fileRef.current?.click()
-            }}
-            disabled={!!loading}
-            aria-busy={!!loading}
-          >
-            {loading ? <Spinner className="w-7 h-7" /> : <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[28px]', dragging && 'animate-bounce')} />}
-            <span key={loading} className="text-sm leading-5 animate-fade-in">
-              <span className="block font-semibold">{loading ?? (dragging ? '놓으면 불러와요' : listed ? '새 목록·신착DB 불러오기' : '목록 불러오기')}</span>
-              <span className="block text-xs opacity-80 mt-0.5">{loading ? '책이 많으면 조금 걸려요.' : '엑셀·CSV를 끌어다 놓아도 돼요.'}</span>
-              {listed > 0 && !loading && <span className="block text-xs opacity-80 [@media(max-height:760px)]:hidden">어느 파일인지 앱이 알아서 구분해요.</span>}
-            </span>
-          </button>
-          <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
-        </section>
-        </div>
-      </div>
-
-      {
-        // 스캔: 미리보기(서가가 있으면 칸 상태) · 시작
-      }
-      <section inert={!!loading} className={cx('card p-4 flex flex-col gap-4 lg:min-h-0', lock)}>
-        <Heading icon="barcode_scanner" title="스캔" />
-        <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} />}</div>
-        <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
-          <div key={room?.id} className="flex-1 min-w-[180px] text-sm animate-fade-up">
-            {!room ? (
-              <span className="text-muted">먼저 자료실을 만들거나 골라 주세요.</span>
-            ) : current && shelves.length > 0 ? (
-              <>
-                <div className="label">이어서 스캔할 곳</div>
-                <div className="font-bold mt-0.5">{describeCell(current, shelves)}</div>
-              </>
+          {
+            // 숫자마다 그 책에 할 일을 같은 칸에 둔다. 좁은 화면에서는 줄을 바꾼다
+          }
+          <div className="flex flex-wrap gap-2.5">
+            {listed > 0 ? (
+              <Num label="목록에서 불러온 책" value={listed} sub={listFile} className="basis-full sm:basis-0 min-w-0 sm:min-w-48">
+                <button
+                  className="btn-text w-8 h-8 !rounded-full"
+                  disabled={!!loading}
+                  onClick={() => {
+                    if (table && !table.arrivals) return setImportOpen(true)
+                    forceDialog.current = true
+                    // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
+                    void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
+                  }}
+                  aria-label="도서 목록 다시 설정하기 (열 지정·책 거르기)"
+                  title="열 지정과 거를 책을 다시 정해요."
+                >
+                  <Icon name="tune" className="!text-[18px]" />
+                </button>
+                <ClearButton label="도서 목록 지우기" disabled={!!loading} onClick={() => setClearing(true)} />
+              </Num>
             ) : (
-              <span className="text-ink-2">1번 서가 앞면 1칸 1단부터 시작해요.</span>
+              <button
+                className={cx(
+                  'rounded-2xl border-2 border-dashed px-4 py-2.5 min-h-20 grow basis-full sm:basis-0 min-w-0 flex items-center justify-center gap-3 text-left transition-[background-color,border-color,color] duration-300',
+                  dragging ? 'border-primary bg-soft text-primary' : 'border-primary/60 bg-soft/50 text-primary hover:border-primary',
+                )}
+                onClick={pickFile}
+                disabled={!!loading}
+                aria-busy={!!loading}
+              >
+                {loading ? <Spinner className="w-7 h-7 shrink-0" /> : <Icon name={dragging ? 'download' : 'upload_file'} className={cx('!text-[28px] shrink-0', dragging && 'animate-bounce')} />}
+                <span key={loading} className="text-sm leading-5 animate-fade-in">
+                  <span className="block font-semibold">{loading ?? (dragging ? '놓으면 불러와요' : '목록 불러오기')}</span>
+                  <span className="block text-xs opacity-80">{loading ? '책이 많으면 조금 걸려요.' : '엑셀·CSV를 끌어다 놓아도 돼요.'}</span>
+                </span>
+              </button>
+            )}
+            {listed + manual + arrived + settled.length > 0 && (
+              <>
+                <Num label="직접 추가한 책" value={manual} className="sm:basis-0" />
+                {
+                  // 반영할 책이 있으면 반영하기, 없으면 반영해 둔 책의 자리 보내기. 반영하면 QR이 바로 뜨니 단추는 하나만 둔다
+                }
+                {arrived > 0 ? (
+                  <Num key="settle" label="신착 책" value={arrived} on className="sm:basis-0">
+                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSettling(true)}>
+                      <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
+                    </button>
+                    <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
+                  </Num>
+                ) : settled.length > 0 ? (
+                  <Num key="send" label="꽂을 신착 책" value={settled.length} on className="sm:basis-0">
+                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSending(true)}>
+                      <Icon name="grid_view" className="!text-[18px]" /> 꽂을 자리 보내기
+                    </button>
+                    <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
+                  </Num>
+                ) : (
+                  <Num key="none" label="신착 책" value={0} className="sm:basis-0" />
+                )}
+              </>
             )}
           </div>
-          <button data-quest="start" className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
-            {shelves.length ? '이어서 스캔하기' : '스캔 시작하기'}
-            <Icon name="arrow_forward" className="transition-transform duration-300 group-hover:translate-x-1" />
-          </button>
-        </div>
-      </section>
+          <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
+        </section>
+
+        {
+          // 스캔: 미리보기(서가가 있으면 칸 상태) · 시작
+        }
+        <section inert={!!loading} className={cx('card p-4 flex flex-col gap-4 lg:flex-1 lg:min-h-0', lock)}>
+          <Heading icon="barcode_scanner" title="스캔 현황" />
+          <div className="flex-1 min-h-0 lg:overflow-y-auto">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} />}</div>
+          <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
+            <div key={room?.id} className="flex-1 min-w-[180px] text-sm animate-fade-up">
+              {!room ? (
+                <span className="text-muted">먼저 자료실을 만들거나 골라 주세요.</span>
+              ) : current && shelves.length > 0 ? (
+                <>
+                  <div className="label">이어서 스캔할 곳</div>
+                  <div className="font-bold mt-0.5">{describeCell(current, shelves)}</div>
+                </>
+              ) : (
+                <span className="text-ink-2">1번 서가 앞면 1칸 1단부터 시작해요.</span>
+              )}
+            </div>
+            <button data-quest="start" className="btn-primary h-12 px-8 text-base group" disabled={!room} onClick={() => void startScan()}>
+              {shelves.length ? '이어서 스캔하기' : '스캔 시작하기'}
+              <Icon name="arrow_forward" className="transition-transform duration-300 group-hover:translate-x-1" />
+            </button>
+          </div>
+        </section>
+      </div>
 
       <ConfirmDialog
         open={!!removing}
@@ -567,14 +522,21 @@ export function Heading({ icon, title, sub }: { icon: string; title: string; sub
   )
 }
 
-function Num({ label, value, on }: { label: string; value: number; on?: boolean }) {
+// 권수 한 칸. sub는 숫자 옆에 작게, children은 오른쪽 끝에 버튼으로 붙는다
+function Num({ label, value, on, sub, className, children }: { label: string; value: number; on?: boolean; sub?: string; className?: string; children?: ReactNode }) {
   return (
-    <div className={cx('rounded-[14px] px-3.5 py-2.5 transition-colors duration-300', on ? 'bg-soft text-primary' : 'bg-tile')}>
-      <div className={cx('text-xs', !on && 'text-ink-2')}>{label}</div>
-      <div className="text-xl font-bold mono mt-0.5">
-        <CountUp value={value} />
-        <span className={cx('text-sm font-semibold ml-0.5 font-sans', !on && 'text-ink-2')}>권</span>
+    <div className={cx('rounded-[14px] px-3.5 py-2.5 grow flex items-center gap-3 animate-fade-in transition-colors duration-300', on ? 'bg-soft text-primary' : 'bg-tile', className)}>
+      <div className="flex-1 min-w-0">
+        <div className={cx('text-xs whitespace-nowrap', !on && 'text-ink-2')}>{label}</div>
+        <div className="flex items-baseline gap-2 mt-0.5">
+          <span className={cx('text-xl font-bold mono whitespace-nowrap', !value && 'text-muted')}>
+            <CountUp value={value} />
+            <span className={cx('text-sm font-semibold ml-0.5 font-sans', !on && value > 0 && 'text-ink-2')}>권</span>
+          </span>
+          {sub && <span className="text-xs text-ink-2 truncate" title={sub}>{sub}</span>}
+        </div>
       </div>
+      {children && <div className="flex items-center gap-0.5 -mr-1.5">{children}</div>}
     </div>
   )
 }
@@ -584,20 +546,6 @@ function ClearButton({ label, disabled, onClick }: { label: string; disabled: bo
     <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
       <Icon name="delete" className="!text-[17px]" />
     </button>
-  )
-}
-
-function MiniGrid({ rows, cols, on }: { rows: number; cols: number; on: boolean }) {
-  return (
-    <span className="grid gap-[2px] w-10 h-10" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-      {Array.from({ length: rows * cols }, (_, i) => (
-        <span
-          key={i}
-          className={cx('rounded-[2px] transition-colors duration-300', on ? 'bg-primary' : 'bg-line-2')}
-          style={{ transitionDelay: on ? `${(Math.floor(i / cols) + (i % cols)) * 25}ms` : '0ms' }}
-        />
-      ))}
-    </span>
   )
 }
 
@@ -632,9 +580,9 @@ function ShelfPreview({ rows, cols }: { rows: number; cols: number }) {
     <div className="tile p-5 flex flex-col gap-4 min-h-[260px]">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold">스캔 순서 미리보기</span>
-        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 스캔 순서예요.</span>
+        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 스캔 순서예요. 서가 크기는 스캔하기의 서가 설정에서 바꿀 수 있어요.</span>
       </div>
-      <div className="flex-1 min-h-0 grid grid-cols-2 gap-5 content-center">
+      <div className="flex-1 min-h-0 w-full max-w-3xl [@media(max-height:760px)]:max-w-lg mx-auto grid grid-cols-2 gap-5 content-center">
         {shelves.map((s) => (
           <div key={s.id} className="flex flex-col gap-2">
             <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
@@ -706,13 +654,7 @@ function RoomMap() {
   const curId = current ? cellId(current) : ''
 
   return (
-    <div className="tile p-5 flex flex-col gap-4 lg:min-h-0 h-full">
-      <div className="grid grid-cols-4 gap-2.5">
-        <MapStat label="서가" value={<><CountUp value={shelves.length} />개</>} />
-        <MapStat label="스캔한 칸" value={<><CountUp value={done} /> / <CountUp value={total} /></>} />
-        <MapStat label="스캔한 책" value={<><CountUp value={books} />권</>} />
-        <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
-      </div>
+    <div className="tile p-4 flex flex-col lg:flex-row gap-5 lg:min-h-0 h-full">
       {
         // contain-size: 안의 그림이 커져도 상자 크기는 그대로여야 크기를 다시 재는 일이 되풀이되지 않는다
       }
@@ -731,11 +673,19 @@ function RoomMap() {
           ))}
         </div>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-2">
-        {Object.values(CELL_LOOK).map(([look, label]) => (
-          <Legend key={label} look={look} label={label} />
-        ))}
-        <Legend look="bg-surface outline-2 outline-sky -outline-offset-2" label="지금 위치" />
+      <div className="lg:w-52 shrink-0 flex flex-col justify-between gap-4 [@media(max-height:760px)]:gap-2">
+        <dl className="bg-surface rounded-xl px-3.5 py-1 ring-1 ring-line divide-y divide-line">
+          <MapStat label="서가" value={<><CountUp value={shelves.length} />개</>} />
+          <MapStat label="스캔한 칸" value={<><CountUp value={done} /> / <CountUp value={total} /></>} />
+          <MapStat label="스캔한 책" value={<><CountUp value={books} />권</>} />
+          <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
+        </dl>
+        <div className="grid grid-cols-4 lg:grid-cols-2 gap-x-4 gap-y-1.5 [@media(max-height:760px)]:gap-y-0.5 text-xs text-ink-2">
+          {Object.values(CELL_LOOK).map(([look, label]) => (
+            <Legend key={label} look={look} label={label} />
+          ))}
+          <Legend look="bg-surface outline-2 outline-sky -outline-offset-2" label="지금 위치" />
+        </div>
       </div>
     </div>
   )
@@ -743,9 +693,9 @@ function RoomMap() {
 
 function MapStat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
-    <div className="bg-surface rounded-xl px-3 py-2.5 ring-1 ring-line">
-      <div className="text-[11px] text-ink-2">{label}</div>
-      <div className={cx('font-bold mono mt-0.5', tone)}>{value}</div>
+    <div className="flex items-baseline justify-between gap-2 py-1.5 [@media(max-height:760px)]:py-0.5">
+      <dt className="text-xs text-ink-2">{label}</dt>
+      <dd className={cx('font-bold mono text-sm', tone)}>{value}</dd>
     </div>
   )
 }

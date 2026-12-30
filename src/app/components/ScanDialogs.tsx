@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon, Modal, Segmented, cx, nth, toast } from '../../shared/ui'
-import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf, fixRowScan, moveCells, addShelfTo, loadRooms } from '../store'
+import { useApp, addManualBook, announce, scan, adjustBoundary, undoAdjustment, updateShelf, fixRowScan, moveCells, addShelfTo, loadRooms, saveSettings } from '../store'
 import { composeCallNumber } from '../../core/callnumber/parse'
 import { normalize } from '../../core/input/hangul2eng'
 import { cellId, cellSequence, describeCell, faceName, faceSequence, hasRecord, nextCell, parseCellId, planMove } from '../../core/layout/traverse'
@@ -446,13 +446,19 @@ export function MoveCellsDialog({ open, view, onClose }: { open: boolean; view: 
 // 서가 크기 고치기 (FR-413). 칸 경계 조정과 칸 내용 옮기기도 여기서 연다
 export function ShelfDialog({ open, shelf, onClose, onBoundary, onMove }: { open: boolean; shelf: Shelf | undefined; onClose: () => void; onBoundary: () => void; onMove: () => void }) {
   const [draft, setDraft] = useState(shelf)
-  useEffect(() => void (open && setDraft(shelf)), [open, shelf])
+  const [forNext, setForNext] = useState(false) // 앞으로 추가할 서가도 이 크기로 만든다 (FR-412)
+  const only = useApp((s) => s.shelves.length === 1)
+  useEffect(() => {
+    if (!open) return
+    setDraft(shelf)
+    setForNext(only) // 첫 서가의 크기를 고치면 나머지 서가도 대개 같은 크기다
+  }, [open, shelf])
   if (!draft) return null
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={`${draft.no}번 서가`}
+      title={`${draft.no}번 서가 설정`}
       icon="grid_on"
       footer={
         <button
@@ -460,6 +466,7 @@ export function ShelfDialog({ open, shelf, onClose, onBoundary, onMove }: { open
           onClick={async () => {
             try {
               await updateShelf(draft)
+              if (forNext) await saveSettings({ defaultShelfSize: { rows: draft.rows, cols: draft.cols } })
               toast('서가를 고쳤어요', 'ok')
               onClose()
             } catch (e) {
@@ -488,6 +495,10 @@ export function ShelfDialog({ open, shelf, onClose, onBoundary, onMove }: { open
       <label className="flex items-center gap-2 mt-3 text-sm font-semibold">
         <input type="checkbox" className="w-4 h-4 accent-primary" checked={draft.faces === 2} onChange={(e) => setDraft({ ...draft, faces: e.target.checked ? 2 : 1 })} />
         양면 서가 (앞면·뒷면)
+      </label>
+      <label className="flex items-center gap-2 mt-2 text-sm font-semibold">
+        <input type="checkbox" className="w-4 h-4 accent-primary" checked={forNext} onChange={(e) => setForNext(e.target.checked)} />
+        앞으로 추가할 서가도 {draft.rows}단 × {draft.cols}칸으로 만들기
       </label>
       <p className="text-xs text-ink-2 mt-3">크기를 줄여도 스캔한 칸은 지우지 않아요.</p>
       <div className="tile mt-4 p-3.5 flex items-center gap-3">

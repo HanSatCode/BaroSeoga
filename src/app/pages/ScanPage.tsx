@@ -890,7 +890,7 @@ function ShelfMap(p: MapProps) {
         </div>
         <div className="flex items-center ml-auto">
           {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
-          <button className="btn-text w-7 h-7 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 옮기기, 칸 경계 조정" title="서가 크기 고치기 · 칸 옮기기 · 칸 경계 조정">
+          <button className="btn-text w-7 h-7 !rounded-full" onClick={p.onEdit} aria-label="서가 설정 (크기, 칸 옮기기, 칸 경계 조정)" title="서가 설정: 크기 · 칸 옮기기 · 칸 경계 조정">
             <Icon name="edit" className="!text-[16px]" />
           </button>
           <button className="btn-text w-7 h-7 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
