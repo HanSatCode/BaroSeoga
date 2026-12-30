@@ -47,7 +47,7 @@ it('튜토리얼: 안내대로 하면 단계가 차례로 끝나고, 하기 전�
     },
     async () => {
       await scanAll(QUESTS[4])
-      const seq = makeSeq(S().shelves, S().settings)
+      const seq = makeSeq(S().shelves)
       const next = { ...S().current!, row: 2 }
       expect(seq(next)! - seq(S().current!)!).toBe(1)
       await app.moveBooks(['D2705'], cellId(next)) // 한 권씩 옮겨도 막히지 않는다

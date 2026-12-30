@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
-import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
+import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
 import { analyze } from '../../core/input/importer'
-import { cellId, describeCell, faceName, faceSequence, nextCell, usableRows } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 import { cellProblem } from '../../core/judge/cell'
@@ -250,7 +250,7 @@ export function StartPage() {
 
         <div className="flex flex-col gap-4 shrink-0 lg:min-h-0 lg:overflow-y-auto lg:-m-1 lg:p-1">
         {
-          // 서가 설정: 크기 · 맨 아랫단
+          // 서가 크기
         }
         <section inert={!!loading} className={cx('card p-4 flex flex-col gap-3 shrink-0', lock)}>
           <Heading icon="grid_view" title="서가 설정" />
@@ -281,11 +281,6 @@ export function StartPage() {
                 </label>
               </div>
             </div>
-          </div>
-          <div className="tile px-4 py-1 divide-y divide-line">
-            <Row label="맨 아랫단 비우기" sub="스캔할 때 맨 아랫단은 건너뛰어요.">
-              <Switch label="맨 아랫단 비움" checked={settings.skipBottomRow} onChange={(v) => saveSettings({ skipBottomRow: v })} />
-            </Row>
           </div>
         </section>
 
@@ -394,7 +389,7 @@ export function StartPage() {
       }
       <section inert={!!loading} className={cx('card p-4 flex flex-col gap-4 lg:min-h-0', lock)}>
         <Heading icon="barcode_scanner" title="스캔" />
-        <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} skipBottomRow={settings.skipBottomRow} />}</div>
+        <div className="flex-1 min-h-0">{shelves.length ? <RoomMap /> : <ShelfPreview rows={size.rows} cols={size.cols} />}</div>
         <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
           <div key={room?.id} className="flex-1 min-w-[180px] text-sm animate-fade-up">
             {!room ? (
@@ -573,13 +568,12 @@ function MergePreview({ byCell }: { byCell: boolean }) {
   )
 }
 
-// 고른 크기·설정대로 서가 2개를 어떤 순서로 스캔하는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다
-function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: number; skipBottomRow: boolean }) {
-  const layout = { skipBottomRow }
+// 고른 크기대로 서가 2개를 어떤 순서로 스캔하는지 보여 준다. 실제 이동(nextCell)을 그대로 따라간다
+function ShelfPreview({ rows, cols }: { rows: number; cols: number }) {
   const shelves: Shelf[] = [1, 2].map((no) => ({ id: `p${no}`, roomId: '', no, rows, cols, faces: 2 }))
-  const perFace = usableRows(shelves[0], layout) * cols
+  const perFace = rows * cols
   const order = new Map<string, number>() // 칸 → 그 면에서 몇 번째로 스캔하는지
-  for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves, layout)) order.set(cellId(r), (order.size % perFace) + 1)
+  for (let r: CellRef | null = { shelfId: 'p1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves)) order.set(cellId(r), (order.size % perFace) + 1)
   const faceNo = new Map(faceSequence(shelves).map((f, i) => [f.shelf.id + f.face, i + 1]))
   const small = cols > 8 || rows > 8
   return (
@@ -602,14 +596,11 @@ function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: numbe
                   <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                     {Array.from({ length: rows * cols }, (_, i) => {
                       const n = order.get(cellId({ shelfId: s.id, face, row: Math.floor(i / cols) + 1, col: (i % cols) + 1 }))
-                      const delay = { transitionDelay: `${(i % cols) * 30}ms` }
                       return (
                         <span
                           key={i}
-                          style={delay}
-                          className={cx('relative overflow-hidden aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none transition-colors duration-300', !n ? 'bg-transparent' : 'bg-soft text-primary')}
+                          className="aspect-square rounded-[4px] grid place-items-center mono text-[10px] leading-none bg-soft text-primary"
                         >
-                          <Hatch on={!n} style={delay} />
                           {small ? '' : n}
                         </span>
                       )
@@ -623,12 +614,6 @@ function ShelfPreview({ rows, cols, skipBottomRow }: { rows: number; cols: numbe
       </div>
     </div>
   )
-}
-
-const HATCH = 'bg-[repeating-linear-gradient(45deg,var(--color-line-2)_0_3px,transparent_3px_6px)]'
-// 건너뛰는 단의 빗금. 그라데이션은 색 전환이 안 돼서 늘 깔아 두고 투명도로 켜고 끈다(맨 아랫단 비움을 누를 때 왼쪽부터 번진다)
-function Hatch({ on, style }: { on: boolean; style?: CSSProperties }) {
-  return <span aria-hidden="true" style={style} className={cx('absolute inset-0 transition-opacity duration-300', HATCH, on ? 'opacity-100' : 'opacity-0')} />
 }
 
 // 스캔 화면 칸 그림과 같은 분류. 칸이 작고 글자가 없어 색은 진하게 쓴다

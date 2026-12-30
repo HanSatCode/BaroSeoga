@@ -66,7 +66,7 @@ export function replaceList(books: Map<string, Book>, list: Book[], roomId: stri
 }
 
 export function buildReport(data: RoomData, books: Map<string, Book>, settings: Settings): Report {
-  const seq = makeSeq(data.shelves, settings)
+  const seq = makeSeq(data.shelves)
   const withSeq = data.cells.map((c) => ({ ...c, seq: seq(c) }))
   const ordered = withSeq.filter((c): c is Cell & { seq: number } => c.seq !== null).sort((a, b) => a.seq - b.seq)
   const orphans = withSeq.filter((c) => c.seq === null && c.barcodes.length)

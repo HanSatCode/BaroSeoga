@@ -173,7 +173,7 @@ export function BoundaryDialog({ open, onClose }: { open: boolean; onClose: () =
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!s.current) return null
   const here = s.cells.get(cellId(s.current))?.barcodes ?? []
-  const nextRef = nextCell(s.current, s.shelves, s.settings)
+  const nextRef = nextCell(s.current, s.shelves)
   const there = nextRef ? (s.cells.get(cellId(nextRef))?.barcodes ?? []) : []
   const title = (b: string) => s.books.get(b)?.title ?? b
 

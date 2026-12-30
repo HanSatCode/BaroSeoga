@@ -209,13 +209,13 @@ describe('판정', () => {
   it('가이드용 위치 DB에는 제자리에 있는 책만 넣는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 2, faces: 1 }
     const data = [{ room: { id: 'r', name: '1', type: 'domestic' as const, createdAt: 0 }, shelves: [shelf], cells: [cell('1', ['a', 'd', 'b', 'c', 'g', 'e']), cell('2', ['f', 'h'])], adjustments: [] }]
-    const db = buildLocationDb(data, books, DEFAULT_SETTINGS, '2026-12-21')
+    const db = buildLocationDb(data, books, '2026-12-21')
     expect(db.rooms[0].cells.map((c) => c.books)).toEqual([['a', 'b', 'c', 'e'], ['f', 'h']])
   })
 
   it('위치 DB: 사이에 스캔하지 않은 칸이 있으면 표시하고, 빈 칸으로 확인한 칸은 표시하지 않는다', () => {
     const shelf: Shelf = { id: 's', roomId: 'r', no: 1, rows: 1, cols: 3, faces: 1 }
-    const gapOf = (cells: Cell[]) => buildLocationDb([{ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }], books, DEFAULT_SETTINGS, '2026-12-21').rooms[0].cells.map((c) => !!c.gap)
+    const gapOf = (cells: Cell[]) => buildLocationDb([{ room: { id: 'r', name: '1', type: 'domestic', createdAt: 0 }, shelves: [shelf], cells, adjustments: [] }], books, '2026-12-21').rooms[0].cells.map((c) => !!c.gap)
     const [c1, c3] = [cell('1', ['a', 'b']), cell('3', ['f'])]
     expect(gapOf([c1, c3])).toEqual([false, true])
     expect(gapOf([c1, { ...cell('2', []), status: 'empty' }, c3])).toEqual([false, false])
@@ -293,29 +293,20 @@ describe('입력', () => {
 
 describe('칸 순회', () => {
   const shelves: Shelf[] = [{ id: 's1', roomId: 'r', no: 1, rows: 2, cols: 2, faces: 2 }]
-  const L = { skipBottomRow: false }
   it('위에서 아래로, 다음 줄 맨 위, 다음 면으로 가고 순서 번호도 그대로 이어진다', () => {
-    const walk = (l: typeof L) => {
-      const path: string[] = []
-      for (let r: ReturnType<typeof nextCell> = { shelfId: 's1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves, l)) {
-        expect(makeSeq(shelves, l)(r)).toBe(path.length)
-        path.push(`${r.face}${r.row}${r.col}`)
-      }
-      return path.join(' ')
+    const path: string[] = []
+    for (let r: ReturnType<typeof nextCell> = { shelfId: 's1', face: 'A', row: 1, col: 1 }; r; r = nextCell(r, shelves)) {
+      expect(makeSeq(shelves)(r)).toBe(path.length)
+      path.push(`${r.face}${r.row}${r.col}`)
     }
-    expect(walk(L)).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
-    expect(walk({ skipBottomRow: true })).toBe('A11 A12 B11 B12')
+    expect(path.join(' ')).toBe('A11 A21 A12 A22 B11 B21 B12 B22')
     // 칸 번호는 스캔 방향으로 이어지게 칸 → 단 순으로 적는다
     expect(describeCell({ shelfId: 's1', face: 'A', row: 2, col: 1 }, shelves)).toMatch(/앞면 1칸 2단$/)
   })
   it('쓸 수 없는 칸에 서 있으면 쓸 수 있는 칸으로 옮긴다', () => {
     const at = (row: number, col: number, face: 'A' | 'B' = 'A') => ({ shelfId: 's1', face, row, col })
-    const S = { ...L, skipBottomRow: true }
-    expect(usableCell(at(1, 2), shelves, S)).toEqual(at(1, 2))
-    expect(usableCell(at(2, 1), shelves, S)).toEqual(at(1, 2)) // 건너뛰는 단 → 오른쪽 칸 맨 위
-    expect(usableCell(at(2, 2), shelves, S)).toEqual(at(1, 1, 'B')) // 마지막 칸이면 다음 면
-    expect(usableCell(at(2, 2, 'B'), shelves, S)).toEqual(at(1, 1)) // 다음 면이 없으면 첫 칸
-    expect(usableCell(at(5, 1), shelves, L)).toEqual(at(1, 1)) // 줄인 서가 밖
+    expect(usableCell(at(2, 2, 'B'), shelves)).toEqual(at(2, 2, 'B'))
+    expect(usableCell(at(5, 1), shelves)).toEqual(at(1, 1)) // 줄인 서가 밖
   })
 })
 
@@ -375,7 +366,7 @@ describe('성능 테스트', () => {
     expect(all).toHaveLength(2000)
     expect(new Set(all).size).toBe(2000)
     expect(cells.slice(0, 4).map((c) => `${c.col}-${c.row}`)).toEqual(['1-1', '1-2', '1-3', '2-1'])
-    expect(cells.map(makeSeq(shelves, { skipBottomRow: false }))).toEqual(cells.map((_, i) => i))
+    expect(cells.map(makeSeq(shelves))).toEqual(cells.map((_, i) => i))
   })
 })
 

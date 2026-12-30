@@ -74,8 +74,8 @@ const set = useApp.setState
 
 // ───── 파생 값 ─────
 
-function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
-  const seq = makeSeq(s.shelves, s.settings)
+function orderedCells(s: Pick<State, 'cells' | 'shelves'>) {
+  const seq = makeSeq(s.shelves)
   return [...s.cells.values()]
     .map((c) => ({ ...c, seq: seq(c) }))
     .filter((c): c is Cell & { seq: number } => c.seq !== null)
@@ -85,7 +85,7 @@ function orderedCells(s: Pick<State, 'cells' | 'shelves' | 'settings'>) {
 function rejudge() {
   const s = get()
   // 설정이나 서가 크기가 바뀌어 지금 칸이 없어졌을 수 있다
-  set({ current: s.current && usableCell(s.current, s.shelves, s.settings), judgement: judgeRoom(orderedCells(s), s.books, compare) })
+  set({ current: s.current && usableCell(s.current, s.shelves), judgement: judgeRoom(orderedCells(s), s.books, compare) })
 }
 
 const currentCell = (): Cell | undefined => {
@@ -276,7 +276,7 @@ export async function mergeRooms(ids: string[], byCell = false) {
     ids.map(async (id) => ({ shelves: (await db.shelves.where('roomId').equals(id).toArray()).sort((a, b) => a.no - b.no), cells: await db.cells.where('roomId').equals(id).toArray() })),
   )
   const merged = byCell
-    ? chainCells(parts, get().settings)
+    ? chainCells(parts)
     : { shelves: parts.flatMap((p) => p.shelves).map((s, i) => ({ ...s, no: i + 1 })), cells: parts.flatMap((p) => p.cells), moveId: (id: string): string | undefined => id }
   // 한 자료실에서 책은 한 칸에만 있어야 한다. 어느 칸이 맞는지 앱은 알 수 없으니 합치지 않고 알린다
   const seen = new Set<string>()
@@ -414,11 +414,11 @@ export async function updateShelf(shelf: Shelf) {
 // 가로로 스캔한 면을 바로잡는다. 스캔한 순서는 그대로 두고 칸만 실제 자리로 옮긴다 (FR-415)
 export async function fixRowScan(shelfId: string, face: Face) {
   const before = get()
-  const { shelves, settings, current } = before
+  const { shelves, current } = before
   const shelf = shelves.find((s) => s.id === shelfId)
   if (!shelf) return
-  const seq = makeSeq(shelves, settings)
-  const move = <T extends CellRef>(r: T): T => (r.shelfId === shelfId && r.face === face && seq(r) !== null ? rowwiseCell(r, shelf, settings) : r)
+  const seq = makeSeq(shelves)
+  const move = <T extends CellRef>(r: T): T => (r.shelfId === shelfId && r.face === face && seq(r) !== null ? rowwiseCell(r, shelf) : r)
   const moveId = (id: string) => cellId(move(parseCellId(id)))
   // 옮긴 책 기록과 경계 조정 기록에도 칸 id가 들어 있어 함께 바꾼다. 바뀌지 않은 칸은 같은 객체로 두어 다시 저장하지 않는다
   const cells = [...before.cells.values()].map((c): Cell => {
@@ -529,7 +529,7 @@ export async function nextCellAction() {
   if (!s.current) return
   const cell = currentCell() ?? blankCell(s.current)
   await saveCells({ ...cell, status: cell.barcodes.length ? 'done' : 'empty', updatedAt: Date.now() })
-  const n = nextCell(s.current, s.shelves, s.settings)
+  const n = nextCell(s.current, s.shelves)
   // 마지막 서가의 마지막 칸이면 지금 서가와 같은 크기로 새 서가를 만든다
   const made = n ? null : await createShelf(s.shelves.find((x) => x.id === s.current!.shelfId) ?? undefined)
   if (n) set({ current: n })
@@ -613,7 +613,7 @@ export async function moveBooks(barcodes: string[], toCellId: string) {
   const moved = from?.barcodes.filter((b) => barcodes.includes(b)) ?? []
   if (!from || !moved.length || from.id === toCellId) return
   const target = s.cells.get(toCellId) ?? blankCell(parseCellId(toCellId))
-  const seq = makeSeq(s.shelves, s.settings)
+  const seq = makeSeq(s.shelves)
   const now = Date.now()
   await saveCells(
     { ...from, barcodes: from.barcodes.filter((b) => !moved.includes(b)), updatedAt: now },
@@ -634,7 +634,7 @@ async function finishCell() {
 
 export async function gotoCell(ref: CellRef) {
   const before = get()
-  ref = usableCell(ref, before.shelves, before.settings) // 중복 스캔 안내는 크기 밖 칸을 가리킬 수 있다
+  ref = usableCell(ref, before.shelves) // 중복 스캔 안내는 크기 밖 칸을 가리킬 수 있다
   const moved = !before.current || cellId(before.current) !== cellId(ref)
   if (moved) await finishCell()
   set({ current: ref })
@@ -665,7 +665,7 @@ export async function toggleExclude() {
 export async function adjustBoundary(n: number, toNext: boolean) {
   const s = get()
   if (!s.current) return
-  const nextRef = nextCell(s.current, s.shelves, s.settings)
+  const nextRef = nextCell(s.current, s.shelves)
   if (!nextRef) return toast('다음 칸이 없어요', 'bad')
   const here = currentCell() ?? blankCell(s.current)
   const there = s.cells.get(cellId(nextRef)) ?? blankCell(nextRef)
@@ -718,11 +718,11 @@ export async function moveOrphanHere(orphan: Cell) {
 // ───── 성능 테스트 ─────
 // 화면 상태만 빈 가상 자료실로 바꾼다. DB에는 쓰지 않는다. 돌려준 함수를 부르면 보던 화면으로 돌아간다
 export function enterBench() {
-  const { page, rooms, roomId, books, shelves, cells, current, judgement, settings } = get()
+  const { page, rooms, roomId, books, shelves, cells, current, judgement } = get()
   const room: Room = { id: 'bench', name: '성능 테스트', type: 'domestic', createdAt: 0 }
   // busy: 머리글 조작과 자동 업데이트를 막는다
-  set({ page: 'scan', rooms: [...rooms, room], roomId: room.id, result: null, busy: '성능 테스트 중이에요', settings: { ...settings, skipBottomRow: false } })
-  return () => set({ page, rooms, roomId, books, shelves, cells, current, judgement, settings, result: null, busy: null })
+  set({ page: 'scan', rooms: [...rooms, room], roomId: room.id, result: null, busy: '성능 테스트 중이에요' })
+  return () => set({ page, rooms, roomId, books, shelves, cells, current, judgement, result: null, busy: null })
 }
 
 export function benchShow(s: Pick<State, 'shelves' | 'cells' | 'current'> & Partial<Pick<State, 'books' | 'result'>>) {

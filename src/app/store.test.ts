@@ -40,7 +40,7 @@ beforeEach(async () => {
   toasts.length = 0
   await Promise.all(db.tables.map((t) => t.clear()))
   app.useApp.setState({ rooms: [], roomId: null, books: new Map(), shelves: [], cells: new Map(), current: null, dirty: false, busy: null })
-  await app.saveSettings({ defaultShelfSize: { rows: 2, cols: 2 }, skipBottomRow: false })
+  await app.saveSettings({ defaultShelfSize: { rows: 2, cols: 2 } })
   await app.createRoom('1실')
   await app.importBooks(LIST)
   await app.startScan()
@@ -155,16 +155,13 @@ it('두 번 스캔된 책이 있거나 백업을 못 하면 합치지 않는다'
   expect(await db.shelves.where('roomId').equals(second).count()).toBe(1)
 })
 
-it('설정이나 서가 크기가 바뀌어 지금 칸이 없어지면 쓸 수 있는 칸으로 옮긴다', async () => {
+it('서가 크기가 바뀌어 지금 칸이 없어지면 쓸 수 있는 칸으로 옮긴다', async () => {
   const shelf = S().shelves[0]
-  await app.gotoCell({ shelfId: shelf.id, face: 'A', row: 2, col: 1 })
-  await app.saveSettings({ skipBottomRow: true })
-  expect(S().current).toMatchObject({ face: 'A', row: 1, col: 2 })
-  await app.scan('A')
-  expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
   await app.gotoCell({ shelfId: shelf.id, face: 'B', row: 1, col: 2 })
   await app.updateShelf({ ...shelf, cols: 1 })
   expect(S().current).toMatchObject({ face: 'A', row: 1, col: 1 })
+  await app.scan('A')
+  expect(S().judgement.verdicts.get('A')).toEqual({ kind: 'ok' })
   await app.selectRoom(S().roomId!, `${shelf.id}:B:1:2`) // 새로고침해도 없는 칸으로 돌아가지 않는다
   expect(S().current).toMatchObject({ face: 'A', row: 1, col: 1 })
 })

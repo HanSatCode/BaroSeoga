@@ -5,7 +5,7 @@ import {
 } from '../store'
 import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
-import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId, usableRows } from '../../core/layout/traverse'
+import { cellId, describeCell, faceName, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
 import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
 import { bookName, moveText } from '../../core/judge/text'
@@ -34,7 +34,7 @@ const TINT: Partial<Record<ResultKind, string>> = { misordered: 'mis', otherCell
 export function ScanPage() {
   useWakeLock() // FR-604
   const room = useApp(currentRoom)
-  const { shelves, cells, current, judgement, books, settings, result, pendingUnknown } = useApp()
+  const { shelves, cells, current, judgement, books, result, pendingUnknown } = useApp()
   const inputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -79,7 +79,7 @@ export function ScanPage() {
   const cmp = compare
   const curCell: Cell | undefined = current ? cells.get(cellId(current)) : undefined
   const moves = useMemo(() => (curCell ? cellMoves(curCell, judgement, books, cmp) : []), [curCell, judgement, books, cmp])
-  const seq = useMemo(() => makeSeq(shelves, settings), [shelves, settings])
+  const seq = useMemo(() => makeSeq(shelves), [shelves])
   const orphans = useMemo(() => [...cells.values()].filter((c) => seq(c) === null && c.barcodes.length), [cells, seq])
   const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
   const problem = (c?: Cell) => cellProblem(c, judgement.verdicts)
@@ -87,7 +87,7 @@ export function ScanPage() {
   // 진행 현황 (현재 서가)
   const stats = useMemo(() => {
     if (!shelf) return null
-    const total = usableRows(shelf, settings) * shelf.cols * shelf.faces
+    const total = shelf.rows * shelf.cols * shelf.faces
     const mine = [...cells.values()].filter((c) => c.shelfId === shelf.id && seq(c) !== null)
     const done = mine.filter((c) => c.status !== 'scanning').length
     const scanned = mine.reduce((n, c) => n + c.barcodes.length, 0)
@@ -95,7 +95,7 @@ export function ScanPage() {
     // 이 서가의 첫 책과 끝 책. 잘못 꽂힌 책은 칸 범위에 들지 않으므로 여기서도 빠진다
     const ranges = mine.sort((a, b) => seq(a)! - seq(b)!).flatMap((c) => judgement.ranges.get(c.id) ?? [])
     return { total, done, scanned, mis: count('misordered'), other: count('otherCell'), first: ranges[0], last: ranges.at(-1) }
-  }, [shelf, cells, judgement, settings, seq])
+  }, [shelf, cells, judgement, seq])
 
   // 입력창은 작업 중 커서가 빠지지 않게 한다. 다른 입력칸이나 창이 열려 있으면 두고 본다 (FR-401, 설계 4.11)
   useEffect(() => {
@@ -123,7 +123,7 @@ export function ScanPage() {
 
   useEffect(() => setPicked([]), [current && cellId(current)]) // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = curCell?.barcodes.filter((b) => picked.includes(b)) ?? []
-  const next = current && nextCell(current, shelves, settings)
+  const next = current && nextCell(current, shelves)
   const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
   const goTo = (r: CellRef) => queue(() => gotoCell(r)) // 떠나는 칸도 저장하므로 앞선 스캔이 저장된 뒤에 이동한다
   const sendTo = (id: string) =>
@@ -137,11 +137,10 @@ export function ScanPage() {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('[role=dialog]')) return
       if (pick && viewShelf) {
-        const rows = usableRows(viewShelf, settings)
         const mv: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
         if (mv[e.key]) {
           e.preventDefault()
-          setPick({ ...pick, row: Math.min(rows, Math.max(1, pick.row + mv[e.key][0])), col: Math.min(viewShelf.cols, Math.max(1, pick.col + mv[e.key][1])) })
+          setPick({ ...pick, row: Math.min(viewShelf.rows, Math.max(1, pick.row + mv[e.key][0])), col: Math.min(viewShelf.cols, Math.max(1, pick.col + mv[e.key][1])) })
           return
         }
         if (e.key === 'Enter') {
@@ -171,7 +170,7 @@ export function ScanPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [pick, viewShelf, settings, current])
+  }, [pick, viewShelf, current])
 
   if (!room || !current || !shelf || !stats) {
     return <div className="card p-10 text-center text-ink-2">자료실을 고르고 "스캔 시작하기"를 눌러 주세요.</div>
@@ -233,7 +232,6 @@ export function ScanPage() {
             shelvesCount={shelves.length}
             view={view}
             rows={viewShelf.rows}
-            usable={usableRows(viewShelf, settings)}
             cols={viewShelf.cols}
             faces={viewShelf.faces}
             current={current}
@@ -788,7 +786,6 @@ interface MapProps {
   shelvesCount: number
   view: { shelfId: string; face: Face }
   rows: number
-  usable: number
   cols: number
   faces: 1 | 2
   current: CellRef
@@ -822,24 +819,21 @@ function ShelfMap(p: MapProps) {
   const tile = (ref: CellRef) => {
     const id = cellId(ref)
     const c = p.cells.get(id)
-    const skipped = ref.row > p.usable
     const isCur = id === curId
     const bad = p.issues(c)
     const problem = p.problem(c)
     const look = isCur
       ? 'bg-primary text-white shadow-md scale-[1.04]'
-      : skipped
-        ? 'bg-[repeating-linear-gradient(135deg,#F6F7FB_0_6px,#ECEEF4_6px_12px)] text-muted'
-        : c?.excludeSort || c?.status === 'empty'
-          ? 'cell-empty'
-          : problem
-            ? PROBLEM_LOOK[problem]
-            : c?.status === 'done'
-              ? 'cell-ok'
-              : c?.barcodes.length
-                ? 'bg-surface border border-dashed border-primary/50 text-ink'
-                : 'bg-surface border border-line text-muted hover:bg-tile'
-    const label = skipped ? '비움' : c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '스캔 중' : ''
+      : c?.excludeSort || c?.status === 'empty'
+        ? 'cell-empty'
+        : problem
+          ? PROBLEM_LOOK[problem]
+          : c?.status === 'done'
+            ? 'cell-ok'
+            : c?.barcodes.length
+              ? 'bg-surface border border-dashed border-primary/50 text-ink'
+              : 'bg-surface border border-line text-muted hover:bg-tile'
+    const label = c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '스캔 중' : ''
     const body = (
       <>
         {isCur && <span className="absolute inset-0 rounded-[9px] animate-ring pointer-events-none" />}
@@ -860,7 +854,7 @@ function ShelfMap(p: MapProps) {
         )}
       </>
     )
-    return { id, skipped, isCur, look, label, body }
+    return { id, isCur, look, label, body }
   }
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
@@ -912,7 +906,7 @@ function ShelfMap(p: MapProps) {
       <div key={p.view.shelfId + p.view.face} role="grid" aria-label={`${p.shelfNo}번 서가 ${faceName(p.view.face)} 배치도`} className="grid gap-1.5 w-full lg:w-[min(100cqw,calc(100cqh*var(--ar)))]" style={{ gridTemplateColumns: `repeat(${p.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${p.rows}, minmax(0, 1fr))`, aspectRatio: `${p.cols} / ${p.rows}`, '--ar': p.cols / p.rows, '--flip': p.view.face === 'B' ? '180deg' : '-180deg' } as CSSProperties}>
         {Array.from({ length: p.rows * p.cols }, (_, i) => {
           const ref: CellRef = { shelfId: p.view.shelfId, face: p.view.face, row: Math.floor(i / p.cols) + 1, col: (i % p.cols) + 1 }
-          const { id, skipped, isCur, look, label, body } = tile(ref)
+          const { id, isCur, look, label, body } = tile(ref)
           const isPick = p.pick && cellId(p.pick) === id
           const back = shown.flip && tile({ ...ref, face: ref.face === 'A' ? 'B' : 'A' })
           const delay = { animationDelay: `${(ref.row + ref.col) * 22}ms` }
@@ -920,7 +914,6 @@ function ShelfMap(p: MapProps) {
             <div key={id} style={{ animationDelay: `${(ref.col - 1) * 40}ms` }} className={cx('relative grid grid-cols-1 grid-rows-1 h-11 lg:h-auto lg:min-h-0', back && 'transform-3d animate-flip-in')}>
               <button
                 role="gridcell"
-                disabled={skipped}
                 aria-selected={isCur}
                 aria-label={`${ref.col}칸 ${ref.row}단 ${label}`}
                 onClick={() => p.onPick(ref)}

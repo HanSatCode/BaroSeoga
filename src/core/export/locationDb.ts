@@ -1,4 +1,4 @@
-import type { Book, RoomType, Settings } from '../types'
+import type { Book, RoomType } from '../types'
 import type { RoomData } from './report'
 import { makeSeq } from '../layout/traverse'
 import { compare } from '../callnumber/compare'
@@ -20,14 +20,14 @@ export interface LocationDb {
 }
 
 // 모바일 가이드용 위치 DB (설계 5.2, FR-906)
-export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, settings: Settings, baseDate: string): LocationDb {
+export function buildLocationDb(rooms: RoomData[], books: Map<string, Book>, baseDate: string): LocationDb {
   return {
     app: 'shelf-arranger',
     kind: 'location-db',
     schemaVersion: 1,
     baseDate,
     rooms: rooms.map(({ room, shelves, cells }) => {
-      const seq = makeSeq(shelves, settings)
+      const seq = makeSeq(shelves)
       const no = new Map(shelves.map((s) => [s.id, s.no]))
       // 제자리에 있는 책만 기준으로 보낸다. 잘못 꽂힌 책 옆으로 반납 책을 안내하지 않게
       const ordered = cells.flatMap((c) => (seq(c) === null ? [] : [{ ...c, seq: seq(c)! }])).sort((a, b) => a.seq - b.seq)
