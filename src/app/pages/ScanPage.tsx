@@ -866,29 +866,32 @@ function ShelfMap(p: MapProps) {
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
       <div className="relative">
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex items-center">
           <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
             <Icon name="chevron_left" />
           </button>
           <div className="text-center">
-            <h2 key={p.shelfNo + p.view.face} className="font-bold animate-fade-in">
-              {p.shelfNo}번 서가 {faceName(p.view.face)}
+            {
+              // 앞면·뒷면은 옆 전환 버튼에 보이므로 적지 않는다. 같이 적으면 서가 번호가 두 자리일 때 두 줄이 된다
+            }
+            <h2 key={p.shelfNo} className="font-bold whitespace-nowrap animate-fade-in">
+              {p.shelfNo}번 서가
             </h2>
           </div>
           <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx >= p.shelvesCount - 1} onClick={() => p.onShelf(1)} aria-label="다음 서가">
             <Icon name="chevron_right" />
           </button>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center ml-auto">
           {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
-          <button className="btn-text w-8 h-8 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 옮기기, 칸 경계 조정" title="서가 크기 고치기 · 칸 옮기기 · 칸 경계 조정">
+          <button className="btn-text w-7 h-7 !rounded-full" onClick={p.onEdit} aria-label="서가 크기 고치기, 칸 옮기기, 칸 경계 조정" title="서가 크기 고치기 · 칸 옮기기 · 칸 경계 조정">
             <Icon name="edit" className="!text-[16px]" />
           </button>
-          <button className="btn-text w-8 h-8 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
+          <button className="btn-text w-7 h-7 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
             <Icon name="delete" className="!text-[17px]" />
           </button>
-          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-8 h-8 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-7 h-7 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
             {p.last && <span className="absolute inset-0 rounded-full animate-ring [animation-duration:1.4s] [animation-iteration-count:3] pointer-events-none" />}
             <Icon name="add" className="!text-[18px]" />
           </button>
@@ -899,8 +902,8 @@ function ShelfMap(p: MapProps) {
         // Enter로 새 서가가 생기는 것을 모르고 멈추는 일이 많아 + 버튼 아래에 말풍선으로 알린다. 칸 그림이 작아지지 않게 그 위에 겹쳐 띄우고, 가려진 칸도 누를 수 있게 클릭은 통과시킨다
       }
       {p.lastHint.mounted && (
-        <p role="note" className={cx('absolute right-0 top-full mt-2 z-20 pointer-events-none shadow-lg rounded-xl bg-primary text-white text-xs font-semibold leading-5 px-3 py-1.5 origin-[calc(100%-16px)_-4px] transition-[scale,opacity] duration-200', p.lastHint.leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}>
-          <span aria-hidden="true" className="absolute -top-1 right-[11px] w-2.5 h-2.5 rotate-45 rounded-[2px] bg-primary" />
+        <p role="note" className={cx('absolute right-0 top-full mt-2 z-20 pointer-events-none shadow-lg rounded-xl bg-primary text-white text-xs font-semibold leading-5 px-3 py-1.5 origin-[calc(100%-14px)_-4px] transition-[scale,opacity] duration-200', p.lastHint.leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}>
+          <span aria-hidden="true" className="absolute -top-1 right-[9px] w-2.5 h-2.5 rotate-45 rounded-[2px] bg-primary" />
           마지막 칸이에요. +나 Enter로 서가를 추가해 주세요.
         </p>
       )}
