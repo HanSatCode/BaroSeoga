@@ -6,13 +6,13 @@ import {
 import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, hasRecord, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
-import { cellMoves, cellProblem, type Move, type Problem } from '../../core/judge/cell'
+import { cellMoves, type Move } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
 import { bookName, moveText } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
 import { hasHangul } from '../../core/input/hangul2eng'
-import { AddBookDialog, BoundaryDialog, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
+import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
 
 type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'move'
 
@@ -26,7 +26,6 @@ export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; i
   info: { bg: 'bg-soft', fg: 'text-primary', solid: 'bg-primary', icon: 'arrow_forward', border: 'border-line-2' },
   error: { bg: 'bg-bad-bg', fg: 'text-bad', solid: 'bg-bad', icon: 'error', border: 'border-bad' },
 }
-const PROBLEM_LOOK: Record<Problem, string> = { otherCell: 'cell-other', misordered: 'cell-mis', unknown: 'cell-bad' }
 const ALERT: ResultKind[] = ['misordered', 'otherCell', 'unknown', 'duplicate', 'error']
 // 경고일 때 카드 바탕을 물들일 색
 const TINT: Partial<Record<ResultKind, string>> = { misordered: 'mis', otherCell: 'other', unknown: 'bad', duplicate: 'dup', error: 'bad' }
@@ -82,7 +81,7 @@ export function ScanPage() {
   const seq = useMemo(() => makeSeq(shelves), [shelves])
   const orphans = useMemo(() => [...cells.values()].filter((c) => seq(c) === null && c.barcodes.length), [cells, seq])
   const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
-  const problem = (c?: Cell) => cellProblem(c, judgement.verdicts)
+  const look = (c?: Cell) => cellLook(c, judgement.verdicts)
 
   // 진행 현황 (현재 서가)
   const stats = useMemo(() => {
@@ -240,7 +239,7 @@ export function ScanPage() {
             chosen={chosen.map((b) => spineColor(curCell!.barcodes.indexOf(b)))}
             cells={cells}
             issues={issues}
-            problem={problem}
+            look={look}
             onFace={(face) => setView({ ...view, face })}
             onShelf={(d) => {
               const s = shelves[shelves.indexOf(viewShelf) + d]
@@ -803,7 +802,7 @@ interface MapProps {
   chosen: string[] // 고른 책들의 책등 색
   cells: Map<string, Cell>
   issues: (c?: Cell) => number
-  problem: (c?: Cell) => Problem | null
+  look: (c?: Cell) => string
   onFace: (f: Face) => void
   onShelf: (d: number) => void
   onPick: (r: CellRef) => void
@@ -833,18 +832,7 @@ function ShelfMap(p: MapProps) {
     const c = p.cells.get(id)
     const isCur = id === curId
     const bad = p.issues(c)
-    const problem = p.problem(c)
-    const look = isCur
-      ? 'bg-primary text-white shadow-md scale-[1.04]'
-      : c?.excludeSort || c?.status === 'empty'
-        ? 'cell-empty'
-        : problem
-          ? PROBLEM_LOOK[problem]
-          : c?.status === 'done'
-            ? 'cell-ok'
-            : c?.barcodes.length
-              ? 'bg-surface border border-dashed border-primary/50 text-ink'
-              : 'bg-surface border border-line text-muted hover:bg-tile'
+    const look = isCur ? 'bg-primary text-white shadow-md scale-[1.04]' : p.look(c)
     const label = c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '스캔 중' : ''
     const body = (
       <>
