@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp, currentRoom, deleteManualBook, exportLocation, listFiles, loadRooms, saveSettings, showInCell } from '../store'
 import { CountUp, Icon, Segmented, Spinner, cx, toast } from '../../shared/ui'
-import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
 import { listRows, reportXlsx } from '../../core/export/xlsx'
 import { readInWorker } from '../components/ImportDialog'
@@ -27,7 +26,6 @@ export function ResultsPage() {
   const [sending, setSending] = useState(false)
   const [adding, setAdding] = useState<string | null>(null) // 도서 추가 창에 띄운 미등록 바코드
   const [picks, setPicks] = useState<Set<string>>(new Set()) // 왼쪽에서 체크한 서가. 비어 있으면 자료실 전체
-  const restoreRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void loadRooms().then(setData)
@@ -37,17 +35,6 @@ export function ResultsPage() {
   const r = reports?.find((x) => x.data.room.id === room?.id)
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual'), [books])
 
-  // 새 기기에서는 자료실이 없다. 백업으로 시작할 수 있게 여기서도 복원을 연다
-  if (!room)
-    return (
-      <div className="card p-10 flex flex-col items-center gap-3 text-center text-ink-2">
-        자료실을 먼저 골라 주세요.
-        <button className="btn-ghost h-10 px-4 text-sm" onClick={() => restoreRef.current?.click()}>
-          <Icon name="settings_backup_restore" className="!text-[16px]" /> 백업 파일로 시작하기
-        </button>
-        <input ref={restoreRef} type="file" accept=".json" hidden onChange={(e) => e.target.files?.[0] && onRestore(e.target.files[0])} />
-      </div>
-    )
   if (!reports || !r)
     return (
       <div className="h-[50vh] grid place-items-center text-primary">
@@ -81,17 +68,6 @@ export function ResultsPage() {
     if (!tables.length) toast('목록 원본이 없어 저자명 같은 열은 비워 뒀어요. 도서 목록을 다시 불러오면 채워져요')
     const buf = reportXlsx(r!, books, listRows(tables))
     download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  }
-
-  async function onRestore(file: File) {
-    try {
-      const text = await file.text()
-      await restore(JSON.parse(text))
-      toast('복원했어요. 다시 불러올게요', 'ok')
-      setTimeout(() => location.reload(), 600)
-    } catch (e) {
-      toast(`복원하지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
-    }
   }
 
   const tabs: { value: Tab; icon: string; label: string; n: number; sub: string; tone?: string }[] = [

@@ -18,6 +18,7 @@ export function App() {
   const otherTab = useApp((s) => s.otherTab)
   const page = useApp((s) => s.page)
   const room = useApp(currentRoom)
+  const locked = useApp((s) => s.ready && !s.rooms.length) // 자료실이 하나도 없는 첫 접속에는 준비하기와 설정만 연다. 불러오는 중에도 잠그면 메뉴가 깜빡인다
   const volume = useApp((s) => s.settings.volume)
   const autoCfg = useApp((s) => s.settings.autoBackup)
   const busy = useApp((s) => s.busy)
@@ -80,13 +81,7 @@ export function App() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
-  const go = (p: Page) => {
-    if (p === 'scan') {
-      if (!room) return setPage('start')
-      return void startScan()
-    }
-    setPage(p)
-  }
+  const go = (p: Page) => (p === 'scan' ? void startScan() : setPage(p))
 
   return (
     <div className="app-shell min-h-dvh flex flex-col lg:h-dvh lg:overflow-hidden">
@@ -117,8 +112,9 @@ export function App() {
                 key={value}
                 aria-current={page === value ? 'page' : undefined}
                 data-quest={`nav-${value}`}
+                disabled={locked && value !== 'start'}
                 onClick={() => go(value)}
-                className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 hover:bg-tile hover:text-ink')}
+                className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
               >
                 <NavLabel icon={icon} text={text} />
               </button>
@@ -126,7 +122,7 @@ export function App() {
           </nav>
 
           <div className="justify-self-end flex items-center gap-1.5">
-            <button className="btn-ghost h-9 px-3.5 text-xs" onClick={() => void backupNow()}>
+            <button className="btn-ghost h-9 px-3.5 text-xs" disabled={locked} onClick={() => void backupNow()}>
               <Icon name="backup" className="!text-[16px]" />
               지금 백업
             </button>
