@@ -170,7 +170,7 @@ export function ResultsPage() {
           <ExportRow icon="print" title="작업지시서 인쇄하기" onClick={() => window.print()} />
           <ExportRow icon="table_view" title="서가 정보 시트로 내보내기" onClick={exportXlsx} />
           <ExportRow icon="smartphone" title="폰 가이드용 위치 DB" onClick={exportLocation} />
-          <ExportRow icon="grid_view" title="QR로 휴대폰에 보내기" onClick={() => setSending(true)} />
+          <ExportRow icon="qr_code_2" title="QR로 휴대폰에 보내기" onClick={() => setSending(true)} />
           <SendDialog open={sending} onClose={() => setSending(false)} />
         </section>
       </div>

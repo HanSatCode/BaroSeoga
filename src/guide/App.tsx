@@ -120,7 +120,7 @@ function LoadDb() {
         }}
       />
       <button className="btn-primary h-14 text-lg rounded-2xl" disabled={busy} onClick={() => setReceiving(true)}>
-        <Icon name="barcode_scanner" /> QR로 받기
+        <Icon name="qr_code_scanner" /> QR로 받기
       </button>
       <button className="btn-ghost h-14 text-lg rounded-2xl" disabled={busy} onClick={() => ref.current?.click()}>
         {busy ? <Spinner /> : <Icon name="folder_open" />}

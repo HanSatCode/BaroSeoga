@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, renameRoom, importBooks, importArrivals, clearArrivals, settleArrivals, settledBooks, clearSettled, lastListFile, rememberListFile, rememberArrivalsFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
-import { SendDialog } from '../components/SendDialog'
+import { SendBubble } from '../components/SendDialog'
 import { analyze } from '../../core/input/importer'
 import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
 import type { Book, CellRef, Room, Shelf } from '../../core/types'
@@ -30,6 +30,7 @@ export function StartPage() {
   const [shelvedAll, setShelvedAll] = useState(false) // 앞서 반영한 책을 다 꽂았는지. 반영하는 창에서 고른다
   const [settled, setSettled] = useState<string[]>([]) // 도서 목록에 반영한 신착 책. 꽂을 자리를 QR로 보낸다
   const [sending, setSending] = useState(false)
+  const closeSending = useCallback(() => setSending(false), [])
   const [clearingSettled, setClearingSettled] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const forceDialog = useRef(false) // 목록 설정 버튼으로 고른 파일은 바로 불러오지 않고 열 맞추기 창으로
@@ -345,9 +346,12 @@ export function StartPage() {
                   </Num>
                 ) : settled.length > 0 ? (
                   <Num key="send" label="꽂을 신착 책" value={settled.length} on className="sm:basis-0">
-                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setSending(true)}>
-                      <Icon name="grid_view" className="!text-[18px]" /> 꽂을 자리 보내기
-                    </button>
+                    <div className="relative">
+                      <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} aria-haspopup="dialog" aria-expanded={sending} onClick={() => setSending(!sending)}>
+                        <Icon name="qr_code_2" className="!text-[18px]" /> 휴대폰에 보내기
+                      </button>
+                      <SendBubble open={sending} todo={settled} onClose={closeSending} />
+                    </div>
                     <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
                   </Num>
                 ) : (
@@ -506,7 +510,6 @@ export function StartPage() {
         }}
         onClose={() => setClearingSettled(false)}
       />
-      <SendDialog open={sending} todo={settled} onClose={() => setSending(false)} />
     </div>
   )
 }
