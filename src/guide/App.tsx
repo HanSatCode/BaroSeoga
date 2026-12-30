@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { useGuide, finishOnboarding, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
+import { useGuide, finishOnboarding, loadDb, loadDbFile, chooseRoom, addBook, openItem, markDone, clearItems, removeItem, barcodeOf, isIsbn, titleOf, callOf, type Item } from './store'
 import type { DbCell } from '../core/guide/locate'
 import { faceName } from '../core/layout/traverse'
 import { Camera } from './Camera'
+import { Receive } from './Receive'
 import { HOLD_MS, HoldButton, Icon, Spinner, Toasts, cx, nth, toast, usePresence } from '../shared/ui'
 import { vibrate } from '../shared/feedback'
 import { useWakeLock } from '../shared/wakeLock'
@@ -73,9 +74,9 @@ function Onboarding() {
 }
 
 // 위치 DB 파일을 불러온다. 잘못된 파일이면 알리고 false
-async function openDbFile(f: File) {
+async function openDb(loading: Promise<void>) {
   try {
-    await loadDbFile(f)
+    await loading
     return true
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), 'bad')
@@ -86,6 +87,7 @@ async function openDbFile(f: File) {
 function LoadDb() {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [receiving, setReceiving] = useState(false)
   return (
     <div className={cx(PAGE, 'gap-6 justify-center animate-rise')}>
       <div className="text-center">
@@ -93,7 +95,7 @@ function LoadDb() {
           <Icon name="shelves" className="!text-[40px]" />
         </span>
         <h1 className="text-2xl font-bold mt-5">위치 DB 불러오기</h1>
-        <p className="text-ink-2 mt-2">서가정리 노트북에서 내보낸 위치 DB 파일(.json)을 골라 주세요. 한 번 불러오면 이 휴대폰에 저장돼요.</p>
+        <p className="text-ink-2 mt-2">노트북에서 ‘QR로 휴대폰에 보내기’를 열고 그 화면을 비춰 주세요. 한 번 받으면 이 휴대폰에 저장돼요.</p>
       </div>
       <input
         ref={ref}
@@ -104,15 +106,19 @@ function LoadDb() {
           const f = e.target.files?.[0]
           if (!f) return
           setBusy(true)
-          await openDbFile(f)
+          await openDb(loadDbFile(f))
           setBusy(false)
           e.target.value = ''
         }}
       />
-      <button className="btn-primary h-14 text-lg rounded-2xl" disabled={busy} onClick={() => ref.current?.click()}>
-        {busy ? <Spinner /> : <Icon name="folder_open" />}
-        파일 고르기
+      <button className="btn-primary h-14 text-lg rounded-2xl" disabled={busy} onClick={() => setReceiving(true)}>
+        <Icon name="barcode_scanner" /> QR로 받기
       </button>
+      <button className="btn-ghost h-14 text-lg rounded-2xl" disabled={busy} onClick={() => ref.current?.click()}>
+        {busy ? <Spinner /> : <Icon name="folder_open" />}
+        파일로 불러오기
+      </button>
+      {receiving && createPortal(<Receive onDone={async (db, summary) => (await openDb(loadDb(db))) ? toast(summary, 'ok') : setReceiving(false)} onPickFile={() => ref.current?.click()} onClose={() => setReceiving(false)} />, document.body)}
       <InstallButton />
     </div>
   )
@@ -170,10 +176,10 @@ function Main() {
   const item = items.find((i) => i.loc.barcode === active)
   const [confirmClear, setConfirmClear] = useState(false)
   const dbRef = useRef<HTMLInputElement>(null)
-  const [picking, setPicking] = useState(false) // 위치 DB 파일을 고르거나 읽는 중. 고르다 취소하면 true로 남는데, 그때는 다음에 앱을 열 때 업데이트된다
+  const [receiving, setReceiving] = useState(false) // 위치 DB를 QR이나 파일로 받는 창
   // 자동 업데이트: 스캔한 책이 없고 카메라나 안내 창도 닫혀 있을 때만 새 버전으로 바꾼다
   const { needRefresh, update } = usePwa()
-  const canUpdate = needRefresh && !items.length && !picking
+  const canUpdate = needRefresh && !items.length
   useEffect(() => {
     if (!canUpdate) return
     const t = setInterval(() => !document.querySelector('[aria-modal]') && update(), 5_000)
@@ -271,7 +277,7 @@ function Main() {
         }
         {!items.length && (
           <>
-            <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => (setPicking(true), dbRef.current?.click())} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
+            <button className="w-11 h-11 mr-1 rounded-full bg-surface ring-1 ring-line-2 grid place-items-center text-ink-2 active:bg-tile animate-pop-in" onClick={() => setReceiving(true)} aria-label="위치 DB 바꾸기" title="위치 DB 바꾸기">
               <Icon name="upload_file" className="!text-[20px]" />
             </button>
             <input
@@ -282,8 +288,9 @@ function Main() {
               onChange={async (e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ''
-                if (f && (await openDbFile(f))) toast('위치 DB를 바꿨어요', 'ok')
-                setPicking(false)
+                if (!f) return
+                if (await openDb(loadDbFile(f))) toast('위치 DB를 바꿨어요', 'ok')
+                setReceiving(false)
               }}
             />
           </>
@@ -343,6 +350,7 @@ function Main() {
       </div>
 
       {camPresence.mounted && shownCam.current === 'add' && <Camera leaving={camPresence.leaving} title="반납 책 스캔하기" hint="여러 권을 연달아 스캔해도 돼요" continuous count={items.length} onResult={onAdd} onClose={() => setCam(null)} />}
+      {receiving && <Receive onDone={async (db, summary) => ((await openDb(loadDb(db))) && toast(summary, 'ok'), setReceiving(false))} onPickFile={() => dbRef.current?.click()} onClose={() => setReceiving(false)} />}
       <ClearSheet open={confirmClear} count={items.length} onClear={() => (goTo(null), clearItems())} onClose={() => setConfirmClear(false)} />
     </>
   )

@@ -47,7 +47,7 @@ export function App() {
     let last = Date.now()
     const touch = () => (last = Date.now())
     const tryApply = () => {
-      if (useApp.getState().busy) return
+      if (useApp.getState().busy || document.querySelector('[aria-modal]')) return // QR로 보내는 창처럼 열어 둔 창이 있으면 기다린다
       if (document.visibilityState === 'visible' && Date.now() - last < 60_000) return
       sessionStorage.setItem(RESUME_PAGE, useApp.getState().page)
       update()

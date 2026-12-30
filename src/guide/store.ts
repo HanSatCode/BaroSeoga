@@ -39,8 +39,9 @@ export function finishOnboarding() {
 }
 
 // 노트북에서 내보낸 위치 DB(.json)를 휴대폰에서 바로 불러온다 (FR-702)
-export async function loadDbFile(file: File) {
-  const db = JSON.parse(await file.text()) as LocationDb
+export const loadDbFile = async (file: File) => loadDb(JSON.parse(await file.text()) as LocationDb)
+
+export async function loadDb(db: LocationDb) {
   if (db.app !== 'shelf-arranger' || db.kind !== 'location-db') throw new Error('바로서가 위치 DB 파일이 아니에요')
   await gdb.kv.put({ key: 'db', value: db })
   set({ db, roomId: null, index: null, items: [], active: null })

@@ -28,7 +28,7 @@ export function fullBarcode(books: LocationDb['books'], barcode: string): string
 }
 
 // 앱과 같은 순서가 되게 출판년도 넣어 정렬 키를 만든다
-const keyOf = (book?: LocationDb['books'][string]): SortKey | null => {
+export const keyOf = (book?: LocationDb['books'][string]): SortKey | null => {
   const key = book ? parseCallNumber(book[0]) : null
   return key && { ...key, pubYear: book![2] ?? 0 }
 }

@@ -1,31 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, currentRoom, deleteManualBook, listFiles, saveSettings } from '../store'
+import { useApp, currentRoom, deleteManualBook, exportLocation, listFiles, loadRooms, saveSettings } from '../store'
 import { CountUp, Icon, Segmented, Spinner, cx, toast } from '../../shared/ui'
-import { db } from '../../db/schema'
 import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
 import { listRows, reportXlsx } from '../../core/export/xlsx'
 import { readInWorker } from '../components/ImportDialog'
-import { buildLocationDb } from '../../core/export/locationDb'
+import { SendDialog } from '../components/SendDialog'
 import { describeCell, parseCellId } from '../../core/layout/traverse'
 import { moveText } from '../../core/judge/text'
 import type { Book } from '../../core/types'
 import { download, today } from '../../shared/download'
 import { Heading } from './StartPage'
-
-async function loadRooms(): Promise<RoomData[]> {
-  const rooms = await db.rooms.toArray()
-  return Promise.all(
-    rooms
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .map(async (room) => ({
-        room,
-        shelves: await db.shelves.where('roomId').equals(room.id).toArray(),
-        cells: await db.cells.where('roomId').equals(room.id).toArray(),
-        adjustments: await db.adjustments.where('roomId').equals(room.id).toArray(),
-      })),
-  )
-}
 
 const SHOWN = 300 // shortcut: 화면에는 300권까지만 그린다. 더 봐야 하면 스크롤하며 이어 그린다
 
@@ -38,6 +23,7 @@ export function ResultsPage() {
   const cells = useApp((s) => s.cells)
   const [data, setData] = useState<RoomData[] | null>(null)
   const [tab, setTab] = useState<Tab>('moves')
+  const [sending, setSending] = useState(false)
   const [picks, setPicks] = useState<Set<string>>(new Set()) // 왼쪽에서 체크한 서가. 비어 있으면 자료실 전체
   const restoreRef = useRef<HTMLInputElement>(null)
 
@@ -93,13 +79,6 @@ export function ResultsPage() {
     if (!tables.length) toast('목록 원본이 없어 저자명 같은 열은 비워 뒀어요. 도서 목록을 다시 불러오면 채워져요')
     const buf = reportXlsx(r!, books, listRows(tables))
     download(`바로서가-${room!.name}-점검결과${settings.cumulative ? '-누적' : ''}-${today()}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  }
-  async function exportLocation() {
-    // 기준 날짜는 내보낸 날이 아니라 마지막으로 스캔한 날
-    const last = data!.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
-    const json = JSON.stringify(buildLocationDb(data!, books, today(last ? new Date(last) : undefined)))
-    download(`location-db-${today()}.json`, json)
-    toast('위치 DB를 내보냈어요. 휴대폰 가이드에서 불러와 주세요', 'ok')
   }
 
   async function onRestore(file: File) {
@@ -189,6 +168,8 @@ export function ResultsPage() {
           <ExportRow icon="print" title="작업지시서 인쇄하기" onClick={() => window.print()} />
           <ExportRow icon="table_view" title="서가 정보 시트로 내보내기" onClick={exportXlsx} />
           <ExportRow icon="smartphone" title="폰 가이드용 위치 DB" onClick={exportLocation} />
+          <ExportRow icon="grid_view" title="QR로 휴대폰에 보내기" onClick={() => setSending(true)} />
+          <SendDialog open={sending} onClose={() => setSending(false)} />
         </section>
       </div>
 

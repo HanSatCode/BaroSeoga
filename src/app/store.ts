@@ -5,12 +5,14 @@ import { DEFAULT_SETTINGS, type Adjustment, type Book, type Cell, type CellRef, 
 import { compare, fillPubYears } from '../core/callnumber/compare'
 import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, chainCells, describeCell, makeSeq, nextCell, parseCellId, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
-import { joinRooms, leaveRoom, replaceList } from '../core/export/report'
+import { joinRooms, leaveRoom, replaceList, type RoomData } from '../core/export/report'
+import { buildLocationDb, type LocationDb } from '../core/export/locationDb'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
 import { diffById } from '../core/diff'
 import { applyMove, cellMoves, type Move } from '../core/judge/cell'
 import { bookName, moveText } from '../core/judge/text'
 import { hangul2eng, hasHangul, normalize } from '../core/input/hangul2eng'
+import { download, today } from '../shared/download'
 import { beep, type Sound, type Tone } from '../shared/feedback'
 import { toast } from '../shared/ui'
 
@@ -740,6 +742,34 @@ export function benchScan(filled: Cell[], barcode: string, prefer: 'misordered' 
   const { verdicts } = get().judgement
   const wrong = prefer && last.barcodes.find((b) => verdicts.get(b)?.kind === prefer)
   announce(wrong || barcode, true) // 정상 소리는 1초에 수십 번 울려 틀린 소리를 덮으므로 끈다
+}
+
+// ───── 내보내기 ─────
+export async function loadRooms(): Promise<RoomData[]> {
+  const rooms = await db.rooms.toArray()
+  return Promise.all(
+    rooms
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map(async (room) => ({
+        room,
+        shelves: await db.shelves.where('roomId').equals(room.id).toArray(),
+        cells: await db.cells.where('roomId').equals(room.id).toArray(),
+        adjustments: await db.adjustments.where('roomId').equals(room.id).toArray(),
+      })),
+  )
+}
+
+export async function locationDb(): Promise<LocationDb> {
+  const data = await loadRooms()
+  const { books } = get()
+  // 기준 날짜는 내보낸 날이 아니라 마지막으로 스캔한 날
+  const last = data.flatMap((d) => d.cells).reduce((t, c) => Math.max(t, c.updatedAt), 0)
+  return buildLocationDb(data, books, today(last ? new Date(last) : undefined))
+}
+
+export async function exportLocation() {
+  download(`location-db-${today()}.json`, JSON.stringify(await locationDb()))
+  toast('위치 DB를 내보냈어요. 휴대폰 가이드에서 불러와 주세요', 'ok')
 }
 
 // ───── 백업 ─────
