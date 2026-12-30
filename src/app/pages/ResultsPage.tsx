@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, currentRoom, deleteManualBook, exportLocation, listFiles, loadRooms, saveSettings } from '../store'
+import { useApp, currentRoom, deleteManualBook, exportLocation, listFiles, loadRooms, saveSettings, showInCell } from '../store'
 import { CountUp, Icon, Segmented, Spinner, cx, toast } from '../../shared/ui'
 import { restore } from '../../db/backup'
 import { buildReport, type Report, type RoomData } from '../../core/export/report'
@@ -226,8 +226,10 @@ export function ResultsPage() {
                         <span className={cx('px-2 py-1 rounded-md text-xs font-bold whitespace-nowrap', m.kind === 'otherCell' ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{m.kind === 'otherCell' ? '다른 칸' : '순서'}</span>
                       </td>
                       <td className="px-4 py-2">
-                        <span className="block font-bold">{books.get(m.barcode)?.title}</span>
-                        <span className="block mono text-xs text-ink-2">{books.get(m.barcode)?.callNumber}</span>
+                        <button className="text-left group" onClick={() => void showInCell(parseCellId(cell), m.barcode)} title="누르면 스캔하기에서 이 책이 있는 칸을 볼 수 있어요">
+                          <span className="block font-bold group-hover:text-primary group-hover:underline underline-offset-4">{books.get(m.barcode)?.title}</span>
+                          <span className="block mono text-xs text-ink-2">{books.get(m.barcode)?.callNumber}</span>
+                        </button>
                       </td>
                       <td className={cx('px-4 py-2', done ? 'text-ink-2' : 'text-primary font-semibold')}>
                         {done && <span className="mr-2 px-2 py-1 rounded-md text-xs font-bold bg-soft text-primary whitespace-nowrap">완료</span>}

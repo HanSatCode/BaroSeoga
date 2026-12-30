@@ -576,6 +576,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
   }
   const count = barcodes.length
   const added = useRef(0) // 책 수가 마지막으로 바뀐 시각
+  const focus = useRef({ book: useApp.getState().focusBook, count }) // 결과보기에서 누른 책과 그때 칸에 있던 책 수
   // 옮길 책 창이 열리고 닫히며 폭이 바뀌어도 보던 책이 가려지지 않게 오른쪽 끝을 붙잡는다. 방금 스캔했으면 끝 책을 보여 준다
   useEffect(() => {
     const el = tray.current!
@@ -589,6 +590,9 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
     return () => ro.disconnect()
   }, [])
   useEffect(() => {
+    const { book } = focus.current
+    if (book && focus.current.count === count) return showSpine(book)
+    focus.current.book = null // 책을 스캔하거나 옮긴 뒤에는 평소처럼 끝 책을 보여 준다
     added.current = performance.now()
     setLifted(false) // 놓은 책은 바로 사라져서 dragend가 오지 않는다
     tray.current?.scrollTo({ left: tray.current.scrollWidth, behavior: 'smooth' })

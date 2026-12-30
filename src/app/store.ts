@@ -45,6 +45,7 @@ interface State {
   judgement: Judgement
   result: ScanResult | null
   pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
+  focusBook: string | null // 결과보기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
   busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
   dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
   persisted: boolean | null
@@ -67,6 +68,7 @@ export const useApp = create<State>(() => ({
   judgement: EMPTY_J,
   result: null,
   pendingUnknown: null,
+  focusBook: null,
   busy: null,
   dirty: false,
   persisted: null,
@@ -215,7 +217,7 @@ export async function init() {
   set({ persisted })
 }
 
-export const setPage = (page: Page) => set({ page })
+export const setPage = (page: Page) => set({ page, focusBook: null })
 
 export async function saveSettings(patch: Partial<Settings>) {
   const settings = { ...get().settings, ...patch }
@@ -745,6 +747,12 @@ export async function gotoCell(ref: CellRef) {
   if (moved) remember('칸 이동', before)
   await savePosition()
   showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
+}
+
+// 결과보기에서 누른 책을 스캔 화면의 그 칸에서 보여 준다
+export async function showInCell(ref: CellRef, barcode: string) {
+  await gotoCell(ref)
+  set({ page: 'scan', focusBook: barcode })
 }
 
 export async function rescanCell() {
