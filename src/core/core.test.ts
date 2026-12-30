@@ -14,7 +14,7 @@ import { buildReport, inRoom, leaveRoom, replaceList } from './export/report'
 import { listRows, reportXlsx } from './export/xlsx'
 import { benchRoom } from './bench'
 import { diffById } from './diff'
-import { fitColumns } from '../app/pages/mapFit'
+import { fitFaces } from '../app/pages/mapFit'
 
 const cmp = compare
 const key = (c: string, vc = '') => parseCallNumber(c, vc)!
@@ -379,11 +379,13 @@ describe('성능 테스트', () => {
   })
 })
 
-describe('자료실 지도 배치', () => {
-  it('상자에 다 들어가는 배치 중 칸이 가장 큰 것을 고른다', () => {
-    expect(fitColumns(900, 600, 1, 6, 6)).toBe(1)
-    expect(fitColumns(900, 300, 4, 6, 6)).toBeGreaterThan(1) // 한 줄씩 쌓으면 높이가 넘친다
-    expect(fitColumns(300, 100, 40, 6, 6)).toBeGreaterThanOrEqual(1) // 안 들어가면 스크롤하되 깨지지 않는다
-    expect(fitColumns(4000, 200, 40, 6, 6)).toBe(4) // 아무리 넓어도 한 줄에 4개까지
-  })
+it('스캔 현황은 상자에 다 들어가는 배치 중 블럭이 가장 큰 것을 고른다', () => {
+  expect(fitFaces(530, 350, 2, 6, 6)).toEqual({ perLine: 2, size: 44 })
+  for (const count of [1, 5, 16, 36, 78]) {
+    const { perLine, size } = fitFaces(530, 350, count, 6, 6)
+    expect(perLine * 6 * size).toBeLessThanOrEqual(530)
+    expect(Math.ceil(count / perLine) * 6 * size).toBeLessThanOrEqual(350)
+  }
+  expect(fitFaces(530, 350, 900, 6, 6)).toEqual({ perLine: 14, size: 6 }) // 너무 많으면 더 줄이지 않고 스크롤한다
+  expect(fitFaces(0, 0, 3, 6, 6)).toEqual({ perLine: 1, size: 6 }) // 상자 크기를 재기 전
 })

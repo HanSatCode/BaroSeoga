@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { fitColumns, MAX_CELL, trackWidth } from './mapFit'
 import { useApp, saveSettings, renameRoom, importBooks, lastListFile, rememberListFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, Switch, cx, nth, toast, usePresence } from '../../shared/ui'
 import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
@@ -9,6 +8,7 @@ import type { Book, CellRef, Room, Shelf } from '../../core/types'
 import { inRoom } from '../../core/export/report'
 import { cellProblem } from '../../core/judge/cell'
 import { TUTORIAL } from '../../db/schema'
+import { fitFaces } from './mapFit'
 
 const SIZES = [{ id: '6x6', rows: 6, cols: 6 }] as const
 
@@ -642,32 +642,31 @@ const CELL_LOOK = {
   none: ['bg-line', '스캔 전'],
 } as const
 
-// 지금 자료실에 저장된 서가·칸 상태를 한눈에 보여 준다
+// 지금 자료실에 저장된 칸 상태를 한눈에 보여 준다. 서가 한 면을 실제 서가 모양의 덩어리로 그리고 덩어리를 서가 순서대로 빈틈없이 이어 붙인다. 어느 칸인지는 블럭에 마우스를 올리면 보여 준다
 function RoomMap() {
   const shelves = useApp((s) => s.shelves)
   const cells = useApp((s) => s.cells)
   const current = useApp((s) => s.current)
   const verdicts = useApp((s) => s.judgement.verdicts)
-  const settings = useApp((s) => s.settings)
-  const layout = { skipBottomRow: settings.skipBottomRow }
-  const faces = (s: Shelf) => (s.faces === 2 ? (['A', 'B'] as const) : (['A'] as const))
-  const total = shelves.reduce((n, s) => n + faces(s).length * usableRows(s, layout) * s.cols, 0)
+  const faces = useMemo(
+    () => faceSequence(shelves).map(({ shelf: s, face }) => ({ cols: s.cols, blocks: Array.from({ length: s.rows * s.cols }, (_, i): CellRef => ({ shelfId: s.id, face, row: Math.floor(i / s.cols) + 1, col: (i % s.cols) + 1 })) })),
+    [shelves],
+  )
+  const total = faces.reduce((n, f) => n + f.blocks.length, 0)
+  const cols = Math.max(...shelves.map((s) => s.cols))
+  // 상자 크기를 재서 모든 덩어리가 한눈에 들어오는 크기로 맞춘다
+  const box = useRef<HTMLDivElement>(null)
+  const [area, setArea] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(([e]) => setArea(e.contentRect))
+    ro.observe(box.current!)
+    return () => ro.disconnect()
+  }, [])
+  const { perLine, size } = fitFaces(area.width, area.height, faces.length, Math.max(...shelves.map((s) => s.rows)), cols)
   const done = [...cells.values()].filter((c) => c.status !== 'scanning').length
   const books = [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0)
   const moves = [...verdicts.values()].filter((v) => v.kind === 'misordered' || v.kind === 'otherCell').length
   const curId = current ? cellId(current) : ''
-  // 상자 크기를 재서, 서가가 적으면 크게·많으면 작게 다 보이도록 한 줄에 놓을 개수를 정한다(mapFit.ts)
-  const maxCols = Math.max(1, ...shelves.map((s) => s.cols))
-  const maxRows = Math.max(1, ...shelves.map((s) => s.rows))
-  const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  useLayoutEffect(() => {
-    const el = box.current!
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const perLine = fitColumns(size.w, size.h, shelves.length, maxRows, maxCols)
 
   return (
     <div className="tile p-5 flex flex-col gap-4 lg:min-h-0 h-full">
@@ -677,37 +676,20 @@ function RoomMap() {
         <MapStat label="스캔한 책" value={<><CountUp value={books} />권</>} />
         <MapStat label="옮길 책" value={<><CountUp value={moves} />권</>} tone={moves ? 'text-mis' : undefined} />
       </div>
-      <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
-        {
-          // 칸이 MAX_CELL보다 커지지 않게 서가 폭에 상한을 두고 가운데로 모은다
-        }
-        <div className="grid gap-3 justify-center stagger" style={{ gridTemplateColumns: `repeat(${perLine}, minmax(0, ${trackWidth(MAX_CELL, maxCols)}px))` }}>
-          {shelves.map((s, i) => (
-            <div key={s.id} style={nth(Math.min(i, 10))} className="flex flex-col gap-1.5">
-              <span className="text-xs font-bold text-ink-2">{s.no}번 서가</span>
-              <div className="grid grid-cols-2 gap-2">
-                {faces(s).map((face) => (
-                  <div key={face} className="bg-surface rounded-lg p-1.5 ring-1 ring-line flex flex-col gap-1">
-                    <span className="text-[10px] font-semibold text-ink-2 leading-none">{faceName(face)}</span>
-                    <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))` }}>
-                      {Array.from({ length: s.rows * s.cols }, (_, i) => {
-                        const row = Math.floor(i / s.cols) + 1
-                        const id = cellId({ shelfId: s.id, face, row, col: (i % s.cols) + 1 })
-                        const c = cells.get(id)
-                        const skip = row > usableRows(s, layout)
-                        const kind = c?.excludeSort || c?.status === 'empty' ? 'empty' : (cellProblem(c, verdicts) ?? (c?.status === 'done' ? 'done' : c?.barcodes.length ? 'scanning' : 'none'))
-                        const [look, name] = CELL_LOOK[kind]
-                        const delay = { transitionDelay: `${(i % s.cols) * 20}ms` }
-                        return (
-                          <span key={i} style={delay} title={`${s.no}번 서가 ${faceName(face)} ${(i % s.cols) + 1}칸 ${row}단 · ${skip ? '비움' : name}${c?.barcodes.length ? ` ${c.barcodes.length}권` : ''}`} className={cx('relative overflow-hidden aspect-square rounded-[3px] transition-colors duration-300', skip ? 'bg-transparent' : look, id === curId && 'outline-2 outline-sky outline-offset-1')}>
-                            <Hatch on={skip} style={delay} />
-                          </span>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {
+        // contain-size: 안의 그림이 커져도 상자 크기는 그대로여야 크기를 다시 재는 일이 되풀이되지 않는다
+      }
+      <div ref={box} className="flex-1 min-h-60 lg:min-h-0 overflow-auto p-1 [contain:size]">
+        <div className="flex flex-wrap gap-px mx-auto animate-fade-in" style={{ width: perLine * cols * size - 1 }}>
+          {faces.map((f) => (
+            <div key={f.blocks[0].shelfId + f.blocks[0].face} className="grid gap-px content-start" style={{ gridTemplateColumns: `repeat(${f.cols}, ${size - 1}px)`, gridAutoRows: size - 1 }}>
+              {f.blocks.map((r) => {
+                const id = cellId(r)
+                const c = cells.get(id)
+                const kind = c?.excludeSort || c?.status === 'empty' ? 'empty' : (cellProblem(c, verdicts) ?? (c?.status === 'done' ? 'done' : c?.barcodes.length ? 'scanning' : 'none'))
+                const [look, name] = CELL_LOOK[kind]
+                return <span key={id} title={`${describeCell(r, shelves)} · ${name}${c?.barcodes.length ? ` ${c.barcodes.length}권` : ''}`} className={cx('rounded-[2px] transition-colors duration-300', look, id === curId && 'relative z-10 outline-2 outline-sky outline-offset-1')} />
+              })}
             </div>
           ))}
         </div>
@@ -717,7 +699,6 @@ function RoomMap() {
           <Legend key={label} look={look} label={label} />
         ))}
         <Legend look="bg-surface outline-2 outline-sky -outline-offset-2" label="지금 위치" />
-        {settings.skipBottomRow && <Legend look={HATCH} label="건너뛰는 단" />}
       </div>
     </div>
   )
