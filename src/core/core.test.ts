@@ -200,6 +200,19 @@ describe('판정', () => {
     expect(to).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
   })
 
+  it('옮길 책은 어느 줄부터 완료해도 목록에서 빠진다', () => {
+    const c2 = cell('2', ['g', 'h'])
+    const orders = ['defab', 'debca', 'edcba', 'cfaebd'].map((s) => [...s])
+    for (const order of orders)
+      for (const pick of order) {
+        const c1 = cell('1', order)
+        const m = cellMoves(c1, judgeRoom([c1, c2], books, cmp), books, cmp).find((x) => x.barcode === pick)
+        if (!m) continue
+        const moved = cell('1', applyMove(order, m).from)
+        expect(judgeRoom([moved, c2], books, cmp).verdicts.get(pick), `${order.join('')} ${pick}`).toEqual({ kind: 'ok' })
+      }
+  })
+
   it('칸 경계에 걸친 책은 어느 칸에 있어도 오류가 아니다', () => {
     const j = judgeRoom([cell('1', ['a', 'b', 'c']), cell('2', ['d', 'e', 'f'])], books, cmp)
     expect([...j.verdicts.values()].every((v) => v.kind === 'ok')).toBe(true)

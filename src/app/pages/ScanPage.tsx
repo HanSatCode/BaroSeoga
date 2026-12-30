@@ -721,9 +721,9 @@ function showSpine(barcode: string) {
 }
 
 // 줄 왼쪽 띠는 책등 테두리와 같은 색이라 어느 책인지 찾을 수 있다. 줄을 누르면 책 배치가 그 책으로 옮겨 간다
-function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => void }) {
+function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: ReturnType<typeof cellMoves>; order: string[]; unknown: string[]; onAddUnknown: (b: string) => void; onDone: (m: Move) => Promise<unknown> }) {
   const { books, shelves } = useApp()
-  const [leaving, setLeaving] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<string[]>([]) // 완료를 눌러 밀려나는 줄. 여러 권을 연달아 누를 수 있다
   if (!moves.length && !unknown.length)
     return (
       <div className="rounded-2xl border border-line py-8 flex flex-col items-center gap-2 text-sm text-ink-2 animate-fade-in lg:flex-1">
@@ -742,7 +742,7 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
           <li
             key={m.barcode}
             style={{ ...nth(i), borderLeftColor: spineColor(order.indexOf(m.barcode)) }}
-            className={cx('tile relative p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving === m.barcode && 'opacity-0 translate-x-6')}
+            className={cx('tile relative p-3 flex gap-2.5 border-l-4 transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-in)]', leaving.includes(m.barcode) && 'opacity-0 translate-x-6')}
           >
             {
               // after로 누르는 영역을 줄 전체로 넓힌다. 완료 버튼은 그 위에 있다
@@ -758,13 +758,13 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone }: { moves: Ret
             <button
               data-quest="done"
               className="relative z-10 self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
-              disabled={!!leaving}
+              disabled={leaving.includes(m.barcode)}
               onClick={() => {
                 // 줄이 밀려나는 걸 보여 준 뒤 기록에 반영한다
-                setLeaving(m.barcode)
-                setTimeout(() => {
-                  onDone(m)
-                  setLeaving(null)
+                setLeaving((l) => [...l, m.barcode])
+                setTimeout(async () => {
+                  await onDone(m)
+                  setLeaving((l) => l.filter((b) => b !== m.barcode))
                 }, 200)
               }}
               title="옮겼으면 눌러 주세요. 칸 기록도 옮긴 대로 바뀌어요"

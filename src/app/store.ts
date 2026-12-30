@@ -763,10 +763,12 @@ function keepError(cell: Cell, barcode: string): Cell {
 }
 
 // 옮길 책 "완료": 사서가 실제로 옮긴 대로 칸 기록을 고친다. 판정을 다시 하면 목록에서 빠진다.
-export async function completeMove(m: Move) {
+// 연달아 누르면 앞 책을 옮기면서 자리가 바뀌므로 지금 기록으로 다시 계산한다. 그사이 다른 칸으로 넘어갔어도 책이 있는 칸을 고친다.
+export async function completeMove({ barcode }: Pick<Move, 'barcode'>) {
   const before = get()
-  const found = currentCell()
-  if (!found?.barcodes.includes(m.barcode)) return
+  const found = [...before.cells.values()].find((c) => c.barcodes.includes(barcode))
+  const m = found && cellMoves(found, before.judgement, before.books, compare).find((x) => x.barcode === barcode)
+  if (!m) return
   const cell = keepError(found, m.barcode)
   const now = Date.now()
   if (m.kind === 'misordered' || !m.targetCellId) {

@@ -20,7 +20,8 @@ export interface Move {
 }
 
 // 위에서부터 하나씩 옮기기만 하면 맞도록 만든 이동 목록 (FR-502, FR-504).
-// 다른 칸 책을 먼저 빼고(같은 책 다음에 여러 권이 가면 뒤 책부터 꽂아야 순서가 맞는다), 칸 안 책은 정렬 순서대로 "바로 앞 책 다음"에 넣는다.
+// 다른 칸 책을 먼저 빼고(같은 책 다음에 여러 권이 가면 뒤 책부터 꽂아야 순서가 맞는다), 칸 안 책은 제자리에 있는 책만 기준으로 삼아 뒤 책부터 넣는다.
+// 아직 안 옮긴 책을 기준으로 삼으면, 아래 줄부터 완료했을 때 틀린 자리에 꽂혀 목록에 그대로 남는다.
 // 권수는 앞서 옮긴 책을 반영한 시뮬레이션 배열 기준이라 안내와 실제 서가가 어긋나지 않는다.
 export function cellMoves(cell: Cell, j: Judgement, books: Map<string, Book>, cmp: Compare): Move[] {
   const key = (b: string) => books.get(b)!.key
@@ -38,11 +39,12 @@ export function cellMoves(cell: Cell, j: Judgement, books: Map<string, Book>, cm
     return k === 'ok' || k === 'misordered'
   })
   const sorted = [...belong].sort((a, b) => cmp(key(a), key(b)))
-  sorted.forEach((b, i) => {
-    if (j.verdicts.get(b)?.kind !== 'misordered') return
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const b = sorted[i]
+    if (j.verdicts.get(b)?.kind !== 'misordered') continue
     const from = sim.indexOf(b)
     sim.splice(from, 1)
-    const pred = sorted[i - 1]
+    const pred = sorted.slice(0, i).reverse().find((x) => j.verdicts.get(x)?.kind === 'ok')
     const to = pred ? sim.indexOf(pred) + 1 : 0
     sim.splice(to, 0, b)
     moves.push({
@@ -51,9 +53,8 @@ export function cellMoves(cell: Cell, j: Judgement, books: Map<string, Book>, cm
       steps: Math.abs(to - from),
       dir: to >= from ? '뒤' : '앞',
       after: pred,
-      before: pred ? undefined : sorted[i + 1],
     })
-  })
+  }
   return moves
 }
 
@@ -109,10 +110,11 @@ export function applyMove(from: string[], m: Move, to: string[] = []): { from: s
   const at = (list: string[]) => {
     const a = m.after ? list.indexOf(m.after) : -1
     if (a >= 0) return a + 1
+    if (m.kind === 'misordered') return 0 // 화면에서도 "칸 맨 앞에"로 안내한다
     const b = m.before ? list.indexOf(m.before) : -1
     if (b >= 0) return b
     // 기준 책이 다른 칸에 있으면: 앞 책이 앞 칸에 있음 → 맨 앞, 뒤 책만 있음 → 맨 뒤
-    return m.kind === 'otherCell' && !m.after ? list.length : 0
+    return m.after ? 0 : list.length
   }
   if (m.kind === 'misordered') {
     rest.splice(at(rest), 0, m.barcode)
