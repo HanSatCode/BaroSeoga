@@ -15,11 +15,15 @@ import { SettingsDrawer } from './components/SettingsDrawer'
 import { BenchPanel } from './components/BenchPanel'
 import { Quests } from './components/Quests'
 
+// 서가 점검(준비·스캔·결과)과 책 꽂기(신착·반납) 메뉴를 가르는 세로선
+const DIVIDER = 'ml-5 xl:ml-7 before:absolute before:-left-3 xl:before:-left-4 before:inset-y-2.5 before:w-px before:bg-line-2 before:pointer-events-none'
+
 export function App() {
   const ready = useApp((s) => s.ready)
   const otherTab = useApp((s) => s.otherTab)
   const page = useApp((s) => s.page)
   const room = useApp(currentRoom)
+  const many = useApp((s) => s.rooms.length > 1)
   const locked = useApp((s) => s.ready && !s.rooms.length) // 자료실이 하나도 없는 첫 접속에는 자료실 준비하기와 설정만 연다. 불러오는 중에도 잠그면 메뉴가 깜빡인다
   const volume = useApp((s) => s.settings.volume)
   const autoCfg = useApp((s) => s.settings.autoBackup)
@@ -83,6 +87,7 @@ export function App() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
+  const everyRoom = many && (page === 'returns' || page === 'arrivals') // 반납 책과 신착 책은 고른 자료실과 상관없이 모든 자료실에서 자리를 찾는다
   const go = (p: Page) => (p === 'scan' ? void startScan() : setPage(p))
 
   return (
@@ -91,8 +96,8 @@ export function App() {
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <div className="min-w-0 flex items-center gap-2.5">
             {room && (
-              <button key={room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="hidden md:block min-w-0 truncate rounded-lg text-lg font-bold tracking-tight animate-fade-up">
-                {room.name}
+              <button key={everyRoom ? 'all' : room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="hidden md:block min-w-0 truncate rounded-lg text-lg font-bold tracking-tight animate-fade-up">
+                {everyRoom ? '모든 자료실' : room.name}
               </button>
             )}
             {DEMO && <span className="px-2 py-0.5 rounded-full bg-mis-bg text-mis text-xs font-bold whitespace-nowrap">연습용 · 실제 기록 아님</span>}
@@ -107,8 +112,8 @@ export function App() {
                 ['start', 'library_books', '자료실 준비하기'],
                 ['scan', 'barcode_scanner', '책 스캔하기'],
                 ['results', 'list_alt', '결과 확인하기'],
+                ['arrivals', 'arrival', '신착 책 꽂기'],
                 ['returns', 'assignment_return', '반납 책 꽂기'],
-                ['arrivals', 'library_add', '신착 책 꽂기'],
               ] as const
             ).map(([value, icon, text]) => (
               <button
@@ -117,7 +122,7 @@ export function App() {
                 data-quest={`nav-${value}`}
                 disabled={locked && value !== 'start'}
                 onClick={() => go(value)}
-                className={cx('h-10 px-3 xl:px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
+                className={cx('relative h-10 px-3 xl:px-4 rounded-xl text-sm font-semibold transition-colors duration-200', value === 'arrivals' && DIVIDER, page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <NavIcon name={icon} active={page === value} />
