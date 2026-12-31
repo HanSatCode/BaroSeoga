@@ -291,6 +291,33 @@ main[inert] * { animation: none !important; }
   to { height: 0; padding-block: 0; margin-block: 0; opacity: 0; overflow: hidden; }
 }
 
-/* 스크롤 막대는 숨기고 스크롤은 그대로 (휠·터치·키보드) */
-* { scrollbar-width: none; }
-*::-webkit-scrollbar { display: none; }
+/* 스크롤바. 휴대폰에서는 숨기고, 마우스를 쓰는 노트북에서는 얇은 알약 모양으로 보여 준다.
+   스크롤바에는 transition이 안 먹어서, 목록이 색과 여백 값을 서서히 바꾸고 스크롤바는 그 값을 받아 쓴다 */
+@property --bar { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --bar-gap { syntax: '<length>'; inherits: true; initial-value: 4px; }
+@media not ((hover: hover) and (pointer: fine)) {
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  :root, [class*='overflow-auto'], [class*='-y-auto'], [class*='-x-auto'] {
+    --bar: color-mix(in srgb, var(--color-muted) 45%, transparent); --bar-gap: 4px;
+    transition: --bar 0.3s ease, --bar-gap 0.3s var(--ease-out);
+  }
+  /* 목록에 마우스를 올리면 굵고 파랗게 살아난다 */
+  [class*='overflow-auto']:hover, [class*='-y-auto']:hover, [class*='-x-auto']:hover {
+    --bar: color-mix(in srgb, var(--color-primary) 75%, transparent); --bar-gap: 3px;
+  }
+  *::-webkit-scrollbar { width: 12px; height: 12px; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+  /* 투명한 테두리만큼 안쪽으로 줄어들어 가늘어 보인다 */
+  *::-webkit-scrollbar-thumb { min-height: 40px; min-width: 40px; border: var(--bar-gap) solid transparent; border-radius: 99px; background: var(--bar) content-box; }
+  *::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active { background-color: var(--color-primary); }
+}
+/* 스크롤바를 따로 그린 곳(책 배치)은 숨긴다 */
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+/* 파이어폭스는 위 모양을 몰라 두께와 색만 맞춘다 */
+@supports not selector(::-webkit-scrollbar) {
+  *:not(.no-bar) { scrollbar-width: thin; scrollbar-color: var(--color-muted) transparent; }
+}
