@@ -133,6 +133,7 @@ interface Undo extends Pick<State, 'shelves' | 'cells' | 'current'> {
   addAdj?: Adjustment[] // 되돌릴 때 다시 넣을 경계 조정 기록
   delAdj?: string[] // 되돌릴 때 지울 경계 조정 기록
   away?: { put: Cell[]; del: string[] } // 되돌릴 때 다른 자료실에 다시 넣고 지울 칸
+  unreturn?: string // 되돌릴 때 반납 목록에서 뺄 책. 예전 칸으로 돌아가면 틀린 자리를 안내하게 된다
 }
 // 새로고침하거나 자료실을 바꾸면 비운다. shortcut: 최근 50번까지만, 더 멀리 되돌려야 하면 늘린다
 let undos: Undo[] = []
@@ -163,6 +164,7 @@ export async function undo() {
     return toast('되돌리지 못했어요. 저장 공간을 확인해 주세요', 'bad')
   }
   undos = undos.slice(0, -1)
+  if (u.unreturn) await saveReturned(s.returned.filter((b) => b !== u.unreturn))
   set({ shelves: u.shelves, cells: u.cells, current: u.current, dirty: true })
   rejudge()
   await savePosition()
@@ -407,12 +409,14 @@ export async function importArrivals(list: Book[], again = false): Promise<numbe
 }
 
 // 스캔한 칸의 제자리에 책을 넣으면 바뀌는 칸을 구한다. 지금 자료실에서 자리를 못 찾은 책은 다른 자료실에서도 찾는다. rest는 끝내 자리를 못 찾은 책
-async function findPlaces(before: State, waiting: Book[]) {
+// wrong: 잘못된 자리에서 스캔됐던 책 한 권의 자리를 다시 찾을 때, 그 책을 뺀 예전 칸. 자리를 찾으면 이 칸도 함께 바뀐다
+async function findPlaces(before: State, waiting: Book[], wrong?: Cell) {
   let rest = waiting
   // 자리를 찾은 책을 칸에 넣고 rest에서 뺀다. 바뀐 칸을 돌려준다
   const place = (room: Pick<State, 'cells' | 'shelves'>, judgement?: Judgement) => {
-    const ordered = orderedCells(room)
-    const cells = [...placeArrivals(ordered, judgement ?? judgeRoom(ordered, before.books, compare), before.books, rest, compare)].map(([id, barcodes]): Cell => ({ ...room.cells.get(id)!, barcodes, updatedAt: Date.now() }))
+    const now = wrong && room.cells.has(wrong.id) ? new Map(room.cells).set(wrong.id, wrong) : room.cells
+    const ordered = orderedCells({ shelves: room.shelves, cells: now })
+    const cells = [...placeArrivals(ordered, judgement ?? judgeRoom(ordered, before.books, compare), before.books, rest, compare)].map(([id, barcodes]): Cell => ({ ...now.get(id)!, barcodes, updatedAt: Date.now() }))
     const put = new Set(cells.flatMap((c) => c.barcodes))
     rest = rest.filter((b) => !put.has(b.barcode))
     return cells
@@ -420,6 +424,13 @@ async function findPlaces(before: State, waiting: Book[]) {
   const moved = place(before, before.judgement)
   const others = (await loadRooms()).filter((d) => d.room.id !== before.roomId)
   const away = others.flatMap((d) => place({ shelves: d.shelves, cells: new Map(d.cells.map((c) => [c.id, c])) }))
+  const to = wrong && [...moved, ...away][0]
+  if (to && to.id !== wrong.id) {
+    // 누적 결과에는 실제로 꽂은 자리를 남긴다. 다른 자료실로 갔으면 칸은 비워 둔다
+    const { barcode } = waiting[0]
+    const move: Move = { barcode, kind: 'otherCell', after: to.barcodes[to.barcodes.indexOf(barcode) - 1], targetCellId: to.roomId === wrong.roomId ? to.id : undefined }
+    ;(wrong.roomId === before.roomId ? moved : away).push({ ...wrong, fixed: wrong.fixed!.map((m) => (m.barcode === barcode ? move : m)) })
+  }
   const ids = new Set(away.map((c) => c.id))
   const undoAway: Partial<Undo> = away.length ? { away: { put: others.flatMap((d) => d.cells.filter((c) => ids.has(c.id))), del: [] } } : {}
   return { moved, away, undoAway, rest }
@@ -450,7 +461,19 @@ export async function settleArrivals() {
   return { placed: waiting.length - rest.length, unknown: rest.length }
 }
 
-// 반납된 책을 스캔하면 꽂을 책 목록에 담는다. 점검할 때 스캔하지 못한 책이면 스캔한 칸의 제자리에도 넣는다. 담지 못하면 까닭을 돌려준다 (FR-510)
+// 점검할 때 잘못된 자리에서 스캔된 책이면 그 책을 뺀 칸을 돌려준다. 찾은 오류는 칸에 남긴다. 두 자료실에서 스캔된 책은 어느 쪽이 맞는지 몰라 건드리지 않는다
+async function liftWrong(barcode: string): Promise<Cell | undefined> {
+  const { books } = get()
+  const held = (await loadRooms()).flatMap((d) => d.cells.filter((c) => c.barcodes.includes(barcode)).map((cell) => ({ d, cell })))
+  if (held.length !== 1) return
+  const [{ d, cell }] = held
+  const j = judgeRoom(orderedCells({ shelves: d.shelves, cells: new Map(d.cells.map((c) => [c.id, c])) }), books, compare)
+  const move = cellMoves(cell, j, books, compare).find((m) => m.barcode === barcode)
+  if (!move) return
+  return { ...cell, barcodes: cell.barcodes.filter((b) => b !== barcode), fixed: [...(cell.fixed ?? []).filter((m) => m.barcode !== barcode), move], updatedAt: Date.now() }
+}
+
+// 반납된 책을 스캔하면 꽂을 책 목록에 담는다. 점검할 때 스캔하지 못한 책이면 스캔한 칸의 제자리에도 넣고, 잘못된 자리에서 스캔된 책이면 제자리로 옮겨 적는다. 담지 못하면 까닭을 돌려준다 (FR-510)
 export async function scanReturned(raw: string): Promise<{ barcode: string; fail?: string }> {
   const before = get()
   const barcode = readBarcode(raw, before.books)
@@ -460,9 +483,10 @@ export async function scanReturned(raw: string): Promise<{ barcode: string; fail
   }
   const book = before.books.get(barcode)
   if (!book) return say('unknown', `도서 목록에 없는 책이에요: ${barcode}`)
-  const kept = (await scannedBarcodes()).has(barcode) // 스캔한 뒤에 대출된 책은 칸 기록에 그대로 남아 있다
+  const wrong = await liftWrong(barcode)
+  const kept = !wrong && (await scannedBarcodes()).has(barcode) // 제자리에서 스캔한 뒤에 대출된 책은 칸 기록에 그대로 남아 있다
   if (kept && before.returned.includes(barcode)) return say('duplicate')
-  const { moved, away, undoAway } = kept ? { moved: [], away: [], undoAway: {} } : await findPlaces(before, [book])
+  const { moved, away, undoAway } = kept ? { moved: [], away: [], undoAway: {} } : await findPlaces(before, [book], wrong)
   if (!kept && !moved.length && !away.length) return say('misordered', `스캔한 구간에 들어갈 자리가 없어요: ${bookName(before.books, barcode)}`)
   const returned = [...before.returned.filter((b) => b !== barcode), barcode]
   await db.transaction('rw', db.cells, db.kv, async () => {
@@ -470,7 +494,7 @@ export async function scanReturned(raw: string): Promise<{ barcode: string; fail
     await kvSet(RETURNED, returned)
   })
   set({ returned, cells: new Map([...before.cells, ...moved.map((c) => [c.id, c] as const)]), dirty: true })
-  if (!kept) remember('반납 책 넣기', before, { title: bookName(before.books, barcode), ...undoAway })
+  if (!kept) remember('반납 책 넣기', before, { title: bookName(before.books, barcode), ...undoAway, ...(wrong && { unreturn: barcode }) })
   rejudge()
   return say('ok')
 }

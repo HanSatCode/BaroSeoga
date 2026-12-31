@@ -543,6 +543,47 @@ it('반납 책을 스캔하면 스캔한 칸의 제자리에 들어가고, 그 �
   expect((await db.kv.get('returned'))!.value).toEqual([])
 })
 
+it('잘못된 자리에서 스캔된 책이 반납되면 예전 기록에서 빼고 모든 자료실에서 찾은 제자리에 넣는다', async () => {
+  await app.importBooks([...LIST, book('E', 104), book('F', 105), book('X', 300), book('Y', 301), book('Z', 302), book('Q', 900)])
+  for (const b of ['A', 'C', 'D', 'B']) await app.scan(b) // B는 같은 칸에서 순서만 틀렸다
+  await app.nextCellAction()
+  await app.scan('F')
+  await app.nextCellAction()
+  const first = S().roomId!
+  await app.createRoom('2실')
+  await app.startScan()
+  for (const b of ['X', 'Y', 'E', 'Q', 'Z']) await app.scan(b) // E는 1실 책이고, Q는 들어갈 자리를 모른다
+  await app.nextCellAction()
+  const second = S().roomId!
+  const cells = async () => (await app.loadRooms()).map((r) => r.cells.map((c) => c.barcodes.join('')).join('|'))
+  const moves = async () => (await app.loadRooms()).flatMap((d) => [...buildReport(d, S().books, S().settings).moves.values()].flat().map((m) => m.barcode)).join('')
+  const at = async (b: string) => { const sent = await app.locationDb(S().returned, true); const { loc, room } = locateIn(sent.rooms.map((r) => indexRoom(sent, r.id)!), b); return loc.kind === 'none' ? '없음' : `${room.name} ${loc.left}` }
+  const start = await cells()
+  expect(start).toEqual(['ACDB|F', 'XYEQZ'])
+
+  for (const room of [second, first]) { // 어느 자료실을 보고 있어도 결과가 같다
+    await app.selectRoom(room)
+    expect((await app.scanReturned('E')).fail).toBeUndefined()
+    expect(await cells()).toEqual(['ACDEB|F', 'XYQZ'])
+    expect(await at('E')).toBe('1실 D') // 휴대폰에도 맞는 자료실을 보낸다
+    expect((await db.cells.toArray()).find((c) => c.roomId === second)!.fixed).toEqual([{ barcode: 'E', kind: 'otherCell', after: 'D', targetCellId: undefined }])
+    await app.undo()
+    expect(await cells()).toEqual(start)
+    expect(S().returned).toEqual([]) // 되돌리면 목록에서도 빠져 틀린 자리를 안내하지 않는다
+  }
+
+  await app.scanReturned('E')
+  await app.scanReturned('B')
+  expect(await cells()).toEqual(['ABCDE|F', 'XYQZ'])
+  expect((await app.scanReturned('Q')).fail).toContain('들어갈 자리가 없어요')
+  expect(await cells()).toEqual(['ABCDE|F', 'XYQZ']) // 자리를 못 찾으면 예전 기록을 그대로 둔다
+  expect(S().returned).toEqual(['E', 'B'])
+  await app.scanReturned('B') // 다시 스캔해도 두 번 들어가지 않는다
+  await app.clearReturned()
+  expect(await cells()).toEqual(['ABCDE|F', 'XYQZ'])
+  expect(await moves()).toBe('Q') // 제자리에 꽂은 책은 옮길 책에 남지 않는다
+})
+
 it('반영한 신착 책은 그 책과 옆 책만 담아 휴대폰에 보낸다', async () => {
   for (const b of ['A', 'B', 'C', 'D']) await app.scan(b)
   await app.nextCellAction()
