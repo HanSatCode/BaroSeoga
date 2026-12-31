@@ -13,6 +13,7 @@ type InstallEvent = Event & { prompt: () => Promise<unknown> }
 interface Pwa {
   installEvent: InstallEvent | null // 있으면 설치 창을 띄울 수 있다
   needRefresh: boolean
+  updating: boolean // 새 버전으로 바꾸는 중. 화면이 새로 열리면 끝난다
   lastCheck: number | null // 마지막으로 서버에 확인한 시각. 오프라인이면 그대로 남는다
   update: () => void
   check: () => Promise<CheckResult>
@@ -24,6 +25,7 @@ const LAST_CHECK = 'lastUpdateCheck'
 export const usePwa = create<Pwa>(() => ({
   installEvent: null,
   needRefresh: false,
+  updating: false,
   lastCheck: Number(localStorage.getItem(LAST_CHECK)) || null,
   update: () => {},
   check: async () => 'error',
@@ -71,7 +73,7 @@ export function setupPwa() {
     usePwa.setState({ lastCheck: now })
     return reg.installing || reg.waiting ? 'new' : 'latest'
   }
-  const update = registerSW({
+  const skipWaiting = registerSW({
     onNeedRefresh: () => usePwa.setState({ needRefresh: true }),
     onRegisteredSW: (_url, r) => {
       reg = r
@@ -83,5 +85,15 @@ export function setupPwa() {
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void check())
     },
   })
-  usePwa.setState({ update: () => void update(true), check })
+  // 서비스 워커가 바뀌었다는 신호는 첫 접속이나 강력 새로고침으로 연 화면에는 오지 않는다. 그래서 새 버전이 켜지는 것을 직접 보고 새로 연다
+  const update = () => {
+    if (usePwa.getState().updating) return
+    usePwa.setState({ updating: true })
+    const next = reg?.waiting
+    if (!next) return location.reload() // 다른 탭에서 이미 바꿨다
+    next.addEventListener('statechange', () => next.state === 'activated' && location.reload())
+    setTimeout(() => location.reload(), 4000) // 켜지는 데 오래 걸려도 버튼이 멈춘 채로 남지 않게
+    void skipWaiting()
+  }
+  usePwa.setState({ update, check })
 }

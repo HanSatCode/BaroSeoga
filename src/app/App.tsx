@@ -24,7 +24,7 @@ export function App() {
   const volume = useApp((s) => s.settings.volume)
   const autoCfg = useApp((s) => s.settings.autoBackup)
   const busy = useApp((s) => s.busy)
-  const { needRefresh, update } = usePwa()
+  const { needRefresh, updating, update } = usePwa()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [bench, setBench] = useState<File | null>(null) // 성능 테스트에 쓰는 목록 파일
 
@@ -155,8 +155,8 @@ export function App() {
           <div className="px-6 py-2 flex items-center gap-3">
             <Icon name="system_update" />
             {autoUpdate ? '새 업데이트가 있어요. 잠시 손을 멈추면 자동으로 업데이트할게요.' : '새 업데이트가 있어요. 작업을 마친 뒤 업데이트해 주세요.'}
-            <button className="btn-primary h-8 px-3 text-xs ml-auto" onClick={() => (sessionStorage.setItem(RESUME_PAGE, page), update())}>
-              지금 업데이트하기
+            <button className="btn-primary h-8 px-3 text-xs ml-auto" disabled={updating || !!busy} aria-busy={updating} onClick={() => (sessionStorage.setItem(RESUME_PAGE, page), update())}>
+              {updating ? <><Spinner /> 업데이트하는 중이에요</> : '지금 업데이트하기'}
             </button>
           </div>
         </div>
