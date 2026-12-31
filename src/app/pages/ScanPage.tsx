@@ -125,6 +125,11 @@ export function ScanPage() {
   const next = current && nextCell(current, shelves)
   const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
   const goTo = (r: CellRef) => queue(() => gotoCell(r)) // 떠나는 칸도 저장하므로 앞선 스캔이 저장된 뒤에 이동한다
+  // 서가나 면을 바꾸면 그 면의 1-1칸부터 스캔한다. 고른 책을 옮길 칸을 찾는 중이면 고른 책이 풀리지 않게 보기만 한다
+  const openShelf = (v: { shelfId: string; face: Face }) => {
+    setView(v)
+    if (!chosen.length && !pick && (v.shelfId !== current?.shelfId || v.face !== current.face)) void goTo({ ...v, row: 1, col: 1 })
+  }
   const sendTo = (id: string) =>
     queue(async () => {
       await moveBooks(chosen, id)
@@ -240,10 +245,10 @@ export function ScanPage() {
             cells={cells}
             issues={issues}
             look={look}
-            onFace={(face) => setView({ ...view, face })}
+            onFace={(face) => openShelf({ ...view, face })}
             onShelf={(d) => {
               const s = shelves[shelves.indexOf(viewShelf) + d]
-              if (s) setView({ shelfId: s.id, face: 'A' })
+              if (s) openShelf({ shelfId: s.id, face: 'A' })
             }}
             onPick={(r) => {
               setPick(null)
