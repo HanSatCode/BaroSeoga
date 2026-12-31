@@ -7,17 +7,18 @@ import { joinCallNumber, parseCallNumber } from '../core/callnumber/parse'
 import { cellId, chainCells, describeCell, hasRecord, makeSeq, nextCell, parseCellId, planMove, usableCell, faceName, rowwiseCell } from '../core/layout/traverse'
 import { addArrivals, dropArrivals, mergeArrivals, replaceList, type RoomData } from '../core/export/report'
 import { buildLocationDb, shelvingDb, type LocationDb } from '../core/export/locationDb'
+import { indexRoom, locateIn } from '../core/guide/locate'
 import { placeArrivals } from '../core/judge/arrivals'
 import { judgeRoom, type Judgement } from '../core/judge/neighbors'
 import { diffById } from '../core/diff'
 import { applyMove, cellMoves, type Move } from '../core/judge/cell'
-import { bookName, moveText } from '../core/judge/text'
+import { bookName, moveText, placeName, spotLines } from '../core/judge/text'
 import { hangul2eng, hasHangul, normalize } from '../core/input/hangul2eng'
 import { download, today } from '../shared/download'
 import { beep, type Sound, type Tone } from '../shared/feedback'
 import { toast } from '../shared/ui'
 
-export type Page = 'start' | 'scan' | 'results' | 'returns'
+export type Page = 'start' | 'scan' | 'results' | 'returns' | 'arrivals'
 export type ResultKind = Exclude<Tone, 'shifted'> | 'free' | 'info' | 'error' // shifted는 소리만 있고 화면 판정은 없다
 
 export interface ScanResult {
@@ -217,7 +218,7 @@ export async function init() {
   // 자동 업데이트로 새로 열렸으면 보던 화면으로 돌아간다
   const resume = sessionStorage.getItem(RESUME_PAGE) as Page | null
   sessionStorage.removeItem(RESUME_PAGE)
-  if (resume === 'results' || resume === 'returns' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
+  if (resume === 'results' || resume === 'returns' || resume === 'arrivals' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
   // 저장 공간이 부족해도 지워지지 않게 (FR-803)
   const persisted = navigator.storage?.persist ? await navigator.storage.persist().catch(() => false) : false
   set({ persisted })
@@ -479,6 +480,23 @@ export async function settledBooks(): Promise<string[]> {
   const saved = await kvGet<string[]>(SETTLED)
   const { books } = get()
   return (saved ?? []).filter((b) => books.get(b)?.source === 'list').sort((a, b) => compare(books.get(a)!.key, books.get(b)!.key))
+}
+
+// 꽂을 신착 책과 그 자리. 휴대폰에 보내는 위치 DB에서 찾아 두 화면의 안내가 같다. spot이 없으면 직접 꽂아야 하는 책이다 (FR-716)
+export async function settledSpots(): Promise<{ barcode: string; spot?: string }[]> {
+  const todo = await settledBooks()
+  if (!todo.length) return []
+  const at = await locationDb(todo)
+  const index = at.rooms.map((r) => indexRoom(at, r.id)!)
+  const { books, roomId } = get()
+  return todo.map((barcode) => {
+    if (!index.length) return { barcode }
+    const { loc, room } = locateIn(index, barcode)
+    if (loc.kind === 'none') return { barcode }
+    const { cell, left, right } = loc
+    const where = `${room.id === roomId ? '' : `${room.name} / `}${placeName(cell)}`
+    return { barcode, spot: spotLines(where, left ? '다음에' : right ? '앞에' : '', books, left ?? right) }
+  })
 }
 
 // 다 꽂았으면 꽂을 책 기록만 비운다. 도서 목록과 칸 기록은 그대로 둔다 (FR-716)

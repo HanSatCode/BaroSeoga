@@ -13,7 +13,7 @@ import type { Book } from '../../core/types'
 import { download, today } from '../../shared/download'
 import { Heading } from './StartPage'
 
-const SHOWN = 300 // shortcut: 화면에는 300권까지만 그린다. 더 봐야 하면 스크롤하며 이어 그린다
+export const SHOWN = 300 // shortcut: 화면에는 300권까지만 그린다. 더 봐야 하면 스크롤하며 이어 그린다
 
 type Tab = 'moves' | 'missing' | 'unknown' | 'manual'
 

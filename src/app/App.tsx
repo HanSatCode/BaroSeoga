@@ -10,6 +10,7 @@ import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { NavIcon } from './components/NavIcon'
 import { ReturnPage } from './pages/ReturnPage'
+import { ArrivalsPage } from './pages/ArrivalsPage'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { BenchPanel } from './components/BenchPanel'
 import { Quests } from './components/Quests'
@@ -107,6 +108,7 @@ export function App() {
                 ['scan', 'barcode_scanner', '책 스캔하기'],
                 ['results', 'list_alt', '결과 확인하기'],
                 ['returns', 'assignment_return', '반납 책 꽂기'],
+                ['arrivals', 'library_add', '신착 책 꽂기'],
               ] as const
             ).map(([value, icon, text]) => (
               <button
@@ -115,7 +117,7 @@ export function App() {
                 data-quest={`nav-${value}`}
                 disabled={locked && value !== 'start'}
                 onClick={() => go(value)}
-                className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
+                className={cx('h-10 px-3 xl:px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <NavIcon name={icon} active={page === value} />
@@ -178,6 +180,7 @@ export function App() {
             {page === 'scan' && <ScanPage />}
             {page === 'results' && <ResultsPage />}
             {page === 'returns' && <ReturnPage />}
+            {page === 'arrivals' && <ArrivalsPage />}
           </div>
         )}
       </main>

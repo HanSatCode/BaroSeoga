@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useApp, renameRoom, importBooks, importArrivals, clearArrivals, settleArrivals, settledBooks, clearSettled, lastListFile, rememberListFile, rememberArrivalsFile, createRoom, selectRoom, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useApp, renameRoom, importBooks, settledBooks, lastListFile, createRoom, selectRoom, setPage, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
-import { ImportDialog, importDefaults, readInWorker, type Table } from '../components/ImportDialog'
-import { SendBubble } from '../components/SendDialog'
-import { analyze } from '../../core/input/importer'
+import { useImport } from '../components/useImport'
 import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
-import type { Book, CellRef, Room, Shelf } from '../../core/types'
+import type { CellRef, Room, Shelf } from '../../core/types'
 import { cellProblem } from '../../core/judge/cell'
 import { fitFaces } from './mapFit'
 
@@ -17,76 +15,13 @@ export function StartPage() {
   const cells = useApp((s) => s.cells)
   const current = useApp((s) => s.current)
   const size = useApp((s) => s.settings.defaultShelfSize)
-  const [importOpen, setImportOpen] = useState(false)
-  const [table, setTable] = useState<(Table & { file: File }) | null>(null) // 마지막으로 읽은 목록 파일
-  // 읽기·저장 중 표시는 팝업 대신 도서 목록 카드에서. 앱 전체가 알도록 스토어에 둔다
-  const loading = useApp((s) => s.busy)
-  const setLoading = (busy: string | null) => useApp.setState({ busy })
+  const { loading, setLoading, dragging, drop, pickFile, reopen, dialog } = useImport()
   const lock = loading ? 'opacity-50 transition-opacity duration-300' : 'transition-opacity duration-300'
-  const [dragging, setDragging] = useState(false)
   const [clearing, setClearing] = useState(false)
-  const [clearingArrivals, setClearingArrivals] = useState(false)
-  const [settling, setSettling] = useState(false)
-  const [shelvedAll, setShelvedAll] = useState(false) // 앞서 반영한 책을 다 꽂았는지. 반영하는 창에서 고른다
-  const [settled, setSettled] = useState<string[]>([]) // 도서 목록에 반영한 신착 책. 꽂을 자리를 QR로 보낸다
-  const [sending, setSending] = useState(false)
-  const closeSending = useCallback(() => setSending(false), [])
-  const [clearingSettled, setClearingSettled] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const forceDialog = useRef(false) // 목록 설정 버튼으로 고른 파일은 바로 불러오지 않고 열 맞추기 창으로
-  const pickFile = () => {
-    forceDialog.current = false
-    fileRef.current?.click()
-  }
-  // 도서 목록이면 지금 목록을 바꾸고 신착DB면 신착 책만 더한다. 어느 쪽인지는 머리글을 보고 안다. stored: 저장해 둔 목록 원본을 다시 읽는다
-  async function openFile(f?: File, stored = false) {
-    if (!f || loading) return
-    setLoading('목록을 읽는 중이에요')
-    let rows: string[][]
-    try {
-      rows = await readInWorker(f)
-    } catch (e) {
-      setLoading(null)
-      return toast(`읽지 못했어요: ${e instanceof Error ? e.message : e}`, 'bad')
-    }
-    const d = importDefaults(rows)
-    const arrivals = !stored && d.arrivals
-    const result = d.missing.length || forceDialog.current ? null : analyze(rows, d.headerRow, d.mapping, { types: d.types, locations: null })
-    // 신착DB를 도서 목록으로 잘못 알아보면 목록이 통째로 바뀐다. 책이 너무 적으면 바꾸기 전에 묻는다
-    const few = !!result?.books.length && !arrivals && result.books.length < listed / 2
-    forceDialog.current = false
-    setTable({ name: f.name, rows, file: f, arrivals })
-    // 열을 다 찾았으면 창 없이 바로 불러온다. 못 찾은 열이 있거나 불러올 책이 없거나 너무 적을 때만 열 맞추기 창을 띄운다
-    if (!result?.books.length || few) {
-      setLoading(null)
-      setImportOpen(true)
-      if (d.missing.length) toast('열 이름을 찾지 못했어요. 어느 열인지 골라 주세요')
-      else if (few) toast('지금 목록보다 책이 훨씬 적어요. 도서 목록인지 신착DB인지 골라 주세요')
-      return
-    }
-    await saveList(f, result.books, arrivals, result.errors.length)
-  }
-  async function saveList(file: File, list: Book[], arrivals: boolean, skipped = 0) {
-    setImportOpen(false)
-    setLoading('저장하는 중이에요')
-    try {
-      let added = list.length
-      if (arrivals) added = await importArrivals(list, await rememberArrivalsFile(file))
-      else {
-        await rememberListFile(file)
-        await importBooks(list)
-      }
-      const left = [list.length > added && `이미 있는 ${(list.length - added).toLocaleString()}권`, skipped && `문제 있는 ${skipped.toLocaleString()}행`].filter(Boolean).join('과 ')
-      toast(`${arrivals ? '신착 책 ' : ''}${added.toLocaleString()}권을 ${arrivals ? '더했어요' : '불러왔어요'}${left && ` (${left}은 뺐어요)`}`, 'ok')
-    } catch (e) {
-      toast(`목록을 저장하지 못했어요. 저장 공간을 확인해 주세요: ${e instanceof Error ? e.message : e}`, 'bad')
-    } finally {
-      setLoading(null)
-    }
-  }
+  const [settled, setSettled] = useState(0) // 도서 목록에 반영했지만 아직 다 꽂았다고 하지 않은 신착 책
   const [listFile, setListFile] = useState('') // 지금 도서 목록을 불러온 파일 이름
   useEffect(() => void lastListFile().then((f) => setListFile(f?.name ?? '')), [books])
-  useEffect(() => void settledBooks().then(setSettled), [books, cells])
+  useEffect(() => void settledBooks().then((x) => setSettled(x.length)), [books, cells])
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
@@ -263,19 +198,7 @@ export function StartPage() {
         }
         <section
           className={cx('card p-4 flex flex-col gap-3 shrink-0 outline-2 outline-dashed -outline-offset-2 transition-[outline-color] duration-300', dragging && listed > 0 ? 'outline-primary' : 'outline-transparent')}
-          onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes('Files')) return
-            e.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDragging(false)}
-          onDrop={(e) => {
-            if (!e.dataTransfer.types.includes('Files')) return
-            e.preventDefault()
-            setDragging(false)
-            forceDialog.current = false
-            void openFile(e.dataTransfer.files[0])
-          }}
+          {...drop}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading icon="library_books" title="도서 목록" />
@@ -285,10 +208,10 @@ export function StartPage() {
                 onClick={pickFile}
                 disabled={!!loading}
                 aria-busy={!!loading}
-                title="엑셀·CSV를 카드에 끌어다 놓아도 돼요. 새 목록인지 신착DB인지는 앱이 알아서 구분해요."
+                title="엑셀·CSV를 카드에 끌어다 놓아도 돼요. 신착DB는 신착 책 꽂기에서 불러와요."
               >
                 {loading ? <Spinner className="w-4 h-4" /> : <Icon name={dragging ? 'download' : 'upload_file'} className="!text-[18px]" />}
-                {loading ?? (dragging ? '놓으면 불러와요' : '새 목록·신착DB 불러오기')}
+                {loading ?? (dragging ? '놓으면 불러와요' : '새 목록 불러오기')}
               </button>
             )}
           </div>
@@ -301,12 +224,7 @@ export function StartPage() {
                 <button
                   className="btn-text w-8 h-8 !rounded-full"
                   disabled={!!loading}
-                  onClick={() => {
-                    if (table && !table.arrivals) return setImportOpen(true)
-                    forceDialog.current = true
-                    // 새로고침 뒤에는 저장해 둔 원본을 다시 읽는다. 없으면 파일을 고른다
-                    void lastListFile().then((f) => (f ? openFile(f, true) : fileRef.current?.click()))
-                  }}
+                  onClick={reopen}
                   aria-label="도서 목록 다시 설정하기 (열 지정·책 거르기)"
                   title="열 지정과 거를 책을 다시 정해요."
                 >
@@ -331,36 +249,23 @@ export function StartPage() {
                 </span>
               </button>
             )}
-            {listed + manual + arrived + settled.length > 0 && (
+            {listed + manual + arrived + settled > 0 && (
               <>
                 <Num label="직접 추가한 책" value={manual} className="sm:basis-0" />
                 {
-                  // 반영할 책이 있으면 반영하기, 없으면 반영해 둔 책의 자리 보내기. 반영하면 QR이 바로 뜨니 단추는 하나만 둔다
+                  // 신착 책은 권수만 보여 주고 할 일은 신착 책 꽂기에서 한다
                 }
-                {arrived > 0 ? (
-                  <Num key="settle" label="신착 책" value={arrived} on className="sm:basis-0">
-                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => (setShelvedAll(false), setSettling(true))}>
-                      <Icon name="library_add" className="!text-[18px]" /> 도서 목록에 반영
+                <Num label={!arrived && settled ? '꽂을 신착 책' : '신착 책'} value={arrived || settled} on={arrived + settled > 0} className="sm:basis-0">
+                  {arrived + settled > 0 && (
+                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setPage('arrivals')}>
+                      신착 책 꽂기 <Icon name="arrow_forward" className="!text-[18px]" />
                     </button>
-                    <ClearButton label="신착 책 지우기" disabled={!!loading} onClick={() => setClearingArrivals(true)} />
-                  </Num>
-                ) : settled.length > 0 ? (
-                  <Num key="send" label="꽂을 신착 책" value={settled.length} on className="sm:basis-0">
-                    <div className="relative">
-                      <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} aria-haspopup="dialog" aria-expanded={sending} onClick={() => setSending(!sending)}>
-                        <Icon name="qr_code_2" className="!text-[18px]" /> 휴대폰에 보내기
-                      </button>
-                      <SendBubble open={sending} todo={settled} onClose={closeSending} />
-                    </div>
-                    <ClearButton label="다 꽂은 책 비우기" disabled={!!loading} onClick={() => setClearingSettled(true)} />
-                  </Num>
-                ) : (
-                  <Num key="none" label="신착 책" value={0} className="sm:basis-0" />
-                )}
+                  )}
+                </Num>
               </>
             )}
           </div>
-          <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt" hidden onChange={(e) => (void openFile(e.target.files?.[0]), (e.target.value = ''))} />
+          {dialog}
         </section>
 
         {
@@ -445,12 +350,6 @@ export function StartPage() {
         }}
         onClose={() => setMerging({ ...merging, open: false })}
       />
-      <ImportDialog
-        open={importOpen}
-        table={table}
-        onClose={() => setImportOpen(false)}
-        onImport={(list, arrivals) => void saveList(table!.file, list, arrivals)}
-      />
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
@@ -460,55 +359,6 @@ export function StartPage() {
           toast('도서 목록을 지웠어요', 'ok')
         }}
         onClose={() => setClearing(false)}
-      />
-      <ConfirmDialog
-        open={clearingArrivals}
-        title="신착 책 지우기"
-        message={`신착 책 ${arrived.toLocaleString()}권을 지워요. 도서 목록과 스캔한 기록은 그대로예요. 다시 쓰려면 신착DB 파일을 새로 불러와야 해요.`}
-        onConfirm={async () => {
-          await clearArrivals()
-          toast('신착 책을 지웠어요', 'ok')
-        }}
-        onClose={() => setClearingArrivals(false)}
-      />
-      <ConfirmDialog
-        open={settling}
-        title="도서 목록에 반영"
-        message={
-          <>
-            {`신착 책 ${arrived.toLocaleString()}권을 도서 목록에 반영하고, 이미 스캔한 칸의 기록에도 청구기호 순서에 맞게 넣어요. 반영하면 꽂을 자리를 휴대폰으로 보내는 QR이 떠요. 아직 스캔하지 않은 구간의 책은 자리를 안내할 수 없어 직접 꽂아야 해요. 실제로 꽂았는지는 확인하지 않으니 QR을 받아 빠짐없이 꽂아 주세요. 반영한 뒤에는 신착 책만 따로 지울 수 없어요.`}
-            {settled.length > 0 && (
-              <label className="mt-4 tile p-3.5 flex items-start gap-2.5 cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 mt-1 accent-primary shrink-0" checked={shelvedAll} onChange={(e) => setShelvedAll(e.target.checked)} />
-                <span>
-                  <b className="block text-ink">전에 반영한 {settled.length.toLocaleString()}권은 다 꽂았어요</b>
-                  체크하면 새 책만 QR로 보내고, 그대로 두면 함께 보내요.
-                </span>
-              </label>
-            )}
-          </>
-        }
-        action={{ label: '반영', icon: 'library_books' }}
-        onConfirm={async () => {
-          const { unknown } = await settleArrivals(shelvedAll)
-          toast(`신착 책 ${arrived.toLocaleString()}권을 반영했어요${unknown ? `. ${unknown.toLocaleString()}권은 아직 스캔하지 않은 구간이라 직접 꽂아야 해요` : ''}`, 'ok')
-          const todo = await settledBooks()
-          setSettled(todo)
-          setSending(todo.length > 0) // 모두 이미 스캔한 책이면 보낼 것이 없다
-        }}
-        onClose={() => setSettling(false)}
-      />
-      <ConfirmDialog
-        open={clearingSettled}
-        title="다 꽂은 책 비우기"
-        message={`꽂을 책 ${settled.length.toLocaleString()}권을 QR로 보낼 목록에서 비워요. 도서 목록과 스캔한 기록은 그대로예요. 비운 목록은 되돌릴 수 없으니 책을 모두 꽂은 뒤에 비워 주세요.`}
-        action={{ label: '비우기', icon: 'delete' }}
-        onConfirm={async () => {
-          await clearSettled()
-          setSettled([])
-          toast('꽂을 책 목록을 비웠어요', 'ok')
-        }}
-        onClose={() => setClearingSettled(false)}
       />
     </div>
   )
@@ -540,7 +390,7 @@ export function Heading({ icon, title, sub }: { icon: string; title: string; sub
 }
 
 // 권수 한 칸. sub는 숫자 옆에 작게, children은 오른쪽 끝에 버튼으로 붙는다
-function Num({ label, value, on, sub, className, children }: { label: string; value: number; on?: boolean; sub?: string; className?: string; children?: ReactNode }) {
+export function Num({ label, value, on, sub, className, children }: { label: string; value: number; on?: boolean; sub?: string; className?: string; children?: ReactNode }) {
   return (
     <div className={cx('rounded-[14px] px-3.5 py-2.5 grow flex items-center gap-3 animate-fade-in transition-colors duration-300', on ? 'bg-soft text-primary' : 'bg-tile', className)}>
       <div className="flex-1 min-w-0">

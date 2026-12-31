@@ -568,6 +568,9 @@ it('반영한 신착 책은 그 책과 옆 책만 담아 휴대폰에 보낸다'
   expect(locate(guide, 'N')).toMatchObject({ kind: 'found', left: 'B', right: 'C' }) // M을 먼저 꽂았는지 알 수 없다
   expect(locate(guide, 'Z')).toEqual({ kind: 'none', barcode: 'Z' }) // 스캔한 범위 밖이라 안내하지 않지만 휴대폰에서 스캔은 된다
   expect((await app.locationDb()).todo).toBeUndefined()
+  // 신착 책 꽂기 화면도 휴대폰과 같은 자리를 알려 준다
+  const spot = '1번 서가 / 앞면 / 1칸 / 1단\nB - 101 ㄱ1\n다음에 꽂아 주세요.'
+  expect(await app.settledSpots()).toEqual([{ barcode: 'M', spot }, { barcode: 'N', spot }, { barcode: 'Z' }])
 
   await app.undo() // 칸 기록만 되돌려도 꽂을 자리는 안내한다
   expect(locate(indexRoom(await app.locationDb(await app.settledBooks()), S().roomId!)!, 'M')).toMatchObject({ kind: 'insert', left: 'B', right: 'C' })
