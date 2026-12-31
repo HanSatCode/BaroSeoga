@@ -107,7 +107,7 @@ export function ResultsPage() {
                         // 체크 상자는 켜지면 파랗게 차고 체크가 톡 튀어나온다
                       }
                       {id ? (
-                        <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center shrink-0 transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_rgb(5_53_132/0.6)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
+                        <span className={cx('w-5 h-5 rounded-[6px] grid place-items-center shrink-0 transition-[background-color,box-shadow] duration-200', on ? 'bg-primary shadow-[0_2px_6px_-2px_color-mix(in_srgb,var(--shade,#053584)_60%,transparent)]' : 'bg-surface ring-[1.5px] ring-inset ring-line-2')}>
                           <Icon name="check" className={cx('!text-[16px] text-white [font-variation-settings:"wght"_700] transition-[scale,opacity] duration-300 ease-[var(--ease-spring)]', on ? 'scale-100 opacity-100' : 'scale-50 opacity-0')} />
                         </span>
                       ) : (

@@ -340,7 +340,7 @@ export function ScanPage() {
                   className={cx(
                     'w-full h-11 rounded-xl bg-tile border-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-surface transition-[background-color,border-color,box-shadow] duration-300',
                     tone && ALERT.includes(result!.kind) ? tone.border : 'border-line-2 focus:border-primary',
-                    'focus:shadow-[0_0_0_4px_rgb(0_170_202/0.15)]',
+                    'focus:shadow-[0_0_0_4px_color-mix(in_srgb,var(--focus,#00aaca)_15%,transparent)]',
                   )}
                 />
               </span>
@@ -611,7 +611,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
           const bad = kind === 'misordered' || kind === 'otherCell' || kind === 'unknown'
           // 테두리는 책마다 다른 색이라, 옮길 책은 바탕색·이름표·튀어나온 높이로 알린다
           const look =
-            kind === 'misordered' ? 'bg-mis-bg' : kind === 'otherCell' ? 'bg-other-bg' : kind === 'unknown' ? 'bg-bad-bg' : kind === 'free' ? 'bg-beige/60' : 'bg-surface shadow-[0_2px_6px_rgb(5_53_132/0.05)]'
+            kind === 'misordered' ? 'bg-mis-bg' : kind === 'otherCell' ? 'bg-other-bg' : kind === 'unknown' ? 'bg-bad-bg' : kind === 'free' ? 'bg-beige/60' : 'bg-surface shadow-[0_2px_6px_color-mix(in_srgb,var(--shade,#053584)_5%,transparent)]'
           const tag = { misordered: '순서', otherCell: '다른칸', unknown: '미등록' }[kind as string]
           const [cls, ...rest] = (book?.callNumber ?? b).split(' ')
           return (

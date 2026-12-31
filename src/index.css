@@ -103,7 +103,7 @@
   @keyframes spine-in { from { opacity: 0; transform: translateY(-22px) scaleY(0.94); } }
   @keyframes banner-in { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
   @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
-  @keyframes ring { from { box-shadow: 0 0 0 0 rgb(0 170 202 / 0.55); } to { box-shadow: 0 0 0 10px rgb(0 170 202 / 0); } }
+  @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus, #00aaca) 55%, transparent); } to { box-shadow: 0 0 0 10px color-mix(in srgb, var(--focus, #00aaca) 0%, transparent); } }
   @keyframes scrim-in { from { background-color: transparent; } }
   @keyframes scrim-out { to { background-color: transparent; } }
   @keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
@@ -147,7 +147,7 @@
 @utility card {
   background: var(--color-surface);
   border-radius: 20px;
-  box-shadow: 0 0 0 1px rgb(5 53 132 / 0.07), 0 1px 2px rgb(5 53 132 / 0.04), 0 10px 24px -18px rgb(5 53 132 / 0.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shade, #053584) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--shade, #053584) 4%, transparent), 0 10px 24px -18px color-mix(in srgb, var(--shade, #053584) 25%, transparent);
 }
 /* 글자가 들어가는 칸 (cell-ok, cell-mis…). 어두운 화면에서 옅게 칠하면 바탕과 섞여 탁해지므로 --cell-mix로 진하게 */
 @utility cell-* { background-color: color-mix(in srgb, --value(--color-cell-*) var(--cell-mix, 45%), var(--color-surface)); color: #1a1b20; }
@@ -164,7 +164,7 @@
   &:active:not(:disabled) { transform: scale(0.97); }
   &:disabled { opacity: 0.45; }
 }
-@utility btn-primary { @apply btn bg-primary text-white hover:bg-primary-2; box-shadow: 0 6px 16px -10px rgb(5 53 132 / 0.7); }
+@utility btn-primary { @apply btn bg-primary text-white hover:bg-primary-2; box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--shade, #053584) 70%, transparent); }
 @utility btn-ghost { @apply btn bg-surface text-ink border border-line-2 hover:bg-tile; }
 @utility btn-text { @apply btn text-ink-2 hover:bg-tile hover:text-ink; }
 @utility btn-danger { @apply btn bg-bad text-white hover:brightness-110; }
@@ -179,7 +179,7 @@
 @utility lift {
   transition: transform 0.28s var(--ease-out), scale 0.2s var(--ease-out), box-shadow 0.28s var(--ease-out), background-color 0.3s var(--ease-out), border-color 0.3s var(--ease-out), color 0.3s var(--ease-out);
   @media (hover: hover) {
-    &:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(5 53 132 / 0.1), 0 14px 30px -18px rgb(5 53 132 / 0.35); }
+    &:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--shade, #053584) 10%, transparent), 0 14px 30px -18px color-mix(in srgb, var(--shade, #053584) 35%, transparent); }
   }
 }
 
@@ -238,6 +238,7 @@ body.themed {
   --color-soft: oklch(from var(--theme) 0.96 calc(c * 0.16) h);
   --color-soft-2: oklch(from var(--theme) 0.93 calc(c * 0.26) h);
   --focus: var(--color-primary);
+  --shade: oklch(from var(--theme) 0.33 calc(c * 0.8) h); /* 그림자 */
 }
 
 /* 다크 모드: <html class="dark">일 때. 붙이고 떼는 건 각 index.html 머리의 스크립트가 폰·PC 설정(가이드는 고른 값)을 보고 한다.
