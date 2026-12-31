@@ -91,7 +91,7 @@ export interface Inspection {
 
 export interface Settings {
   defaultShelfSize: { rows: number; cols: number }
-  cumulative: boolean // 점검하기에서 이미 옮기거나 추가한 책까지 센다
+  cumulative: boolean // 결과 확인하기에서 이미 옮기거나 추가한 책까지 센다
   volume: number // 0~1
   autoBackup: { enabled: boolean; interval: 'cell' | 10 | 30 | 60 }
   autoUpdate: boolean // 새 버전을 조용한 순간에 저절로 적용

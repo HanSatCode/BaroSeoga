@@ -597,7 +597,7 @@ function ShelfPreview({ rows, cols }: { rows: number; cols: number }) {
     <div className="tile p-5 flex flex-col gap-4 min-h-[260px]">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold">스캔 순서 미리보기</span>
-        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 스캔 순서예요. 서가 크기는 스캔하기의 서가 설정에서 바꿀 수 있어요.</span>
+        <span className="text-xs text-ink-2">동그라미는 면 순서, 칸 숫자는 스캔 순서예요. 서가 크기는 책 스캔하기의 서가 설정에서 바꿀 수 있어요.</span>
       </div>
       <div className="flex-1 min-h-0 w-full max-w-3xl [@media(max-height:760px)]:max-w-lg mx-auto grid grid-cols-2 gap-5 content-center">
         {shelves.map((s) => (

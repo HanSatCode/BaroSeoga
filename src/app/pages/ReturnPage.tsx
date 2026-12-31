@@ -6,7 +6,7 @@ import { buildReport, type RoomData } from '../../core/export/report'
 import { bookName, spotText } from '../../core/judge/text'
 import { ClearButton, Heading } from './StartPage'
 
-// 반납하기: 돌아온 책을 스캔해 꽂을 자리를 찾고 그 자리만 휴대폰에 보낸다 (FR-510, FR-717)
+// 반납 책 꽂기: 돌아온 책을 스캔해 꽂을 자리를 찾고 그 자리만 휴대폰에 보낸다 (FR-510, FR-717)
 export function ReturnPage() {
   const room = useApp(currentRoom)
   const books = useApp((s) => s.books)

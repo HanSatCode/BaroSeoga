@@ -18,7 +18,7 @@ export function App() {
   const otherTab = useApp((s) => s.otherTab)
   const page = useApp((s) => s.page)
   const room = useApp(currentRoom)
-  const locked = useApp((s) => s.ready && !s.rooms.length) // 자료실이 하나도 없는 첫 접속에는 준비하기와 설정만 연다. 불러오는 중에도 잠그면 메뉴가 깜빡인다
+  const locked = useApp((s) => s.ready && !s.rooms.length) // 자료실이 하나도 없는 첫 접속에는 자료실 준비하기와 설정만 연다. 불러오는 중에도 잠그면 메뉴가 깜빡인다
   const volume = useApp((s) => s.settings.volume)
   const autoCfg = useApp((s) => s.settings.autoBackup)
   const busy = useApp((s) => s.busy)
@@ -102,10 +102,10 @@ export function App() {
           <nav className="flex items-center gap-1.5">
             {(
               [
-                ['start', 'library_books', '준비하기'],
-                ['scan', 'barcode_scanner', '스캔하기'],
-                ['results', 'list_alt', '점검하기'],
-                ['returns', 'assignment_return', '반납하기'],
+                ['start', 'library_books', '자료실 준비하기'],
+                ['scan', 'barcode_scanner', '책 스캔하기'],
+                ['results', 'list_alt', '결과 확인하기'],
+                ['returns', 'assignment_return', '반납 책 꽂기'],
               ] as const
             ).map(([value, icon, text]) => (
               <button

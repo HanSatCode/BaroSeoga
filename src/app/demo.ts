@@ -47,7 +47,7 @@ export async function seedDemo() {
   await rememberListFile(new File([['등록번호,청구기호,서명', ...books.map((b) => `${b.barcode},${b.callNumber},${b.title}`)].join('\n')], '연습용 목록.csv', { type: 'text/csv' }))
   await db.shelves.bulkPut(room.shelves.map((s) => ({ ...s, roomId })))
   await db.cells.bulkPut(cells)
-  await kvSet(RETURNED, [140, 3, 85, 30, 120, 55].map((n) => cells[n].barcodes[7])) // 반납하기에서 스캔해 둔 책
+  await kvSet(RETURNED, [140, 3, 85, 30, 120, 55].map((n) => cells[n].barcodes[7])) // 반납 책 꽂기에서 스캔해 둔 책
   await selectRoom(roomId)
   return true
 }

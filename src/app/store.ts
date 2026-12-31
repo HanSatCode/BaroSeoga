@@ -45,8 +45,8 @@ interface State {
   judgement: Judgement
   result: ScanResult | null
   pendingUnknown: string | null // 추가 창을 띄울 미등록 바코드
-  focusBook: string | null // 점검하기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
-  returned: string[] // 반납하기에서 스캔한 책. 비울 때까지 모인다
+  focusBook: string | null // 결과 확인하기에서 누른 책. 스캔 화면을 열 때 책 배치에서 보여 준다
+  returned: string[] // 반납 책 꽂기에서 스캔한 책. 비울 때까지 모인다
   busy: string | null // 목록 읽기·저장처럼 끊기면 안 되는 작업. 그동안 다른 조작을 막는다
   dirty: boolean // 마지막 백업 이후 바뀐 것이 있는지
   persisted: boolean | null
@@ -323,7 +323,7 @@ export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
 // 도서 목록은 하나뿐이고 모든 자료실이 같이 쓴다(FR-114).
 const ARRIVAL_FILES = 'arrivalFiles'
 const SETTLED = 'settled'
-export const RETURNED = 'returned' // 반납하기에서 스캔한 책
+export const RETURNED = 'returned' // 반납 책 꽂기에서 스캔한 책
 
 // 같은 파일은 하나만 남긴다
 const onlyOnce = (files: File[]) => [...new Map(files.map((f) => [`${f.name}:${f.size}:${f.lastModified}`, f])).values()]
@@ -860,7 +860,7 @@ export async function gotoCell(ref: CellRef) {
   showResult({ kind: 'info', label: '칸 이동', title: describeCell(ref, get().shelves), message: '' })
 }
 
-// 점검하기에서 누른 책을 스캔 화면의 그 칸에서 보여 준다
+// 결과 확인하기에서 누른 책을 스캔 화면의 그 칸에서 보여 준다
 export async function showInCell(ref: CellRef, barcode: string) {
   await gotoCell(ref)
   set({ page: 'scan', focusBook: barcode })
