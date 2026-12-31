@@ -18,10 +18,10 @@ export function StartPage() {
   const { loading, setLoading, dragging, drop, pickFile, reopen, dialog } = useImport()
   const lock = loading ? 'opacity-50 transition-opacity duration-300' : 'transition-opacity duration-300'
   const [clearing, setClearing] = useState(false)
-  const [settled, setSettled] = useState(0) // 도서 목록에 반영했지만 아직 다 꽂았다고 하지 않은 신착 책
+  const [settled, setSettled] = useState<string[]>([]) // 신착DB로 더한 책
   const [listFile, setListFile] = useState('') // 지금 도서 목록을 불러온 파일 이름
   useEffect(() => void lastListFile().then((f) => setListFile(f?.name ?? '')), [books])
-  useEffect(() => void settledBooks().then((x) => setSettled(x.length)), [books, cells])
+  useEffect(() => void settledBooks().then(setSettled), [books, cells])
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
@@ -40,8 +40,9 @@ export function StartPage() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const cancelRename = useRef(false) // Esc로 닫을 때 뒤따르는 blur가 저장하지 않게
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual').length, [books])
-  const listed = useMemo(() => [...books.values()].filter((b) => b.source === 'list' || b.listed).length, [books])
-  const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new').length, [books])
+  // 신착DB로 더한 책도 도서 목록에 들어 있지만 권수는 따로 센다
+  const listed = useMemo(() => [...books.values()].filter((b) => b.source === 'list').length - settled.length, [books, settled])
+  const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new').length + settled.length, [books, settled])
   const scanned = useMemo(() => [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0), [cells])
 
   async function add() {
@@ -252,15 +253,15 @@ export function StartPage() {
                 </span>
               </button>
             )}
-            {listed + manual + arrived + settled > 0 && (
+            {listed + manual + arrived > 0 && (
               <>
                 <Num label="직접 추가한 책" value={manual} className="sm:basis-0" />
                 {
                   // 신착 책은 권수만 보여 주고 할 일은 신착 책 꽂기에서 한다
                 }
-                <Num label={!arrived && settled ? '꽂을 신착 책' : '신착 책'} value={arrived || settled} on={arrived + settled > 0} className="sm:basis-0">
-                  {arrived + settled > 0 && (
-                    <button className="btn h-9 px-3.5 text-sm bg-surface text-primary hover:bg-soft-2" disabled={!!loading || !room} onClick={() => setPage('arrivals')}>
+                <Num label="새로 들어온 책" value={arrived} className="sm:basis-0">
+                  {arrived > 0 && (
+                    <button className="btn-text h-9 px-3 text-sm" disabled={!!loading || !room} onClick={() => setPage('arrivals')}>
                       신착 책 꽂기 <Icon name="arrow_forward" className="!text-[18px]" />
                     </button>
                   )}
@@ -352,7 +353,7 @@ export function StartPage() {
       <ConfirmDialog
         open={clearing}
         title="도서 목록 지우기"
-        message={`불러온 책 ${listed.toLocaleString()}권을 도서 목록에서 지워요. 모든 자료실이 같이 쓰는 목록이에요. 스캔한 기록과 직접 추가한 책, 신착 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
+        message={`불러온 책 ${listed.toLocaleString()}권${settled.length ? `과 새로 들어온 책 ${settled.length.toLocaleString()}권` : ''}을 도서 목록에서 지워요. 모든 자료실이 같이 쓰는 목록이에요. 스캔한 기록과 직접 추가한 책은 그대로예요. 다시 쓰려면 목록 파일을 새로 불러와야 해요.`}
         onConfirm={async () => {
           await importBooks([])
           toast('도서 목록을 지웠어요', 'ok')
@@ -374,11 +375,11 @@ function SubLine({ show, children }: { show: boolean; children: ReactNode }) {
   )
 }
 
-export function Heading({ icon, title, sub }: { icon: string; title: string; sub?: string }) {
+export function Heading({ icon, title, sub }: { icon: ReactNode; title: string; sub?: string }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className="w-9 h-9 rounded-[11px] bg-soft text-primary inline-flex items-center justify-center shrink-0">
-        <Icon name={icon} />
+        {typeof icon === 'string' ? <Icon name={icon} /> : icon}
       </span>
       <div>
         <h2 className="font-bold">{title}</h2>
@@ -389,15 +390,15 @@ export function Heading({ icon, title, sub }: { icon: string; title: string; sub
 }
 
 // 권수 한 칸. sub는 숫자 옆에 작게, children은 오른쪽 끝에 버튼으로 붙는다
-export function Num({ label, value, on, sub, className, children }: { label: string; value: number; on?: boolean; sub?: string; className?: string; children?: ReactNode }) {
+function Num({ label, value, sub, className, children }: { label: string; value: number; sub?: string; className?: string; children?: ReactNode }) {
   return (
-    <div className={cx('rounded-[14px] px-3.5 py-2.5 grow flex items-center gap-3 animate-fade-in transition-colors duration-300', on ? 'bg-soft text-primary' : 'bg-tile', className)}>
+    <div className={cx('rounded-[14px] bg-tile px-3.5 py-2.5 grow flex items-center gap-3 animate-fade-in', className)}>
       <div className="flex-1 min-w-0">
-        <div className={cx('text-xs whitespace-nowrap', !on && 'text-ink-2')}>{label}</div>
+        <div className="text-xs whitespace-nowrap text-ink-2">{label}</div>
         <div className="flex items-baseline gap-2 mt-0.5">
           <span className={cx('text-xl font-bold mono whitespace-nowrap', !value && 'text-muted')}>
             <CountUp value={value} />
-            <span className={cx('text-sm font-semibold ml-0.5 font-sans', !on && value > 0 && 'text-ink-2')}>권</span>
+            <span className={cx('text-sm font-semibold ml-0.5 font-sans', value > 0 && 'text-ink-2')}>권</span>
           </span>
           {sub && <span className="text-xs text-ink-2 truncate" title={sub}>{sub}</span>}
         </div>

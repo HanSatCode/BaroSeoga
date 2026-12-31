@@ -324,6 +324,7 @@ export const currentRoom = (s: State) => s.rooms.find((r) => r.id === s.roomId)
 // 도서 목록은 하나뿐이고 모든 자료실이 같이 쓴다(FR-114).
 const ARRIVAL_FILES = 'arrivalFiles'
 const SETTLED = 'settled'
+const SHELVED = 'shelved' // SETTLED 가운데 이미 꽂은 책
 export const RETURNED = 'returned' // 반납 책 꽂기에서 스캔한 책
 
 // 같은 파일은 하나만 남긴다
@@ -424,23 +425,28 @@ async function findPlaces(before: State, waiting: Book[]) {
   return { moved, away, undoAway, rest }
 }
 
-// 신착 책을 모두 도서 목록에 반영하고 스캔한 칸의 제자리에 넣는다. 지금 자료실에서 자리를 못 찾은 책은 다른 자료실에서도 찾는다. 아직 스캔하지 않은 구간의 책은 목록에만 반영한다. 칸에 넣은 권수와 칸을 모르는 권수를 돌려준다 (FR-113)
-// shelvedAll: 앞서 반영한 책을 다 꽂았다. 꽂을 책 기록에 이번 책만 남긴다
-export async function settleArrivals(shelvedAll = false) {
-  const scanned = await scannedBarcodes()
+// 신착 책을 모두 도서 목록에 반영하고 스캔한 칸의 제자리에 넣는다. 지금 자료실에서 자리를 못 찾은 책은 다른 자료실에서도 찾는다. 아직 스캔하지 않은 구간의 책은 목록에만 반영한다.
+// 그 구간을 스캔한 뒤 다시 부르면 전에 자리를 몰랐던 책도 넣는다. 칸에 넣은 권수와 칸을 모르는 권수를 돌려준다 (FR-113)
+export async function settleArrivals() {
+  const [scanned, unsent, shelved] = await Promise.all([scannedBarcodes(), settledBooks(), kvGet<string[]>(SHELVED)]) // unsent: 앞서 반영했지만 아직 다 꽂았다고 하지 않은 책
   const before = get()
-  const waiting = [...before.books.values()].filter((b) => b.source === 'new' && !scanned.has(b.barcode))
+  const added = [...before.books.values()].filter((b) => b.source === 'new')
+  const fresh = added.filter((b) => !scanned.has(b.barcode))
+  const waiting = [...unsent.filter((b) => !scanned.has(b)).map((b) => before.books.get(b)!), ...fresh]
   const { moved, away, undoAway, rest } = await findPlaces(before, waiting)
-  const books = mergeArrivals(before.books)
-  const unsent = shelvedAll ? [] : await settledBooks() // 앞서 반영했지만 아직 다 꽂았다고 하지 않은 책
-  await db.transaction('rw', db.books, db.cells, db.kv, async () => {
-    await saveBooks(books)
-    await db.cells.bulkPut([...moved, ...away])
-    await kvSet(SETTLED, [...unsent, ...waiting.map((b) => b.barcode)])
-  })
-  set({ books, cells: new Map([...before.cells, ...moved.map((c) => [c.id, c] as const)]), dirty: true })
-  if (moved.length || away.length) remember('신착 책 넣기', before, undoAway)
-  rejudge()
+  const found = moved.length + away.length > 0
+  if (added.length || found) {
+    const books = added.length ? mergeArrivals(before.books) : before.books
+    await db.transaction('rw', db.books, db.cells, db.kv, async () => {
+      await saveBooks(books)
+      await db.cells.bulkPut([...moved, ...away])
+      await kvSet(SETTLED, [...unsent, ...fresh.map((b) => b.barcode)])
+      await kvSet(SHELVED, (shelved ?? []).filter((b) => scanned.has(b))) // 칸 기록에서 빠졌던 책은 다시 꽂아야 한다
+    })
+    set({ books, cells: new Map([...before.cells, ...moved.map((c) => [c.id, c] as const)]), dirty: true })
+    if (found) remember('신착 책 넣기', before, undoAway)
+    rejudge()
+  }
   return { placed: waiting.length - rest.length, unknown: rest.length }
 }
 
@@ -482,31 +488,54 @@ export async function settledBooks(): Promise<string[]> {
   return (saved ?? []).filter((b) => books.get(b)?.source === 'list').sort((a, b) => compare(books.get(a)!.key, books.get(b)!.key))
 }
 
-// 꽂을 신착 책과 그 자리. 휴대폰에 보내는 위치 DB에서 찾아 두 화면의 안내가 같다. spot이 없으면 직접 꽂아야 하는 책이다 (FR-716)
-export async function settledSpots(): Promise<{ barcode: string; spot?: string }[]> {
-  const todo = await settledBooks()
+// 꽂은 신착 책을 적는다. 그 칸에서 스캔하거나 일괄 완료를 누를 때 부른다. 이번에 처음 적은 책이 있으면 true (FR-716)
+export async function shelve(...barcodes: string[]) {
+  const [settled = [], shelved = []] = await Promise.all([kvGet<string[]>(SETTLED), kvGet<string[]>(SHELVED)])
+  const [arrived, before] = [new Set(settled), new Set(shelved)]
+  const fresh = barcodes.filter((b) => arrived.has(b) && !before.has(b))
+  if (fresh.length) await kvSet(SHELVED, [...shelved, ...fresh])
+  return fresh.length > 0
+}
+
+// 꽂을 신착 책과 그 자리. 휴대폰에 보내는 위치 DB에서 찾아 두 화면의 안내가 같다. spot이 없으면 직접 꽂아야 하는 책이고, waiting이면 아직 스캔 기록에 넣지 못한 책, shelved면 이미 꽂은 책이다 (FR-716)
+export async function settledSpots(): Promise<{ barcode: string; spot?: string; waiting?: boolean; shelved?: boolean }[]> {
+  const [scanned, todo, saved] = await Promise.all([scannedBarcodes(), settledBooks(), kvGet<string[]>(SHELVED)])
   if (!todo.length) return []
-  const at = await locationDb(todo)
+  const done = new Set(saved?.filter((b) => scanned.has(b)))
+  const at = await locationDb(todo.filter((b) => !done.has(b)))
   const index = at.rooms.map((r) => indexRoom(at, r.id)!)
-  const { books, roomId } = get()
+  const { books, rooms } = get()
   return todo.map((barcode) => {
-    if (!index.length) return { barcode }
+    if (done.has(barcode)) return { barcode, shelved: true }
+    const waiting = !scanned.has(barcode)
+    if (!index.length) return { barcode, waiting }
     const { loc, room } = locateIn(index, barcode)
-    if (loc.kind === 'none') return { barcode }
+    if (loc.kind === 'none') return { barcode, waiting }
     const { cell, left, right } = loc
-    const where = `${room.id === roomId ? '' : `${room.name} / `}${placeName(cell)}`
-    return { barcode, spot: spotLines(where, left ? '다음에' : right ? '앞에' : '', books, left ?? right) }
+    const where = `${rooms.length > 1 ? `${room.name} / ` : ''}${placeName(cell)}`
+    return { barcode, waiting, spot: spotLines(where, left ? '다음에' : right ? '앞에' : '', books, left ?? right) }
   })
 }
 
-// 다 꽂았으면 꽂을 책 기록만 비운다. 도서 목록과 칸 기록은 그대로 둔다 (FR-716)
-export const clearSettled = () => kvSet(SETTLED, [])
-
-// 신착 책만 지운다. 도서 목록은 그대로 둔다 (FR-113)
+// 신착DB로 더한 책을 도서 목록과 모든 자료실의 칸 기록에서 뺀다. 도서 목록 파일에도 있는 책은 목록에 남긴다. 되돌리기로 칸에 다시 들어오지 않게 되돌리기 기록도 비운다 (FR-113)
 export async function clearArrivals() {
-  const books = dropArrivals(get().books)
-  await db.transaction('rw', db.books, () => saveBooks(books))
-  set({ books, dirty: true })
+  const gone = new Set([...(await settledBooks()), ...[...get().books.values()].filter((b) => b.source === 'new').map((b) => b.barcode)])
+  const books = dropArrivals(get().books, gone)
+  const keep = (x: { barcode: string }) => !gone.has(x.barcode)
+  const changed = (await db.cells.toArray())
+    .filter((c) => c.barcodes.some((b) => gone.has(b)) || c.fixed?.some((m) => !keep(m)))
+    .map((c): Cell => ({ ...c, barcodes: c.barcodes.filter((b) => !gone.has(b)), ...(c.fixed && { fixed: c.fixed.filter(keep) }), updatedAt: Date.now() }))
+  await db.transaction('rw', db.books, db.cells, db.kv, async () => {
+    await saveBooks(books)
+    await db.cells.bulkPut(changed)
+    await kvSet(SETTLED, [])
+    await db.kv.delete(SHELVED)
+    if (![...books.values()].some((b) => b.arrived)) await db.kv.delete(ARRIVAL_FILES)
+  })
+  const cells = new Map(get().cells)
+  for (const c of changed) if (cells.has(c.id)) cells.set(c.id, c)
+  undos = []
+  set({ books, cells, result: null, dirty: true })
   rejudge()
 }
 
@@ -705,6 +734,7 @@ export async function scan(raw: string) {
   const book = s.books.get(barcode)
   for (const c of s.cells.values()) {
     if (!c.barcodes.includes(barcode)) continue
+    if (c.id === cellId(s.current) && (await shelve(barcode))) return announce(barcode) // 자리를 찾을 때 칸 기록에 미리 넣어 둔 신착 책이라 중복이 아니다
     return showResult(
       { kind: 'duplicate', label: '중복 스캔', title: book ? `'${book.title}'` : barcode, code: book?.callNumber ?? barcode, message: s.current && c.id === cellId(s.current) ? '이 칸에서 이미 스캔한 책이에요' : `이미 ${describeCell(c, s.shelves)}에서 스캔한 책이에요`, at: c.id },
       'duplicate',
@@ -715,6 +745,7 @@ export async function scan(raw: string) {
   const before = s.judgement.verdicts
   const next: Cell = { ...cell, barcodes: [...cell.barcodes, barcode], status: cell.status === 'empty' ? 'scanning' : cell.status, updatedAt: Date.now() }
   await saveCells(next)
+  await shelve(barcode)
   remember('스캔', s, { title: bookName(s.books, barcode) })
   await savePosition()
   // 목록에 없어도 추가 창을 저절로 열지 않는다. 열면 입력 칸을 빼앗겨 바로 다음 스캔이 청구기호 칸에 들어간다

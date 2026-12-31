@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { useApp, importArrivals, importBooks, lastListFile, rememberArrivalsFile, rememberListFile, setPage } from '../store'
+import { useApp, importArrivals, importBooks, lastListFile, rememberArrivalsFile, rememberListFile, setPage, settleArrivals } from '../store'
 import { toast } from '../../shared/ui'
 import { analyze } from '../../core/input/importer'
 import type { Book } from '../../core/types'
@@ -55,14 +55,17 @@ export function useImport(arrivalsOnly = false) {
     setLoading('저장하는 중이에요')
     try {
       let added = list.length
-      if (arrivals) added = await importArrivals(list, await rememberArrivalsFile(file))
+      if (arrivals) {
+        added = await importArrivals(list, await rememberArrivalsFile(file))
+        await settleArrivals()
+      }
       else {
         await rememberListFile(file)
         await importBooks(list)
       }
       const left = [list.length > added && `이미 있는 ${(list.length - added).toLocaleString()}권`, skipped && `문제 있는 ${skipped.toLocaleString()}행`].filter(Boolean).join('과 ')
-      toast(`${arrivals ? '신착 책 ' : ''}${added.toLocaleString()}권을 ${arrivals ? '더했어요' : '불러왔어요'}${left && ` (${left}은 뺐어요)`}`, 'ok')
-      // 자료실 준비하기에서 신착DB를 불러왔으면 이어서 반영할 수 있게 신착 책 꽂기로 간다. 자료실이 없으면 아직 잠긴 메뉴다
+      toast(`${arrivals ? '신착 책 ' : ''}${added.toLocaleString()}권을 ${arrivals ? '도서 목록에 넣었어요' : '불러왔어요'}${left && ` (${left}은 뺐어요)`}`, 'ok')
+      // 자료실 준비하기에서 신착DB를 불러왔으면 꽂을 자리가 보이는 신착 책 꽂기로 간다. 자료실이 없으면 아직 잠긴 메뉴다
       if (arrivals && useApp.getState().rooms.length) setPage('arrivals')
     } catch (e) {
       toast(`목록을 저장하지 못했어요. 저장 공간을 확인해 주세요: ${e instanceof Error ? e.message : e}`, 'bad')

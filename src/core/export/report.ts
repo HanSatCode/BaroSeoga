@@ -62,9 +62,9 @@ export function addArrivals(books: Map<string, Book>, list: Book[], scanned = ne
 export const mergeArrivals = (books: Map<string, Book>) =>
   new Map([...books].map(([k, b]): [string, Book] => [k, b.source === 'new' ? { ...b, source: 'list', listed: undefined, arrived: b.listed ? undefined : true } : b]))
 
-// 신착 책만 지운 뒤의 책. 도서 목록에도 있는 책은 목록 책으로 되돌린다 (FR-113)
-export const dropArrivals = (books: Map<string, Book>) =>
-  new Map([...books].flatMap(([k, b]): [string, Book][] => (b.source !== 'new' ? [[k, b]] : b.listed ? [[k, { ...b, source: 'list', listed: undefined }]] : [])))
+// 신착 책(gone)을 지운 뒤의 책. 도서 목록 파일에도 있는 책은 목록 책으로 남긴다 (FR-113)
+export const dropArrivals = (books: Map<string, Book>, gone: Set<string>) =>
+  new Map([...books].flatMap(([k, b]): [string, Book][] => (!gone.has(k) ? [[k, b]] : b.arrived || (b.source === 'new' && !b.listed) ? [] : [[k, { ...b, source: 'list', listed: undefined }]])))
 
 // elsewhere: 다른 자료실에서 스캔한 바코드. 도서 목록은 모든 자료실이 같이 쓴다
 export function buildReport(data: RoomData, books: Map<string, Book>, settings: Settings, elsewhere: string[] = []): Report {

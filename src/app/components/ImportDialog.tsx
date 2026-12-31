@@ -98,7 +98,7 @@ export function ImportDialog({ open, table, onClose, onImport }: { open: boolean
 
           <section style={nth(0.5)} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Segmented value={arrivals ? 'new' : 'list'} onChange={(v) => setArrivals(v === 'new')} options={[{ value: 'list', label: '도서 목록' }, { value: 'new', label: '신착DB' }]} />
-            <span className="text-xs text-ink-2">{arrivals ? '지금 목록은 그대로 두고 신착 책만 더해요.' : '지금 쓰는 도서 목록을 이 파일로 바꿔요.'}</span>
+            <span className="text-xs text-ink-2">{arrivals ? '지금 목록은 그대로 두고 신착 책만 넣어요.' : '지금 쓰는 도서 목록을 이 파일로 바꿔요.'}</span>
           </section>
 
           <section style={nth(1)}>
