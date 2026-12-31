@@ -207,14 +207,6 @@ export function ScanPage() {
       <aside className="card p-4 flex flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
         <section className="flex flex-col gap-2.5">
           <div className="tile px-3 py-2 flex flex-col gap-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-primary truncate">
-                {room.name}
-              </span>
-              <span className="px-2 rounded-full bg-soft mono text-xs text-primary font-bold shrink-0">
-                {stats.done} / {stats.total}칸
-              </span>
-            </div>
             <h1 key={cellId(current)} className="text-base leading-6 font-bold tracking-tight animate-fade-up">
               {shelf.no}번 서가 · {faceName(current.face)} · {current.col}칸 {current.row}단
             </h1>
