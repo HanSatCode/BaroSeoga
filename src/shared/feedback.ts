@@ -1,7 +1,7 @@
 // 소리는 Web Audio로 합성한다. 파일이 없어 오프라인 용량이 준다 (설계 7장).
 export type Tone = 'ok' | 'misordered' | 'otherCell' | 'unknown' | 'duplicate' | 'shifted'
 // 판정 결과가 아닌 소리. Tone은 판정 종류로도 쓰여서 따로 둔다
-export type Sound = Tone | 'soundOn' | 'next' | 'undo'
+export type Sound = Tone | 'soundOn' | 'next' | 'undo' | 'fixed'
 
 const PATTERNS: Record<Sound, { f: number | number[]; d: number; gap: number; n: number; wave: OscillatorType }> = {
   ok: { f: 1320, d: 0.09, gap: 0, n: 1, wave: 'sine' }, // 높은음 짧게 1번
@@ -12,6 +12,7 @@ const PATTERNS: Record<Sound, { f: number | number[]; d: number; gap: number; n:
   shifted: { f: [523, 784, 1047], d: 0.1, gap: 0.03, n: 3, wave: 'sine' }, // 올라가는 3음 "띠리링": 앞서 스캔한 책 판정이 바뀜
   next: { f: [440, 587], d: 0.05, gap: 0.01, n: 2, wave: 'sine' }, // 살짝 올라가는 낮은 "토독": 다음 칸. 판정음보다 짧고 낮게
   undo: { f: [587, 440], d: 0.05, gap: 0.01, n: 2, wave: 'sine' }, // 다음 칸과 반대로 내려가는 소리: 되돌리기
+  fixed: { f: [622, 988], d: 0.11, gap: 0.02, n: 2, wave: 'triangle' }, // 순서 틀림을 뒤집은 낮은음→높은음 "로-띠": 틀린 책을 바로잡음
   soundOn: { f: [880, 1760], d: 0.07, gap: 0.01, n: 2, wave: 'sine' }, // 한 옥타브 뛰는 짧은 "뾰롱": 알림음을 켰을 때만
 }
 

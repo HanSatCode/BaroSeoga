@@ -811,7 +811,7 @@ async function complete(found: Cell, pick: (m: Move) => boolean = () => true) {
   }
   await saveCells(...changed.values())
   remember('책 옮기기', before, { title: moves.length > 1 ? `${moves.length}권` : bookName(before.books, moves[0].barcode) })
-  beep('ok', get().settings.volume)
+  beep('fixed', get().settings.volume)
   return moves.length
 }
 
