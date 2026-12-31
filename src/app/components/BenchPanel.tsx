@@ -194,7 +194,7 @@ async function run(file: File, signal: AbortSignal, show: (v: Partial<View>) => 
       const take = Math.min(goal - placed, all[at].barcodes.length - inCell)
       inCell += take
       placed += take
-      changed.push({ ...all[at], status: placed < goal || placed === books.length ? 'done' : 'scanning', barcodes: all[at].barcodes.slice(0, inCell) })
+      changed.push({ ...all[at], status: inCell === all[at].barcodes.length ? 'done' : 'scanning', barcodes: all[at].barcodes.slice(0, inCell) })
     }
     // 여러 권을 한 번에 꽂으면 마지막 책은 거의 정상이라 틀린 책이 묻힌다. 몇 번에 한 번은 칸을 끝까지 채우고 그 칸의 틀린 책을 알린다.
     // 다른 칸과 순서 틀림을 번갈아 알리고, 그 칸에 없으면 다음 칸에서 다시 찾는다
@@ -202,7 +202,7 @@ async function run(file: File, signal: AbortSignal, show: (v: Partial<View>) => 
     if (showWrong) {
       placed += all[at].barcodes.length - inCell
       inCell = all[at].barcodes.length
-      changed.push({ ...all[at], status: placed === books.length ? 'done' : 'scanning' })
+      changed.push(all[at])
     }
     if (at > from && step < 25) beep('next', useApp.getState().settings.volume) // 한 번에 여러 칸씩 꽂을 때는 계속 울려서 뺀다
     t = performance.now()
