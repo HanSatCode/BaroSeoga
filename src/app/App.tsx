@@ -87,14 +87,14 @@ export function App() {
     <div className="app-shell min-h-dvh flex flex-col lg:h-dvh lg:overflow-hidden">
       <header inert={!!busy || !ready} className={cx('sticky top-0 z-30 bg-surface border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <button onClick={() => setPage('start')} className="justify-self-start min-w-0 max-w-full flex items-center gap-2.5 rounded-xl group">
-            <span className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-[10px] bg-primary text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:rotate-[-8deg] group-hover:scale-105">
-              <Icon name="shelves" />
-            </span>
-            <span className="font-bold tracking-tight whitespace-nowrap">바로서가</span>
-            {room && <span className="hidden md:inline truncate text-sm text-muted font-medium animate-fade-in">· {room.name}</span>}
+          <div className="min-w-0 flex items-center gap-2.5">
+            {room && (
+              <button key={room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="hidden md:block min-w-0 truncate rounded-lg text-lg font-bold tracking-tight animate-fade-up">
+                {room.name}
+              </button>
+            )}
             {DEMO && <span className="px-2 py-0.5 rounded-full bg-mis-bg text-mis text-xs font-bold whitespace-nowrap">연습용 · 실제 기록 아님</span>}
-          </button>
+          </div>
 
           {
             // 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다
