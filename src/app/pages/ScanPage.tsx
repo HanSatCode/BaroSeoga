@@ -104,12 +104,15 @@ export function ScanPage() {
         if (document.querySelector('[role=dialog]') || (a && a !== inputRef.current && a.matches('input, select, textarea'))) return
         inputRef.current?.focus({ preventScroll: true })
       }, 250)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && back() // Esc로 창을 닫으면 창을 연 버튼에 커서가 남는다
     document.addEventListener('pointerup', back)
     document.addEventListener('focusout', back)
+    document.addEventListener('keyup', esc)
     back()
     return () => {
       document.removeEventListener('pointerup', back)
       document.removeEventListener('focusout', back)
+      document.removeEventListener('keyup', esc)
     }
   }, [])
 

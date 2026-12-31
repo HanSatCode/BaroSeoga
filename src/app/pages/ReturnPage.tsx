@@ -45,8 +45,13 @@ export function ReturnPage() {
   // 다른 곳을 눌러도 바로 이어서 스캔할 수 있게 입력 칸으로 돌아온다. 창이 열려 있으면 그냥 둔다
   useEffect(() => {
     const focus = () => setTimeout(() => !document.querySelector('[role=dialog]') && input.current?.focus({ preventScroll: true }), 250)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && focus() // Esc로 창을 닫으면 창을 연 버튼에 커서가 남는다
     document.addEventListener('pointerup', focus)
-    return () => document.removeEventListener('pointerup', focus)
+    document.addEventListener('keyup', esc)
+    return () => {
+      document.removeEventListener('pointerup', focus)
+      document.removeEventListener('keyup', esc)
+    }
   }, [])
 
   const onEnter = () => {
