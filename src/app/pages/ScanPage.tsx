@@ -396,16 +396,13 @@ export function ScanPage() {
         </section>
 
       <footer className="hidden lg:flex in-[[inert]]:!hidden lg:col-span-3 items-center gap-x-4 px-1 text-xs text-ink-2 whitespace-nowrap overflow-hidden no-print">
+        {
+          // 화면에 버튼이 없는 동작만 적는다. 나머지 단축키(설계 6.3)는 버튼으로도 할 수 있다
+        }
         {[
           ['Enter', '다음 칸'],
           ['F2', '빈 칸'],
           ['Ctrl+Z', '되돌리기'],
-          ['F3', '칸 고르기'],
-          ['F4', '경계 조정'],
-          ['F6', '검색'],
-          ['F7', '새 책'],
-          ['F8', '정렬 제외'],
-          ['F9', '칸 옮기기'],
         ].map(([k, l]) => (
           <span key={k}>
             <kbd className="mono bg-surface border border-line-2 rounded-md px-1.5 py-0.5 mr-1">{k}</kbd>
