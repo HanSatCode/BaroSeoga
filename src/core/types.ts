@@ -7,6 +7,7 @@ export interface Room {
   name: string
   type: RoomType
   createdAt: number
+  color?: string // 사용자가 고른 색(#rrggbb). 없으면 파랑
 }
 
 export interface AuthorKey {

@@ -8,6 +8,7 @@ import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { useRoomTheme } from './components/RoomColor'
 import { useSpan } from './components/useSpan'
 import { NavIcon } from './components/NavIcon'
 import { ReturnPage } from './pages/ReturnPage'
@@ -90,6 +91,7 @@ export function App() {
 
   const everyRoom = many && (page === 'returns' || page === 'arrivals') // 반납 책과 신착 책은 고른 자료실과 상관없이 모든 자료실에서 자리를 찾는다
   const span = useSpan()
+  useRoomTheme(everyRoom ? undefined : room?.color)
   const go = (p: Page) => (p === 'scan' ? void startScan() : setPage(p))
 
   return (

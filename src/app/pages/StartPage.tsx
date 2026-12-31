@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useApp, renameRoom, importBooks, settledBooks, lastListFile, createRoom, selectRoom, setPage, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useApp, editRoom, importBooks, settledBooks, lastListFile, createRoom, selectRoom, setPage, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { ColorPicker, freshColor, roomColor } from '../components/RoomColor'
 import { useSpan } from '../components/useSpan'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useImport } from '../components/useImport'
@@ -26,6 +27,8 @@ export function StartPage() {
   const [adding, setAdding] = useState(rooms.length === 0)
   const form = usePresence(adding, 240) // 접히는 애니메이션이 끝날 때까지 폼을 남겨 둔다
   const [name, setName] = useState('')
+  const [picked, setPicked] = useState('') // 새 자료실에 고른 색. 비어 있으면 아직 안 쓴 색을 권한다
+  const color = picked || freshColor(rooms)
   const [removing, setRemoving] = useState<Room | null>(null)
   const [picks, setPicks] = useState<string[] | null>(null) // 합칠 자료실을 누른 순서대로 담는다. null이면 합치는 중이 아니다
   const [merging, setMerging] = useState({ open: false, names: '' })
@@ -38,7 +41,7 @@ export function StartPage() {
     const t = setTimeout(() => setShown(rooms), 240)
     return () => clearTimeout(t)
   }, [rooms])
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; name: string; color: string } | null>(null)
   const cancelRename = useRef(false) // Esc로 닫을 때 뒤따르는 blur가 저장하지 않게
   const manual = useMemo(() => [...books.values()].filter((b) => b.source === 'manual').length, [books])
   // 신착DB로 더한 책도 도서 목록에 들어 있지만 권수는 따로 센다
@@ -48,8 +51,9 @@ export function StartPage() {
 
   async function add() {
     if (!name.trim()) return
-    await createRoom(name)
+    await createRoom(name, color)
     setName('')
+    setPicked('')
     setAdding(false)
   }
 
@@ -83,36 +87,42 @@ export function StartPage() {
                 return (
                   <li key={r.id}>
                     <form
-                      className="flex items-center gap-2 rounded-2xl px-4 py-3 border-2 border-primary bg-surface shadow-[0_0_0_4px_rgb(0_170_202/0.15)] animate-pop-in"
+                      className="flex flex-col gap-2 rounded-2xl px-4 py-3 border-2 bg-surface animate-pop-in transition-[border-color] duration-200"
+                      style={{ borderColor: renaming.color }}
                       onSubmit={(e) => {
                         e.preventDefault()
-                        e.currentTarget.querySelector('input')?.blur()
+                        ;(document.activeElement as HTMLElement | null)?.blur()
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Escape') return
+                        e.preventDefault()
+                        cancelRename.current = true
+                        ;(document.activeElement as HTMLElement | null)?.blur()
+                      }}
+                      onBlur={async (e) => {
+                        if (e.currentTarget.contains(e.relatedTarget)) return // 이름과 색깔 사이를 오가는 중이다
+                        const name = renaming.name.trim()
+                        if (!cancelRename.current && name && (name !== r.name || renaming.color !== roomColor(r))) {
+                          await editRoom(r.id, name, renaming.color)
+                          toast('자료실을 수정했어요', 'ok')
+                        }
+                        cancelRename.current = false
+                        setRenaming(null)
                       }}
                     >
-                      <Icon name="edit" className="!text-[20px] text-primary" />
-                      <input
-                        className="flex-1 min-w-0 h-9 bg-transparent font-semibold outline-none"
-                        autoFocus
-                        aria-label="자료실 이름"
-                        value={renaming.name}
-                        onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
-                        onFocus={(e) => e.currentTarget.select()}
-                        onKeyDown={(e) => {
-                          if (e.key !== 'Escape') return
-                          e.preventDefault()
-                          cancelRename.current = true
-                          e.currentTarget.blur()
-                        }}
-                        onBlur={async () => {
-                          if (!cancelRename.current && renaming.name.trim() && renaming.name.trim() !== r.name) {
-                            await renameRoom(r.id, renaming.name)
-                            toast('자료실 이름을 바꿨어요', 'ok')
-                          }
-                          cancelRename.current = false
-                          setRenaming(null)
-                        }}
-                      />
-                      <span className="text-[11px] text-muted shrink-0">Enter 저장 · Esc 취소</span>
+                      <div className="flex items-center gap-2">
+                        <Icon name="edit" className="!text-[20px] text-ink-2" />
+                        <input
+                          className="flex-1 min-w-0 h-9 bg-transparent font-semibold outline-none"
+                          autoFocus
+                          aria-label="자료실 이름"
+                          value={renaming.name}
+                          onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <span className="text-[11px] text-muted shrink-0">Enter 저장 · Esc 취소</span>
+                      </div>
+                      <ColorPicker value={renaming.color} onChange={(color) => setRenaming({ ...renaming, color })} />
                     </form>
                   </li>
                 )
@@ -121,12 +131,13 @@ export function StartPage() {
                   <button
                     onClick={() => (picks ? setPicks(on ? picks.filter((id) => id !== r.id) : [...picks, r.id]) : selectRoom(r.id))}
                     aria-pressed={on}
-                    className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-surface')}
+                    className={cx('lift w-full flex items-center gap-3 text-left rounded-2xl pl-4 pr-20 py-4 border-2', on ? 'border-(--room) bg-[color-mix(in_srgb,var(--room)_14%,var(--color-surface))]' : 'border-transparent bg-tile hover:bg-surface')}
+                    style={{ '--room': roomColor(r) } as CSSProperties}
                   >
                     {at >= 0 ? (
-                      <span key={at} className="w-6 h-6 rounded-full bg-primary text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
+                      <span key={at} className="w-6 h-6 rounded-full bg-(--room) text-white grid place-items-center text-sm font-bold animate-pop-in">{at + 1}</span>
                     ) : (
-                      <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className={cx('!text-[24px] transition-colors animate-pop-in', on ? 'text-primary' : 'text-muted')} />
+                      <Icon name={on ? 'radio_button_checked' : 'radio_button_unchecked'} className="!text-[24px] text-(--room) animate-pop-in" />
                     )}
                     <span className="flex-1 min-w-0">
                       <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
@@ -139,9 +150,9 @@ export function StartPage() {
                   <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
                     <button
                       className="w-8 h-8 rounded-full grid place-items-center text-muted hover:text-primary hover:bg-soft opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-200"
-                      onClick={() => setRenaming({ id: r.id, name: r.name })}
-                      aria-label={`${r.name} 자료실 이름 바꾸기`}
-                      title="이름 바꾸기"
+                      onClick={() => setRenaming({ id: r.id, name: r.name, color: roomColor(r) })}
+                      aria-label={`${r.name} 자료실 이름·색깔 바꾸기`}
+                      title="이름·색깔 바꾸기"
                     >
                       <Icon name="edit" className="!text-[18px]" />
                     </button>
@@ -184,6 +195,7 @@ export function StartPage() {
               }}
             >
               <input className="field bg-surface" autoFocus aria-label="자료실 이름" placeholder="자료실 이름 (예: 제1자료실)" value={name} onChange={(e) => setName(e.target.value)} />
+              <ColorPicker value={color} onChange={setPicked} />
               <div className="flex items-center gap-2">
                 {rooms.length > 0 && (
                   <button type="button" className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setAdding(false)}>

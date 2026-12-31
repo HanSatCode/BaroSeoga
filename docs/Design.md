@@ -106,6 +106,7 @@ interface Room {            // 자료실
   name: string;             // 예: "제1자료실"
   type: RoomType;
   createdAt: number;
+  color?: string;           // 고른 색(#rrggbb). 없으면 파랑
 }
 
 interface Book {            // 도서 목록 한 행

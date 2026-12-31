@@ -234,8 +234,8 @@ export async function saveSettings(patch: Partial<Settings>) {
 }
 
 // ───── 자료실 ─────
-export async function createRoom(name: string) {
-  const room: Room = { id: uid(), name: name.trim(), type: 'domestic', createdAt: Date.now() } // type은 고르지 않는다. 예전 데이터·위치 DB 형식 때문에 값만 남긴다
+export async function createRoom(name: string, color?: string) {
+  const room: Room = { id: uid(), name: name.trim(), type: 'domestic', createdAt: Date.now(), ...(color && { color }) } // type은 고르지 않는다. 예전 데이터·위치 DB 형식 때문에 값만 남긴다
   await db.rooms.add(room)
   await db.inspections.add({ id: uid(), roomId: room.id, startedAt: Date.now() })
   set({ rooms: [...get().rooms, room] })
@@ -255,11 +255,11 @@ export async function selectRoom(roomId: string, lastCellId?: string) {
 }
 
 // 자료실 삭제: 그 자료실의 서가·칸·경계 조정·점검 기록을 지운다. 도서 목록은 모든 자료실이 같이 쓰므로 남긴다.
-export async function renameRoom(roomId: string, name: string) {
+export async function editRoom(roomId: string, name: string, color: string) {
   const n = name.trim()
   if (!n) return
-  await db.rooms.update(roomId, { name: n })
-  set({ rooms: get().rooms.map((r) => (r.id === roomId ? { ...r, name: n } : r)) })
+  await db.rooms.update(roomId, { name: n, color })
+  set({ rooms: get().rooms.map((r) => (r.id === roomId ? { ...r, name: n, color } : r)) })
 }
 
 export async function deleteRoom(roomId: string) {

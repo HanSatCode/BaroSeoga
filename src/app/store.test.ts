@@ -639,6 +639,17 @@ it('신착 책을 꽂고 그 칸에서 스캔하면 꽂은 책이 되고, 칸 �
   expect(await state()).toBe('')
 })
 
+it('자료실 색깔은 만들 때와 수정할 때 저장되고, 이름을 비우면 바꾸지 않는다', async () => {
+  await app.createRoom('2실', '#12a3a0')
+  const saved = async () => (await db.rooms.get(S().roomId!))!
+  expect((await saved()).color).toBe('#12a3a0')
+  await app.editRoom(S().roomId!, ' 3실 ', '#ea7f35')
+  expect(await saved()).toMatchObject({ name: '3실', color: '#ea7f35' })
+  expect(app.currentRoom(S())).toEqual(await saved())
+  await app.editRoom(S().roomId!, ' ', '#4aa84f')
+  expect((await saved()).color).toBe('#ea7f35')
+})
+
 it('꽂을 책은 전체 삭제할 때까지 모이고, 예전에 덮어써 사라진 기록은 같은 신착DB를 다시 더하면 되살아난다', async () => {
   fakeFolder()
   const [n, m, z] = [book('N', 101.2), book('M', 101.1), book('Z', 900)]

@@ -163,7 +163,7 @@
 @utility field {
   @apply w-full h-10 rounded-xl bg-tile border border-line-2 px-3 text-sm text-ink placeholder:text-muted;
   transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
-  &:focus { @apply outline-none bg-surface border-primary; box-shadow: 0 0 0 3px rgb(0 170 202 / 0.2); }
+  &:focus { @apply outline-none bg-surface border-primary; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus, #00aaca) 20%, transparent); }
 }
 @utility label { @apply text-xs font-semibold text-ink-2; }
 @utility mono { @apply font-mono tabular-nums; }
@@ -218,6 +218,20 @@ body.sky::after {
 
 /* 인쇄할 때만 보이는 작업지시서 (FR-905) */
 .print-only { display: none; }
+/* 자료실 색깔 테마: 고른 색(--theme)에서 색조만 가져오고 밝기는 원래 앱 색과 맞춰, 어떤 색이든 글자가 똑같이 잘 읽히게 한다 */
+@property --color-primary { syntax: '<color>'; inherits: true; initial-value: #053584; }
+@property --color-primary-2 { syntax: '<color>'; inherits: true; initial-value: #103f94; }
+@property --color-soft { syntax: '<color>'; inherits: true; initial-value: #eaf1fd; }
+@property --color-soft-2 { syntax: '<color>'; inherits: true; initial-value: #dce8fb; }
+body:has(.app-shell) { transition: --color-primary 0.35s ease, --color-primary-2 0.35s ease, --color-soft 0.35s ease, --color-soft-2 0.35s ease; }
+body.themed {
+  --color-primary: oklch(from var(--theme) 0.46 calc(c * 0.85) h);
+  --color-primary-2: oklch(from var(--theme) 0.41 calc(c * 0.8) h);
+  --color-soft: oklch(from var(--theme) 0.96 calc(c * 0.16) h);
+  --color-soft-2: oklch(from var(--theme) 0.93 calc(c * 0.26) h);
+  --focus: var(--color-primary);
+}
+
 /* 다크 모드: <html class="dark">일 때. 붙이고 떼는 건 각 index.html 머리의 스크립트가 폰·PC 설정(가이드는 고른 값)을 보고 한다.
    토큰 값만 바꾸고 화면 코드는 그대로 */
 :root.dark {
@@ -251,6 +265,12 @@ body.sky::after {
     --name-l: 0.78;
   }
   .card { box-shadow: 0 0 0 1px var(--color-line), 0 10px 24px -18px rgb(0 0 0 / 0.6); }
+  body.themed {
+    --color-primary: oklch(from var(--theme) 0.64 c h);
+    --color-primary-2: oklch(from var(--theme) 0.58 c h);
+    --color-soft: oklch(from var(--theme) 0.28 calc(c * 0.35) h);
+    --color-soft-2: oklch(from var(--theme) 0.34 calc(c * 0.42) h);
+  }
   body.sky { --color-primary: #3d8bff; --color-primary-2: #2f7af0; --color-soft: #16294a; --color-soft-2: #1d3560; }
   body.mint { --color-primary: #12a088; --color-primary-2: #0e8d78; --color-soft: #103530; --color-soft-2: #154640; }
   /* 밤하늘: 같은 물결·네모를 어둡게 깔고 흐리게 */

@@ -863,7 +863,7 @@ function ShelfMap(p: MapProps) {
     const c = p.cells.get(id)
     const isCur = id === curId
     const bad = p.issues(c)
-    const look = isCur ? 'bg-primary text-white shadow-md scale-[1.04]' : p.look(c)
+    const look = isCur ? 'bg-primary text-white shadow-md scale-[1.04] [.themed_&]:outline-2 [.themed_&]:outline-ink' : p.look(c)
     const label = c?.excludeSort ? '제외' : c?.status === 'empty' ? '빈칸' : c?.barcodes.length ? `${c.barcodes.length}권` : isCur ? '스캔 중' : ''
     const body = (
       <>
