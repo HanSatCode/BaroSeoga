@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConfirmDialog, Drawer, Icon, Segmented, Spinner, Switch, cx, nth, toast } from '../../shared/ui'
 import { useApp, saveSettings, backupNow, newInspection, currentRoom, lastListFile } from '../store'
 import { applyDark } from '../../shared/theme'
-import { TONE } from '../pages/ScanPage'
-import { beep, unlockAudio, type Sound } from '../../shared/feedback'
 import { benchHistory, fmtMs } from './BenchPanel'
 import { db, TUTORIAL } from '../../db/schema'
 import { usePwa, install, savedOffline, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
@@ -72,36 +70,6 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
             />
           </Row>
         </Group>
-        <Group icon="barcode_scanner" title="스캔" i={i++}>
-          <Row label="알림음 크기">
-            <span className="flex items-center gap-2.5">
-              <input type="range" min={0} max={1} step={0.05} aria-label="알림음 크기" value={s.volume} className="w-32 accent-primary" onChange={(e) => saveSettings({ volume: Number(e.target.value) })} />
-              <span className="mono text-sm text-ink-2 w-10 text-right">{Math.round(s.volume * 100)}%</span>
-            </span>
-          </Row>
-          <Row stack label="알림음 들어보기" sub="지금 크기로 들어 봐요.">
-            <div className="grid grid-cols-3 gap-1.5">
-              {SOUNDS.map(([tone, label]) => {
-                const look = tone in EXTRA_ICON ? { fg: 'text-primary', icon: EXTRA_ICON[tone as keyof typeof EXTRA_ICON] } : TONE[tone as keyof typeof TONE]
-                return (
-                  <button
-                    key={tone}
-                    className="btn-ghost h-9 px-2 text-xs justify-start"
-                    onClick={() => {
-                      unlockAudio()
-                      if (s.volume <= 0) toast('알림음 크기가 0이에요')
-                      beep(tone, s.volume)
-                    }}
-                  >
-                    <Icon name={look.icon} className={cx('!text-[16px]', look.fg)} />
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
-          </Row>
-        </Group>
-
 
         <Group icon="backup" title="백업" i={i++}>
           <Row label="자동 백업" sub={canPickFolder() ? undefined : '이 브라우저는 폴더 저장이 안 돼요. "지금 백업"은 파일로 받아요.'}>
@@ -266,18 +234,6 @@ function Row({ label, sub, children, stack }: { label: string; sub?: string; chi
     </div>
   )
 }
-
-const EXTRA_ICON = { shifted: 'notifications_active', next: 'arrow_forward', undo: 'undo' } // 화면 판정이 없는 소리
-const SOUNDS: [Exclude<Sound, 'soundOn'>, string][] = [
-  ['ok', '정상'],
-  ['misordered', '순서 틀림'],
-  ['otherCell', '다른 칸'],
-  ['unknown', '목록에 없음'],
-  ['duplicate', '중복'],
-  ['shifted', '판정 바뀜'],
-  ['next', '다음 칸'],
-  ['undo', '되돌리기'],
-]
 
 void db.kv.delete('benchHistory') // 예전 버전이 저장해 둔 기록 정리
 

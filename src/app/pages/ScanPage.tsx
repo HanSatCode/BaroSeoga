@@ -16,7 +16,7 @@ import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog,
 
 type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'move'
 
-export const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; icon: string; border: string }> = {
+const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; icon: string; border: string }> = {
   ok: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'check_circle', border: 'border-ok/60' },
   free: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'star', border: 'border-ok/60' },
   misordered: { bg: 'bg-mis-bg', fg: 'text-mis', solid: 'bg-mis', icon: 'swap_horiz', border: 'border-mis' },

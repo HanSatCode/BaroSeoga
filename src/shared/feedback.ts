@@ -1,4 +1,4 @@
-// 소리는 Web Audio로 합성한다. 파일이 없어 오프라인 용량이 줄고 음량 조절도 쉽다 (설계 7장).
+// 소리는 Web Audio로 합성한다. 파일이 없어 오프라인 용량이 준다 (설계 7장).
 export type Tone = 'ok' | 'misordered' | 'otherCell' | 'unknown' | 'duplicate' | 'shifted'
 // 판정 결과가 아닌 소리. Tone은 판정 종류로도 쓰여서 따로 둔다
 export type Sound = Tone | 'soundOn' | 'next' | 'undo'
