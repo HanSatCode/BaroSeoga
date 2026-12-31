@@ -155,13 +155,16 @@ export function StartPage() {
             })}
           </ul>
           {picking.mounted && (
-            <div inert={picking.leaving} className={cx('tile p-3 mt-2 flex flex-col gap-2.5', picking.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
-              <p className="text-sm text-ink-2">서가 순서대로 자료실을 눌러 주세요. 누른 순서대로 1번 서가부터 번호를 붙여요.</p>
-              <div className="flex items-center gap-2">
-                <button className="btn-text h-9 px-3 text-sm ml-auto" onClick={() => setPicks(null)}>
+            <div inert={picking.leaving} className={cx('tile p-4 mt-2 flex flex-col gap-3', picking.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
+              <div className="flex flex-col gap-1.5 text-sm leading-6 text-ink-2 break-keep">
+                <p className="font-bold text-ink">합칠 자료실을 서가 순서대로 눌러 주세요</p>
+                <p>먼저 누른 자료실의 서가가 앞에 오고, 다음에 누른 자료실이 그 뒤로 이어져요. 서가 번호는 1번부터 새로 붙여요.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-ghost h-10 text-sm" onClick={() => setPicks(null)}>
                   취소
                 </button>
-                <button className="btn-primary h-9 px-4 text-sm" disabled={!!picks && picks.length < 2} onClick={() => setMerging({ open: true, names: picks!.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ') })}>
+                <button className="btn-primary h-10 text-sm" disabled={!!picks && picks.length < 2} onClick={() => setMerging({ open: true, names: picks!.map((id) => rooms.find((r) => r.id === id)?.name).join(' → ') })}>
                   합치기
                 </button>
               </div>
@@ -310,22 +313,18 @@ export function StartPage() {
         title="자료실 합치기"
         message={
           <>
-            {merging.names} 순서로 합쳐요. 어떻게 이을지 골라 주세요.
-            <span className="relative grid auto-rows-fr gap-2 my-3">
-              {
-                // 고른 쪽으로 미끄러지는 선택 표시
-              }
-              <span aria-hidden className={cx('absolute z-10 inset-x-0 top-0 h-[calc(50%-4px)] rounded-2xl border-2 border-primary bg-primary/10 pointer-events-none transition-transform duration-300 ease-[var(--ease-out)]', byCell && 'translate-y-[calc(100%+8px)]')} />
+            {merging.names} 순서로 합쳐요. 어떻게 합칠지 골라 주세요.
+            <span className="grid auto-rows-fr gap-2 my-3">
               {[
-                { cell: false, label: '서가로 잇기', sub: '다음 자료실을 새 서가부터 시작해요.' },
-                { cell: true, label: '칸으로 잇기', sub: '앞 자료실이 끝난 바로 다음 칸부터 이어요.\n끝에 남는 빈 서가는 지워요.' },
+                { cell: false, label: '서가로 합치기', sub: '다음 자료실을 새 서가부터 시작해요.' },
+                { cell: true, label: '칸으로 합치기', sub: '앞 자료실이 끝난 바로 다음 칸부터 이어요.\n끝에 남는 빈 서가는 지워요.' },
               ].map((o) => (
                 <button
                   key={o.label}
                   type="button"
                   aria-pressed={byCell === o.cell}
                   onClick={() => setByCell(o.cell)}
-                  className="rounded-2xl px-4 py-3 flex items-center gap-4 text-left bg-tile hover:bg-soft transition-colors duration-200"
+                  className={cx('rounded-2xl px-4 py-3 flex items-center gap-4 text-left border-2 transition-colors duration-300', byCell === o.cell ? 'border-primary bg-soft' : 'border-transparent bg-tile hover:bg-soft')}
                 >
                   <MergePreview byCell={o.cell} />
                   <span>
