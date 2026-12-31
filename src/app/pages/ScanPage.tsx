@@ -11,7 +11,6 @@ import { compare } from '../../core/callnumber/compare'
 import { moveText, plainTitle } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
-import { hasHangul } from '../../core/input/hangul2eng'
 import { SpotLines } from '../components/SpotLines'
 import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
 
@@ -532,14 +531,11 @@ function PickBar({ count, canSend, onCancel, onRest, onSend }: { count: number; 
   )
 }
 
-// 책등에 세로로 쓴 제목. 한글 제목은 숫자·영문도 눕히지 않고 세우고, 두세 자리 숫자는 한 칸에 모아 쓴다. 영문 제목은 한 글자씩 세우면 읽기 어려워 눕힌 채 둔다. 세운 글자는 빈칸도 한 글자만큼 넓어져 간격을 좁힌다
-function SpineTitle({ text }: { text: string }) {
-  const upright = hasHangul(text)
-  // 쉼표·괄호 같은 기호는 세로로 쓰면 지저분해서 뺀다. 뜻이 달라지는 C++, C#, 3.0의 기호는 남긴다
-  const plain = text.replace(/(?<!\d)\.|\.(?!\d)|[^\p{L}\p{M}\p{N}\s.+#%&]/gu, ' ').replace(/\s+/g, ' ').trim()
+// 책등에 세로로 쓴 제목. 한글이든 영문이든 한 글자씩 세우고, 두세 자리 숫자는 한 칸에 모아 쓴다. 제목을 몰라 바코드를 적을 때(code)만 끝까지 보이게 눕힌다. 세운 글자는 빈칸도 한 글자만큼 넓어져 간격을 좁힌다
+function SpineTitle({ text, code }: { text: string; code?: boolean }) {
   return (
-    <span className="flex-1 min-h-0 overflow-hidden text-[15px] leading-tight font-semibold text-ink whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl', ...(upright && { textOrientation: 'upright', letterSpacing: '-0.12em', wordSpacing: '-0.6em' }) }}>
-      {upright ? plain.split(/(?<!\d)(\d{2,3})(?!\d)/).map((s, i) => (i % 2 ? <span key={i} style={{ textCombineUpright: 'all' }}>{s}</span> : s)) : text}
+    <span className="flex-1 min-h-0 overflow-hidden text-[15px] leading-tight font-semibold text-ink whitespace-nowrap text-ellipsis" style={{ writingMode: 'vertical-rl', ...(!code && { textOrientation: 'upright', letterSpacing: '-0.12em', wordSpacing: '-0.6em' }) }}>
+      {!code ? plainTitle(text).split(/(?<!\d)(\d{2,3})(?!\d)/).map((s, i) => (i % 2 ? <span key={i} style={{ textCombineUpright: 'all' }}>{s}</span> : s)) : text}
     </span>
   )
 }
@@ -673,7 +669,7 @@ function SpineTray({ barcodes, picked, onPicked }: { barcodes: string[]; picked:
                     {picked.includes(b) ? <Icon name="check" className="!text-[14px] animate-pop-in" /> : <span className="animate-pop-in">#{i + 1}</span>}
                   </button>
                 </span>
-                <SpineTitle text={book?.title ?? b} />
+                <SpineTitle text={book?.title || b} code={!book?.title} />
                 {
                   // 청구기호를 크게: 분류번호 / 저자기호 / 권차
                 }
