@@ -12,9 +12,9 @@ import { moveText, plainTitle } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
 import { SpotLines } from '../components/SpotLines'
-import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
+import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog, ShelfDialog, ShelfPickerDialog } from '../components/ScanDialogs'
 
-type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'move'
+type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'shelves' | 'move'
 
 const TONE: Record<ResultKind, { bg: string; fg: string; solid: string; icon: string; border: string }> = {
   ok: { bg: 'bg-ok-bg', fg: 'text-ok', solid: 'bg-ok', icon: 'check_circle', border: 'border-ok/60' },
@@ -257,6 +257,7 @@ export function ScanPage() {
             }}
             onDropMany={(id) => void sendTo(id)}
             onMoveCell={(from, to) => void queue(() => moveCells([parseCellId(from)], [to], true))} // 받는 칸에 기록이 있으면 서로 바꾼다
+            onShelves={() => setDialog('shelves')}
             onEdit={() => setDialog('shelf')}
             onDelete={async () => {
               const no = viewShelf!.no
@@ -427,6 +428,7 @@ export function ScanPage() {
       <SearchDialog open={dialog === 'search'} onClose={() => setDialog(null)} onNew={() => setDialog('add')} />
       <BoundaryDialog open={dialog === 'boundary'} onClose={() => setDialog(null)} />
       <ShelfDialog open={dialog === 'shelf'} shelf={viewShelf} onClose={() => setDialog(null)} onBoundary={() => setDialog('boundary')} onMove={() => setDialog('move')} />
+      <ShelfPickerDialog open={dialog === 'shelves'} view={view} onClose={() => setDialog(null)} onPick={(v) => (openShelf(v), setDialog(null))} />
       <MoveCellsDialog open={dialog === 'move'} view={view} onClose={() => setDialog(null)} />
     </div>
   )
@@ -820,6 +822,7 @@ interface MapProps {
   look: (c?: Cell) => string
   onFace: (f: Face) => void
   onShelf: (d: number) => void
+  onShelves: () => void
   onPick: (r: CellRef) => void
   onDropMany: (cellId: string) => void
   onMoveCell: (from: string, to: CellRef) => void
@@ -884,7 +887,9 @@ function ShelfMap(p: MapProps) {
               // 앞면·뒷면은 옆 전환 버튼에 보이므로 적지 않는다. 같이 적으면 서가 번호가 두 자리일 때 두 줄이 된다
             }
             <h2 key={p.shelfNo} className="font-bold whitespace-nowrap animate-fade-in">
-              {p.shelfNo}번 서가
+              <button className="rounded-lg px-1 -mx-0.5 underline decoration-dotted decoration-muted decoration-1 underline-offset-4 hover:bg-soft hover:text-primary transition-colors duration-200" aria-haspopup="dialog" title="눌러서 다른 서가로 바로 가기" onClick={p.onShelves}>
+                {p.shelfNo}번 서가
+              </button>
             </h2>
           </div>
           <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx >= p.shelvesCount - 1} onClick={() => p.onShelf(1)} aria-label="다음 서가">

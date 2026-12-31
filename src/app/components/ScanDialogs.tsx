@@ -257,6 +257,59 @@ export function cellLook(c: Cell | undefined, verdicts?: Judgement['verdicts']) 
   return c?.barcodes.length ? 'bg-surface border border-dashed border-primary/50 text-ink' : 'bg-surface border border-line text-muted hover:bg-tile'
 }
 
+// 서가 한 면을 칸 색만으로 작게 그린 그림.
+export function FaceCells({ shelf, face }: { shelf: Shelf; face: Face }) {
+  const { cells, current, judgement } = useApp()
+  const curId = current && cellId(current)
+  return (
+    <span aria-hidden="true" className="w-full grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${shelf.cols}, minmax(0, 1fr))` }}>
+      {Array.from({ length: shelf.rows * shelf.cols }, (_, i) => {
+        const id = cellId({ shelfId: shelf.id, face, row: Math.floor(i / shelf.cols) + 1, col: (i % shelf.cols) + 1 })
+        return <span key={id} className={cx('aspect-square rounded-[3px]', id === curId ? 'bg-primary' : cellLook(cells.get(id), judgement.verdicts))} />
+      })}
+    </span>
+  )
+}
+
+// 모든 서가의 면을 작게 그려 놓고, 누른 면으로 바로 넘어간다 (FR-406)
+export function ShelfPickerDialog({ open, view, onClose, onPick }: { open: boolean; view: { shelfId: string; face: Face } | null; onClose: () => void; onPick: (view: { shelfId: string; face: Face }) => void }) {
+  const { shelves, cells } = useApp()
+  return (
+    <Modal open={open} onClose={onClose} title="서가 고르기" icon="shelves" wide>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
+        {[...shelves].sort((a, b) => a.no - b.no).map((s) => (
+          <section key={s.id} className="tile p-3 flex flex-col gap-2">
+            <h3 className="text-sm font-bold">{s.no}번 서가</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {faceSequence([s]).map(({ face }) => {
+                const on = view?.shelfId === s.id && view.face === face
+                const refs = Array.from({ length: s.rows * s.cols }, (_, i): CellRef => ({ shelfId: s.id, face, row: Math.floor(i / s.cols) + 1, col: (i % s.cols) + 1 }))
+                const done = refs.filter((r) => ['done', 'empty'].includes(cells.get(cellId(r))?.status ?? '')).length
+                return (
+                  <button
+                    key={face}
+                    autoFocus={on} // 서가가 많아도 보던 면이 보이는 곳까지 스크롤된다
+                    aria-current={on || undefined}
+                    aria-label={`${s.no}번 서가 ${faceName(face)}, ${refs.length}칸 중 ${done}칸 스캔`}
+                    onClick={() => onPick({ shelfId: s.id, face })}
+                    className={cx('rounded-xl p-2 flex flex-col gap-1.5 bg-surface ring-1 transition-shadow duration-200', on ? 'ring-2 ring-primary' : 'ring-line hover:ring-2 hover:ring-primary/50')}
+                  >
+                    <span className="flex justify-between text-xs">
+                      <b className={cx(on && 'text-primary')}>{faceName(face)}</b>
+                      <span className="mono text-ink-2">{done}/{refs.length}</span>
+                    </span>
+                    <FaceCells shelf={s} face={face} />
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
 type Side = { room: string; face: number } // 고른 자료실과 그 자료실에서 몇 번째 면인지
 
 // 여러 칸의 기록을 통째로 다른 칸에 옮긴다. 면이나 자료실을 잘못 골라 스캔했을 때 쓴다 (FR-416).
