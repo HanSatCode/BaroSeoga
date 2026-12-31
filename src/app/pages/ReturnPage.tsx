@@ -4,6 +4,7 @@ import { ConfirmDialog, Icon, cx, toast } from '../../shared/ui'
 import { SendBubble } from '../components/SendDialog'
 import { buildReport, type RoomData } from '../../core/export/report'
 import { bookName, spotText } from '../../core/judge/text'
+import { SpotLines } from '../components/SpotLines'
 import { ClearButton, Heading } from './StartPage'
 
 // 반납 책 꽂기: 돌아온 책을 스캔해 꽂을 자리를 찾고 그 자리만 휴대폰에 보낸다 (FR-510, FR-717)
@@ -33,7 +34,7 @@ export function ReturnPage() {
         c.barcodes.filter((b) => mine.has(b)).map((barcode) => {
           const move = r.moves.get(c.id)?.find((m) => m.barcode === barcode)
           const spot = spotText(barcode, c, move, (b) => !mine.has(b) && r.judgement.verdicts.get(b)?.kind === 'ok', books, r.data.shelves)
-          return { barcode, spot: r.data.room.id === room?.id ? spot : `${r.data.room.name} ${spot}` }
+          return { barcode, spot: r.data.room.id === room?.id ? spot : `${r.data.room.name} / ${spot}` }
         }),
       ),
     )
@@ -99,9 +100,14 @@ export function ReturnPage() {
       </span>
       <p role="status" className="min-h-6 px-1">
         {last ? (
-          <span key={last.barcode + last.fail} className={cx('flex items-center gap-1.5 font-semibold animate-fade-in', last.fail ? 'text-bad' : 'text-primary')}>
+          <span key={last.barcode + last.fail} className={cx('flex items-start gap-1.5 font-semibold animate-fade-in', last.fail ? 'text-bad' : 'text-primary')}>
             <Icon name={last.fail ? 'error' : 'check_circle'} className="!text-[20px]" />
-            {last.fail ?? `${bookName(books, last.barcode)}${spot ? `: ${spot}` : ''}`}
+            {last.fail ?? (
+              <span>
+                {bookName(books, last.barcode)}
+                {spot && <SpotLines text={spot} />}
+              </span>
+            )}
           </span>
         ) : (
           <span className="text-sm text-ink-2">스캔하면 꽂을 자리를 알려 드려요. 점검할 때 스캔하지 못한 책은 기록의 제자리에도 들어가요.</span>
@@ -122,7 +128,7 @@ export function ReturnPage() {
                 <tr key={barcode} className={cx('transition-colors duration-300', barcode === last?.barcode && 'bg-soft')}>
                   <td className="px-4 py-2.5 font-bold">{books.get(barcode)?.title}</td>
                   <td className="px-4 py-2.5 mono text-xs">{books.get(barcode)?.callNumber}</td>
-                  <td className="px-4 py-2.5 text-primary font-semibold">{spot}</td>
+                  <td className="px-4 py-2.5 text-primary"><SpotLines text={spot} /></td>
                 </tr>
               ))}
             </tbody>

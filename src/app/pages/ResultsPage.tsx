@@ -8,6 +8,7 @@ import { SendDialog } from '../components/SendDialog'
 import { AddBookDialog } from '../components/ScanDialogs'
 import { describeCell, parseCellId } from '../../core/layout/traverse'
 import { moveText } from '../../core/judge/text'
+import { SpotLines } from '../components/SpotLines'
 import type { Book } from '../../core/types'
 import { download, today } from '../../shared/download'
 import { Heading } from './StartPage'
@@ -211,7 +212,7 @@ export function ResultsPage() {
                       </td>
                       <td className={cx('px-4 py-2', done ? 'text-ink-2' : 'text-primary font-semibold')}>
                         {done && <span className="mr-2 px-2 py-1 rounded-md text-xs font-bold bg-soft text-primary whitespace-nowrap">완료</span>}
-                        {moveText(m, books, r.data.shelves)}
+                        <SpotLines text={moveText(m, books, r.data.shelves)} />
                       </td>
                     </tr>
                   ))}

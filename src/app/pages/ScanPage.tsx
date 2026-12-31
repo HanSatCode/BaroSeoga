@@ -8,10 +8,11 @@ import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, hasRecord, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
 import { cellMoves, type Move } from '../../core/judge/cell'
 import { compare } from '../../core/callnumber/compare'
-import { bookName, moveText } from '../../core/judge/text'
+import { moveText, plainTitle } from '../../core/judge/text'
 import type { Cell, CellRef, Face } from '../../core/types'
 import type { Verdict } from '../../core/judge/neighbors'
 import { hasHangul } from '../../core/input/hangul2eng'
+import { SpotLines } from '../components/SpotLines'
 import { AddBookDialog, BoundaryDialog, cellLook, MoveCellsDialog, SearchDialog, ShelfDialog } from '../components/ScanDialogs'
 
 type Dialog = null | 'search' | 'add' | 'boundary' | 'shelf' | 'move'
@@ -464,7 +465,7 @@ function ResultBanner({ result, onGo }: { result: ScanResult | null; onGo: (r: C
           {result.code && <span className={cx('mono text-sm opacity-80', t.fg)}>{result.code}</span>}
         </div>
         <p className="text-xl leading-7 font-bold text-ink truncate" title={result.title}>{result.title}</p>
-        {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}><MoveLine text={result.message} near={result.near} order={order ?? []} /></p>}
+        {result.message && <p className={cx('text-base font-semibold leading-6', t.fg)}><SpotLines text={result.message} color={nearColor(order ?? [], result.near)} /></p>}
       </div>
       {result.at && result.at !== (current && cellId(current)) && (
         <button className="btn-ghost h-10 px-3.5 text-sm shrink-0 self-center" onClick={() => onGo(parseCellId(result.at!))}>
@@ -479,22 +480,8 @@ function ResultBanner({ result, onGo }: { result: ScanResult | null; onGo: (r: C
 // 칸 안 n번째 책의 색. 황금각으로 돌려서 이웃한 책끼리 색이 겹치지 않게 한다. 책등과 옮길 책 목록이 같은 색을 쓴다.
 const spineColor = (i: number) => `hsl(${Math.round((i * 137.508 + 215) % 360)} 62% 52%)`
 
-// 옮길 자리 안내에서 기준이 되는 책 이름을 그 책의 책등 번호와 색으로 적는다. 번호는 지금 놓인 자리라 완료를 누를 때마다 책등과 함께 바뀐다. 다른 칸에 있는 책은 책등이 안 보이므로 그대로 둔다
-function MoveLine({ text, near, order }: { text: string; near?: string; order: string[] }) {
-  const name = bookName(useApp((s) => s.books), near)
-  const i = near ? order.indexOf(near) : -1
-  const at = text.indexOf(name)
-  if (i < 0 || at < 0) return text
-  return (
-    <>
-      {text.slice(0, at)}
-      <span style={{ color: `oklch(from ${spineColor(i)} var(--name-l, 0.5) c h)` }}>
-        {i + 1}번 {name}
-      </span>
-      {text.slice(at + name.length)}
-    </>
-  )
-}
+// 옮길 자리의 기준이 되는 책이 지금 칸에 있으면 그 책등의 색. 같은 색 책등을 찾으면 된다
+const nearColor = (order: string[], near?: string) => (near && order.includes(near) ? spineColor(order.indexOf(near)) : undefined)
 
 function hash(s: string) {
   let h = 0
@@ -774,16 +761,16 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone, onDoneAll }: {
               // after로 누르는 영역을 줄 전체로 넓힌다. 완료 버튼은 그 위에 있다
             }
             <button className="min-w-0 flex-1 text-left after:absolute after:inset-0" onClick={() => showSpine(m.barcode)} title="책 배치에서 이 책을 보여 줘요">
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 pr-18">
                 <span className={cx('px-1.5 py-0.5 rounded-md text-[11px] font-bold shrink-0', other ? 'bg-other-bg text-other' : 'bg-mis-bg text-mis')}>{other ? '다른 칸' : '순서'}</span>
-                <span className="text-[15px] font-bold truncate">{book.title}</span>
+                <span className="text-[15px] font-bold truncate">{plainTitle(book.title)}</span>
               </span>
-              <span className="block mono text-xs text-ink-2 truncate mt-0.5">{book.callNumber}</span>
-              <span className="block text-sm font-semibold text-primary mt-1 leading-5"><MoveLine text={moveText(m, books, shelves)} near={m.after ?? m.before} order={order} /></span>
+              <span className="block mono text-xs text-ink-2 truncate mt-0.5 pr-18">{book.callNumber}</span>
+              <span className="block text-sm leading-5 mt-1.5 text-primary"><SpotLines text={moveText(m, books, shelves)} color={nearColor(order, m.after ?? m.before)} /></span>
             </button>
             <button
               data-quest="done"
-              className="relative z-10 self-center btn-ghost h-8 px-2.5 text-xs shrink-0 hover:!bg-ok-bg hover:!text-ok"
+              className="absolute top-3 right-3 z-10 btn-ghost h-8 px-2.5 text-xs hover:!bg-ok-bg hover:!text-ok"
               disabled={leaving.has(m.barcode)}
               onClick={() => leave([m], () => onDone(m))}
               title="옮겼으면 눌러 주세요. 칸 기록도 옮긴 대로 바뀌어요"

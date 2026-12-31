@@ -45,16 +45,21 @@ const esc = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g
 function writeXlsx(sheets: { name: string; cols: Cols; rows: (string | number)[][] }[]): Uint8Array<ArrayBuffer> {
   const cell = (v: string | number, c: number, r: number, style: number) => {
     const at = String.fromCharCode(65 + c) + r
-    return v === '' ? '' : typeof v === 'number' ? `<c r="${at}"><v>${v}</v></c>` : `<c r="${at}" s="${style}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`
+    return v === '' ? '' : typeof v === 'number' ? `<c r="${at}"><v>${v}</v></c>` : `<c r="${at}" s="${v.includes('\n') ? 3 : style}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`
   }
-  const row = (vals: (string | number)[], r: number, style: number) => `<row r="${r}">${vals.map((v, c) => cell(v, c, r, style)).join('')}</row>`
+  // 여러 줄인 칸이 있으면 그만큼 행을 높인다
+  const tall = (vals: (string | number)[]) => {
+    const lines = Math.max(...vals.map((v) => String(v).split('\n').length))
+    return lines > 1 ? ` ht="${lines * 17}" customHeight="1"` : ''
+  }
+  const row = (vals: (string | number)[], r: number, style: number) => `<row r="${r}"${tall(vals)}>${vals.map((v, c) => cell(v, c, r, style)).join('')}</row>`
   const files: Record<string, string> = {
     '[Content_Types].xml': `<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
     '_rels/.rels': `<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${NS}/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-    // 서식 0: 기본, 1: 굵은 머리글, 2: 텍스트
-    'xl/styles.xml': `<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`,
+    // 서식 0: 기본, 1: 굵은 머리글, 2: 텍스트, 3: 줄을 바꾸는 텍스트
+    'xl/styles.xml': `<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>`,
   }
   sheets.forEach((s, i) => {
     files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="${NS}/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${s.cols.map(([, width], c) => `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${row(s.cols.map(([name]) => name), 1, 1)}${s.rows.map((r, n) => row(r, n + 2, 2)).join('')}</sheetData></worksheet>`
@@ -83,7 +88,7 @@ export function reportXlsx(r: Report, books: Map<string, Book>, listed: Map<stri
   sheet('칸별 결과', LIST_COLS, r.ordered.flatMap((c) => c.barcodes).map(info))
   sheet(
     '옮길 책',
-    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['안내', 70], ['상태', 8], ...LIST_COLS],
+    [['칸 위치', 26], ['순번', 6], ['구분', 12], ['안내', 40], ['상태', 8], ...LIST_COLS],
     r.ordered
       .flatMap((c) => {
         const left = r.moves.get(c.id) ?? []

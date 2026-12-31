@@ -3,7 +3,8 @@ import { composeCallNumber, parseCallNumber } from './callnumber/parse'
 import { compare, fillPubYears } from './callnumber/compare'
 import { lisIndices } from './judge/lis'
 import { judgeRoom } from './judge/neighbors'
-import { applyMove, applyMoves, cellMoves, cellProblem, roomMoves } from './judge/cell'
+import { applyMove, applyMoves, cellMoves, cellProblem, roomMoves, type Move } from './judge/cell'
+import { moveText, plainTitle } from './judge/text'
 import { hangul2eng, normalize } from './input/hangul2eng'
 import { parseCsv, readXlsx } from './input/readTable'
 import { zipSync, strToU8 } from 'fflate'
@@ -190,6 +191,20 @@ describe('판정', () => {
         }
       expect([...shelf.values()].flat()).toEqual(many.map((b) => b.barcode))
     }
+  })
+
+  it('옮길 자리를 칸, 기준 책, 앞뒤 순서로 안내한다', () => {
+    const shelves: Shelf[] = [{ id: 's', roomId: 'r', no: 1, rows: 6, cols: 6, faces: 2 }]
+    const long = new Map([...books, ['z', { ...book('z', '100 ㄱ9'), title: '열두 글자가 넘어가는 아주 긴 제목' }]])
+    const text = (m: Partial<Move>) => moveText({ barcode: 'a', kind: 'otherCell', targetCellId: 's:B:2:3', ...m }, long, shelves).split('\n')
+    expect(text({ after: 'z' })).toEqual(['1번 서가 / 뒷면 / 3칸 / 2단', '열두 글자가 넘어가는… - 100 ㄱ9', '다음에 꽂아 주세요.'])
+    expect(text({ before: 'z' }).at(-1)).toBe('앞에 꽂아 주세요.')
+    expect(text({ kind: 'misordered', steps: 2, dir: '앞', after: 'z' })).toEqual(['2권 앞 / 열두 글자가 넘어가는… - 100 ㄱ9', '다음에 꽂아 주세요.'])
+    expect(text({ kind: 'misordered', steps: 2, dir: '앞', before: 'z' })).toEqual(['2권 앞', '칸 맨 앞에 꽂아 주세요.']) // 같은 칸이면 뒤 책을 기준으로 삼지 않는다
+  })
+
+  it('제목에서 기호를 빼되 뜻이 달라지는 기호는 남긴다', () => {
+    expect(['(쉽게 배우는) C++ : 기초, 응용', 'Web 3.0 - 시작!', "Men's *C#*", '「시」.', '???'].map(plainTitle)).toEqual(['쉽게 배우는 C++ 기초 응용', 'Web 3.0 시작', 'Men s C#', '시', '???'])
   })
 
   it('화면의 칸 목록: 같은 책 다음에 여러 권이 가면 뒤 책부터 안내한다', () => {
