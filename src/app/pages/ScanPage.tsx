@@ -738,17 +738,36 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone, onDoneAll }: {
       if (gap) el.animate([{ transform: `translateY(${gap}px)` }, { transform: 'translateY(0)' }], { duration: 320, delay: Math.min(n++, 8) * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards', composite: 'add' })
     }
   }, [moves, unknown.length])
+  // 일괄 완료 버튼은 두 권부터 뜬다. 접히는 동안에는 마지막 권수를 그대로 보여 준다
+  const bulk = usePresence(moves.length > 1, 240)
+  const count = useRef(0)
+  if (moves.length > 1) count.current = moves.length
+  const bulkButton = bulk.mounted && (
+    <div key="bulk" inert={bulk.leaving} className={cx('pt-3 shrink-0', bulk.leaving ? 'animate-grow-out' : 'animate-grow-in')}>
+      <button
+        className="btn-ghost w-full h-10 px-4 text-sm hover:!bg-ok-bg hover:!text-ok"
+        disabled={moves.every((m) => leaving.has(m.barcode))}
+        onClick={() => leave(moves, onDoneAll)}
+        title="목록의 책을 모두 옮겼으면 눌러 주세요"
+      >
+        <Icon name="check" className="!text-[18px]" /> {count.current}권 일괄 완료
+      </button>
+    </div>
+  )
   if (!moves.length && !unknown.length)
     return (
-      <div className="rounded-2xl border border-line py-8 flex flex-col items-center gap-2 text-sm text-ink-2 animate-fade-in lg:flex-1">
-        <span className="w-11 h-11 rounded-full bg-ok-bg text-ok grid place-items-center animate-pop-in">
-          <Icon name="check" className="!text-[24px]" />
-        </span>
-        이 칸은 청구기호 순서대로 꽂혀 있어요
+      <div className="flex flex-col lg:flex-1 lg:min-h-0">
+        <div className="rounded-2xl border border-line py-8 flex flex-col items-center gap-2 text-sm text-ink-2 animate-fade-in lg:flex-1">
+          <span className="w-11 h-11 rounded-full bg-ok-bg text-ok grid place-items-center animate-pop-in">
+            <Icon name="check" className="!text-[24px]" />
+          </span>
+          이 칸은 청구기호 순서대로 꽂혀 있어요
+        </div>
+        {bulkButton}
       </div>
     )
   return (
-    <>
+    <div className="flex flex-col lg:flex-1 lg:min-h-0">
     <ol ref={rows} className="flex flex-col gap-2 overflow-y-auto overflow-x-hidden lg:flex-1 lg:min-h-0 -mr-1 pr-1 stagger">
       {moves.map((m, i) => {
         const book = books.get(m.barcode)!
@@ -795,17 +814,8 @@ function MoveTable({ moves, order, unknown, onAddUnknown, onDone, onDoneAll }: {
         </li>
       ))}
     </ol>
-    {moves.length > 1 && (
-      <button
-        className="btn-ghost h-10 px-4 text-sm shrink-0 hover:!bg-ok-bg hover:!text-ok"
-        disabled={moves.every((m) => leaving.has(m.barcode))}
-        onClick={() => leave(moves, onDoneAll)}
-        title="목록의 책을 모두 옮겼으면 눌러 주세요"
-      >
-        <Icon name="check" className="!text-[18px]" /> {moves.length}권 일괄 완료
-      </button>
-    )}
-    </>
+    {bulkButton}
+    </div>
   )
 }
 
