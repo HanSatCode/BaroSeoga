@@ -78,7 +78,7 @@ export function SendDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [size, setSize] = useState('1100')
   const [fps, setFps] = useState('15')
   return (
-    <Modal open={open} onClose={onClose} title="QR로 휴대폰에 보내기" icon="qr_code_2" wide>
+    <Modal open={open} onClose={onClose} title="QR로 휴대폰으로 내보내기" icon="qr_code_2" wide>
       <p className="text-sm text-ink-2">휴대폰 가이드에서 ‘QR로 받기’를 누르고 이 QR을 스캔해 주세요. 다 받을 때까지 QR이 계속 바뀌어요.</p>
       <div className="my-3 grid place-items-center min-h-60">
         <Frames data={data} size={Number(size)} fps={Number(fps)} />
@@ -119,7 +119,7 @@ export function SendBubble({ open, todo, returned, onClose }: { open: boolean; t
     <div
       ref={box}
       role="dialog"
-      aria-label={`${returned ? '반납' : '신착'} 책 휴대폰에 보내기`}
+      aria-label={`${returned ? '반납' : '신착'} 책 휴대폰으로 내보내기`}
       className={cx('absolute right-0 top-full mt-3 z-20 p-3 rounded-2xl bg-surface shadow-xl ring-1 ring-line-2 origin-[calc(100%-70px)_-6px] transition-[scale,opacity] duration-200', leaving ? 'scale-75 opacity-0' : 'animate-bubble-in')}
     >
       <span aria-hidden="true" className="absolute -top-[7px] right-16 w-3 h-3 rotate-45 rounded-tl-[3px] bg-surface border-l border-t border-line-2" />
