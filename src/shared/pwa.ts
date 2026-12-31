@@ -40,12 +40,23 @@ export async function install() {
   await e?.prompt()
 }
 
+// 앱 파일이 저장돼 있어 인터넷 없이도 열리는지. 서비스 워커는 파일을 다 저장한 뒤에야 켜진다. HTTPS가 아니면 서비스 워커가 없다.
+// AdGuard 같은 차단 프로그램이 저장한 파일만 지우기도 한다. 그러면 등록을 풀어 다음에 열 때 처음부터 다시 저장하게 한다
+export async function savedOffline(): Promise<boolean> {
+  const reg = await navigator.serviceWorker?.ready
+  if (!reg) return false
+  if (await caches.match(`${reg.scope}index.html`, { ignoreSearch: true })) return true
+  if (navigator.onLine) await reg.unregister()
+  return false
+}
+
 export function setupPwa() {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault() // 브라우저가 띄우는 설치 안내 대신 앱의 버튼을 쓴다
     usePwa.setState({ installEvent: e as InstallEvent })
   })
   window.addEventListener('appinstalled', () => usePwa.setState({ installEvent: null }))
+  void savedOffline()
   let reg: ServiceWorkerRegistration | undefined
   const check = async (): Promise<CheckResult> => {
     if (!navigator.onLine) return 'offline'

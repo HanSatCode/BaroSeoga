@@ -6,7 +6,7 @@ import { TONE } from '../pages/ScanPage'
 import { beep, unlockAudio, type Sound } from '../../shared/feedback'
 import { benchHistory, fmtMs } from './BenchPanel'
 import { db, TUTORIAL } from '../../db/schema'
-import { usePwa, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
+import { usePwa, install, savedOffline, APP_VERSION, BUILD_TIME } from '../../shared/pwa'
 import { backupFolderName, canPickFolder, pickBackupFolder, restore } from '../../db/backup'
 import { DEFAULT_SETTINGS, type Settings } from '../../core/types'
 import { download, today } from '../../shared/download'
@@ -175,6 +175,10 @@ export function SettingsDrawer({ open, onClose, onBench }: { open: boolean; onCl
           <Bench onStart={onBench} />
         </Group>
 
+        <Group icon="download" title="오프라인" i={i++}>
+          <Offline />
+        </Group>
+
         <Group icon="system_update" title="앱 버전" i={i++}>
           <Version />
         </Group>
@@ -315,6 +319,32 @@ function ago(t: number) {
   if (m < 60) return `${m}분 전`
   if (m < 60 * 24) return `${Math.round(m / 60)}시간 전`
   return `${Math.round(m / 60 / 24)}일 전`
+}
+
+// 인터넷 없이 쓸 준비가 됐는지 보여 준다. 준비는 앱을 처음 열 때 저절로 되므로 켜고 끄는 스위치는 두지 않는다
+function Offline() {
+  const installEvent = usePwa((p) => p.installEvent)
+  const [ready, setReady] = useState(false)
+  useEffect(() => void savedOffline().then(setReady), [])
+  return (
+    <>
+      <Row
+        label="인터넷 없이 쓰기"
+        sub={ready ? '인터넷이 끊겨도 그대로 열고 스캔할 수 있어요. 업데이트만 다시 연결된 뒤에 받아요.' : '인터넷에 연결한 채로 앱을 잠시 열어 두거나 다시 열면 저절로 준비돼요.'}
+      >
+        <span role="status" className={cx('shrink-0 inline-flex items-center gap-1 text-xs font-bold', ready ? 'text-ok' : 'text-ink-2')}>
+          {ready && <Icon name="check_circle" className="!text-[16px]" />} {ready ? '준비됐어요' : '준비 전이에요'}
+        </span>
+      </Row>
+      {installEvent && (
+        <Row label="앱으로 설치하기" sub="바탕 화면에서 바로 열 수 있어요. 기록은 그대로 이어져요.">
+          <button className="btn-ghost h-9 px-3 text-xs shrink-0" onClick={() => void install()}>
+            <Icon name="download" className="!text-[16px]" /> 설치
+          </button>
+        </Row>
+      )}
+    </>
+  )
 }
 
 // 지금 버전·마지막 확인 시각과 자동 업데이트 켜기. 오프라인이면 확인을 미루고 다시 연결될 때 저절로 확인한다
