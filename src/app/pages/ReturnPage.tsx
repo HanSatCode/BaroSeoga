@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useApp, clearReturned, currentRoom, loadRooms, scanReturned } from '../store'
-import { ConfirmDialog, Icon, cx, toast } from '../../shared/ui'
+import { useApp, clearReturned, loadRooms, scanReturned } from '../store'
+import { Icon, cx, toast } from '../../shared/ui'
 import { SendBubble } from '../components/SendDialog'
 import { buildReport, type RoomData } from '../../core/export/report'
 import { bookName, spotText } from '../../core/judge/text'
 import { SpotLines } from '../components/SpotLines'
-import { ClearButton, Heading } from './StartPage'
+import { SpotPanel } from '../components/SpotTable'
+import { Heading } from './StartPage'
 
 // 반납 책 꽂기: 돌아온 책을 스캔해 꽂을 자리를 찾고 그 자리만 휴대폰에 보낸다 (FR-510, FR-717)
 export function ReturnPage() {
-  const room = useApp(currentRoom)
   const books = useApp((s) => s.books)
   const settings = useApp((s) => s.settings)
   const cells = useApp((s) => s.cells)
@@ -18,7 +18,6 @@ export function ReturnPage() {
   const [value, setValue] = useState('')
   const [last, setLast] = useState<{ barcode: string; fail?: string } | null>(null)
   const [sending, setSending] = useState(false)
-  const [clearing, setClearing] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const busy = useRef<Promise<unknown>>(Promise.resolve())
   const closeSending = useCallback(() => setSending(false), [])
@@ -34,11 +33,11 @@ export function ReturnPage() {
         c.barcodes.filter((b) => mine.has(b)).map((barcode) => {
           const move = r.moves.get(c.id)?.find((m) => m.barcode === barcode)
           const spot = spotText(barcode, c, move, (b) => !mine.has(b) && r.judgement.verdicts.get(b)?.kind === 'ok', books, r.data.shelves)
-          return { barcode, spot: r.data.room.id === room?.id ? spot : `${r.data.room.name} / ${spot}` }
+          return { barcode, spot: reports.length > 1 ? `${r.data.room.name} / ${spot}` : spot }
         }),
       ),
     )
-  }, [reports, returned, books, room?.id])
+  }, [reports, returned, books])
   const todo = useMemo(() => back.map((x) => x.barcode), [back])
   const spot = last && back.find((x) => x.barcode === last.barcode)?.spot
 
@@ -64,96 +63,72 @@ export function ReturnPage() {
 
   return (
     <section className="card p-4 flex flex-col gap-3 lg:h-full lg:min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-3 min-h-10">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 min-h-11">
         <div className="flex items-center gap-3">
           <Heading icon="assignment_return" title="반납 책" />
           {back.length > 0 && <span className="text-sm text-ink-2"><b className="mono text-ink">{back.length.toLocaleString()}</b>권</span>}
         </div>
+        <span className="relative flex items-center basis-full order-last lg:basis-0 lg:order-none grow">
+          <Icon name="barcode_scanner" className="!text-[20px] absolute left-3.5 text-primary" />
+          <input
+            ref={input}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.repeat) return
+              e.preventDefault()
+              onEnter()
+            }}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="반납 책 바코드 입력"
+            placeholder="반납된 책의 바코드를 스캔해 주세요"
+            className="w-full h-11 rounded-xl bg-tile border-2 border-line-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-surface focus:border-primary"
+          />
+        </span>
         {back.length > 0 && (
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              {
-                // 누를 때 입력 칸의 커서를 빼앗지 않는다. 빼앗으면 다음 스캔의 Enter가 이 버튼을 누른다
-              }
-              <button className="btn-primary h-10 px-4 text-sm" aria-haspopup="dialog" aria-expanded={sending} onMouseDown={(e) => e.preventDefault()} onClick={() => setSending(!sending)}>
-                <Icon name="qr_code_2" className="!text-[18px]" /> 휴대폰에 보내기
-              </button>
-              <SendBubble open={sending} todo={todo} returned onClose={closeSending} />
-            </div>
-            <ClearButton label="다 꽂은 책 비우기" disabled={false} onClick={() => setClearing(true)} />
+          <div className="relative">
+            {
+              // 누를 때 입력 칸의 커서를 빼앗지 않는다. 빼앗으면 다음 스캔의 Enter가 이 버튼을 누른다
+            }
+            <button className="btn-primary h-10 px-4 text-sm" aria-haspopup="dialog" aria-expanded={sending} onMouseDown={(e) => e.preventDefault()} onClick={() => setSending(!sending)}>
+              <Icon name="qr_code_2" className="!text-[18px]" /> 휴대폰으로 내보내기
+            </button>
+            <SendBubble open={sending} todo={todo} returned onClose={closeSending} />
           </div>
         )}
       </div>
-      <span className="relative flex items-center shrink-0">
-        <Icon name="barcode_scanner" className="!text-[20px] absolute left-3.5 text-primary" />
-        <input
-          ref={input}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.repeat) return
-            e.preventDefault()
-            onEnter()
+      <div className="grid lg:grid-cols-[7fr_3fr] gap-3 lg:flex-1 lg:min-h-0">
+        <SpotPanel
+          title="꽂을 수 있는 책"
+          count={back.length}
+          rows={back}
+          spots
+          last={last?.barcode}
+          empty="반납된 책을 스캔하면 꽂을 자리가 서가 순서대로 모여요."
+          onFinish={async () => {
+            await clearReturned()
+            setLast(null)
           }}
-          autoFocus
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="반납 책 바코드 입력"
-          placeholder="반납된 책의 바코드를 스캔해 주세요"
-          className="w-full h-11 rounded-xl bg-tile border-2 border-line-2 px-11 text-center mono text-base placeholder:font-sans placeholder:text-sm placeholder:text-muted focus:outline-none focus:bg-surface focus:border-primary"
         />
-      </span>
-      <p role="status" className="min-h-6 px-1">
-        {last ? (
-          <span key={last.barcode + last.fail} className={cx('flex items-start gap-1.5 font-semibold animate-fade-in', last.fail ? 'text-bad' : 'text-primary')}>
-            <Icon name={last.fail ? 'error' : 'check_circle'} className="!text-[20px]" />
-            {last.fail ?? (
-              <span>
-                {bookName(books, last.barcode)}
-                {spot && <SpotLines text={spot} />}
-              </span>
+        <div className="order-first lg:order-none rounded-2xl border border-line overflow-hidden flex flex-col lg:min-h-0">
+          <h3 className="px-5 h-12 shrink-0 bg-tile flex items-center text-base font-bold">방금 스캔한 책</h3>
+          <div role="status" className="p-4 break-keep overflow-auto lg:flex-1 lg:min-h-0">
+            {last ? (
+              <div key={last.barcode + last.fail} className={cx('rounded-2xl p-4 animate-fade-up', last.fail ? 'bg-bad-bg text-bad' : 'bg-soft text-primary')}>
+                <p className="flex items-start gap-1.5 font-bold leading-6">
+                  <Icon name={last.fail ? 'error' : 'check_circle'} className="!text-[20px] mt-0.5" />
+                  {last.fail ?? bookName(books, last.barcode)}
+                </p>
+                {!last.fail && spot && <div className="mt-2 text-sm leading-6"><SpotLines text={spot} /></div>}
+              </div>
+            ) : (
+              <p className="px-1 text-sm leading-6 text-ink-2">스캔하면 모든 자료실에서 꽂을 자리를 찾아 왼쪽에 모아 드려요. 점검할 때 스캔하지 못한 책은 기록의 제자리에도 들어가요.</p>
             )}
-          </span>
-        ) : (
-          <span className="text-sm text-ink-2">스캔하면 꽂을 자리를 알려 드려요. 점검할 때 스캔하지 못한 책은 기록의 제자리에도 들어가요.</span>
-        )}
-      </p>
-      <div className="rounded-2xl border border-line overflow-auto lg:flex-1 lg:min-h-0">
-        {back.length ? (
-          <table className="w-full text-sm text-left">
-            <thead className="sticky top-0 z-10 bg-tile text-xs text-ink-2">
-              <tr>
-                {['서명', '청구기호', '꽂을 자리'].map((h) => (
-                  <th key={h} className="px-4 py-2 font-semibold">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {back.map(({ barcode, spot }) => (
-                <tr key={barcode} className={cx('transition-colors duration-300', barcode === last?.barcode && 'bg-soft')}>
-                  <td className="px-4 py-2.5 font-bold">{books.get(barcode)?.title}</td>
-                  <td className="px-4 py-2.5 mono text-xs">{books.get(barcode)?.callNumber}</td>
-                  <td className="px-4 py-2.5 text-primary"><SpotLines text={spot} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="py-10 text-center text-ink-2">책을 스캔하면 꽂을 자리가 서가 순서대로 모여요</p>
-        )}
+          </div>
+        </div>
       </div>
-      <ConfirmDialog
-        open={clearing}
-        title="다 꽂은 책 비우기"
-        message={`반납 책 ${back.length.toLocaleString()}권을 이 목록에서 비워요. 스캔한 기록은 그대로예요. 책을 모두 꽂은 뒤에 비워 주세요.`}
-        action={{ label: '비우기', icon: 'delete' }}
-        onConfirm={async () => {
-          await clearReturned()
-          setLast(null)
-          toast('반납 목록을 비웠어요', 'ok')
-        }}
-        onClose={() => setClearing(false)}
-      />
     </section>
   )
 }
