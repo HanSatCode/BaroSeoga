@@ -126,7 +126,16 @@ export function ScanPage() {
   useEffect(() => setPicked([]), [current && cellId(current)]) // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = curCell?.barcodes.filter((b) => picked.includes(b)) ?? []
   const next = current && nextCell(current, shelves)
-  const lastHint = usePresence(!next, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
+  // 마지막 칸에 오면 서가 추가 버튼을 5초만 강조한다. 다른 칸에 갔다가 다시 오면 또 알린다
+  const lastId = !next && current ? cellId(current) : null
+  const [hinted, setHinted] = useState<string | null>(null) // 강조를 끝낸 칸
+  useEffect(() => {
+    if (!lastId) return setHinted(null)
+    const t = setTimeout(() => setHinted(lastId), 5000)
+    return () => clearTimeout(t)
+  }, [lastId])
+  const hinting = !!lastId && hinted !== lastId
+  const lastHint = usePresence(hinting, 240) // 서가를 추가하면 칸 그림이 새로 그려지므로 여기서 들고 있어야 말풍선이 접히는 모습이 보인다
   const goTo = (r: CellRef) => queue(() => gotoCell(r)) // 떠나는 칸도 저장하므로 앞선 스캔이 저장된 뒤에 이동한다
   // 서가나 면을 바꾸면 그 면의 1-1칸부터 스캔한다. 고른 책을 옮길 칸을 찾는 중이면 고른 책이 풀리지 않게 보기만 한다
   const openShelf = (v: { shelfId: string; face: Face }) => {
@@ -260,6 +269,7 @@ export function ScanPage() {
               toast(`${no}번 서가를 지웠어요. Ctrl+Z로 되돌릴 수 있어요`, 'ok')
             }}
             last={!next}
+            hinting={hinting}
             lastHint={lastHint}
             onAdd={() => void queue(!next && curCell?.barcodes.length ? nextCellAction : addShelf)} // 마지막 칸을 다 스캔하고 누르면 그 칸도 완료로 남긴다
           />
@@ -834,6 +844,7 @@ interface MapProps {
   onEdit: () => void
   onDelete: () => void
   last: boolean // 마지막 서가의 마지막 칸을 스캔 중
+  hinting: boolean // 마지막 칸이라고 알리는 중
   lastHint: { mounted: boolean; leaving: boolean }
   onAdd: () => void
 }
@@ -914,8 +925,8 @@ function ShelfMap(p: MapProps) {
           <button className="btn-text w-6 xl:w-7 h-7 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
             <Icon name="delete" className="!text-[17px]" />
           </button>
-          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-6 xl:w-7 h-7 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
-            {p.last && <span className="absolute inset-0 rounded-full animate-ring [animation-duration:1.4s] [animation-iteration-count:3] pointer-events-none" />}
+          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.hinting ? 'btn-primary relative' : 'btn-text', 'w-6 xl:w-7 h-7 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+            {p.hinting && <span className="absolute inset-0 rounded-full animate-ring [animation-duration:1.4s] [animation-iteration-count:3] pointer-events-none" />}
             <Icon name="add" className="!text-[18px]" />
           </button>
         </div>
