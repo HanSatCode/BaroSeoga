@@ -8,6 +8,7 @@ import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { NavIcon } from './components/NavIcon'
 import { ReturnPage } from './pages/ReturnPage'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { BenchPanel } from './components/BenchPanel'
@@ -97,7 +98,7 @@ export function App() {
           </div>
 
           {
-            // 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다
+            // 이동 버튼은 따로 떨어진 버튼으로. 지금 화면만 옅은 파랑으로 채운다. 화면을 옮기면 아이콘이 그 일에 맞게 한 번 움직인다
           }
           <nav className="flex items-center gap-1.5">
             {(
@@ -116,7 +117,10 @@ export function App() {
                 onClick={() => go(value)}
                 className={cx('h-10 px-4 rounded-xl text-sm font-semibold transition-colors duration-200', page === value ? 'bg-soft text-primary' : 'text-ink-2 enabled:hover:bg-tile enabled:hover:text-ink disabled:opacity-45')}
               >
-                <NavLabel icon={icon} text={text} />
+                <span className="inline-flex items-center gap-1.5">
+                  <NavIcon name={icon} active={page === value} />
+                  {text}
+                </span>
               </button>
             ))}
           </nav>
@@ -182,14 +186,5 @@ export function App() {
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} onBench={(f) => (setSettingsOpen(false), setBench(f))} />
       <Toasts />
     </div>
-  )
-}
-
-function NavLabel({ icon, text }: { icon: string; text: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <Icon name={icon} className="!text-[18px]" />
-      {text}
-    </span>
   )
 }

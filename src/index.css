@@ -83,6 +83,12 @@
   --animate-spin: spin 0.9s linear infinite;
   --animate-scanline: scanline 1.8s ease-in-out infinite alternate;
   --animate-chain: chain 3.4s var(--ease-out) infinite backwards;
+  /* 상단 메뉴 아이콘: 화면을 옮길 때 한 번 움직인다 */
+  --animate-nav-stack: nav-stack 0.55s var(--ease-spring);
+  --animate-nav-laser: nav-laser 0.7s ease-in-out both;
+  --animate-nav-rows: nav-rows 0.5s steps(3);
+  --animate-nav-back: nav-back 0.5s var(--ease-spring);
+  --animate-nav-plus: nav-plus 0.5s var(--ease-spring);
 
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
@@ -110,6 +116,12 @@
   @keyframes sheet-out { to { transform: translateY(100%); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes chain { 0%, 100% { opacity: 0; transform: scale(0.4); } 10%, 85% { opacity: 1; transform: none; } }
+  @keyframes nav-stack { from { transform: translate(16.7%, -16.7%); } }
+  @keyframes nav-laser { from { opacity: 0; transform: translateY(1px); } 20%, 80% { opacity: 1; } to { opacity: 0; transform: translateY(15px); } }
+  @keyframes nav-rows { from { clip-path: inset(25% 25% 75% 25%); } }
+  @keyframes nav-back { from { opacity: 0; transform: translateX(28%); } }
+  /* 더하기 표시의 한가운데(24칸 눈금의 14, 10)를 축으로 돈다 */
+  @keyframes nav-plus { from { transform-origin: 58.3% 41.7%; transform: rotate(-90deg) scale(0); } to { transform-origin: 58.3% 41.7%; } }
   @keyframes scanline { from { transform: translateY(-60px); } to { transform: translateY(60px); } }
 }
 
