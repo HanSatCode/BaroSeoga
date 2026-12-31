@@ -83,8 +83,8 @@ export function ScanPage() {
   const issues = (c?: Cell) => c?.barcodes.filter((b) => ['misordered', 'otherCell'].includes(judgement.verdicts.get(b)?.kind ?? '')).length ?? 0
   const look = (c?: Cell) => cellLook(c, judgement.verdicts)
 
-  // 진행 현황 (현재 서가)
-  const stats = useMemo(() => {
+  // 서가별 진행 현황. 위쪽 위치 칸은 스캔 중인 서가, 점검 요약은 보고 있는 서가의 것을 쓴다
+  const [stats, viewStats] = useMemo(() => [shelf, viewShelf].map((shelf) => {
     if (!shelf) return null
     const total = shelf.rows * shelf.cols * shelf.faces
     const mine = [...cells.values()].filter((c) => c.shelfId === shelf.id && seq(c) !== null)
@@ -94,7 +94,7 @@ export function ScanPage() {
     // 이 서가의 첫 책과 끝 책. 잘못 꽂힌 책은 칸 범위에 들지 않으므로 여기서도 빠진다
     const ranges = mine.sort((a, b) => seq(a)! - seq(b)!).flatMap((c) => judgement.ranges.get(c.id) ?? [])
     return { total, done, scanned, mis: count('misordered'), other: count('otherCell'), first: ranges[0], last: ranges.at(-1) }
-  }, [shelf, cells, judgement, seq])
+  }), [shelf, viewShelf, cells, judgement, seq])
 
   // 입력창은 작업 중 커서가 빠지지 않게 한다. 다른 입력칸이나 창이 열려 있으면 두고 본다 (FR-401, 설계 4.11)
   useEffect(() => {
@@ -177,7 +177,7 @@ export function ScanPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [pick, viewShelf, current])
 
-  if (!room || !current || !shelf || !stats) {
+  if (!room || !current || !shelf || !stats || !viewShelf || !viewStats) {
     return <div className="card p-10 text-center text-ink-2">자료실을 고르고 "스캔 시작하기"를 눌러 주세요.</div>
   }
 
@@ -209,7 +209,7 @@ export function ScanPage() {
                 {room.name}
               </span>
               <span className="px-2 rounded-full bg-soft mono text-xs text-primary font-bold shrink-0">
-                <CountUp value={stats.done} /> / {stats.total}칸
+                {stats.done} / {stats.total}칸
               </span>
             </div>
             <h1 key={cellId(current)} className="text-base leading-6 font-bold tracking-tight animate-fade-up">
@@ -293,14 +293,14 @@ export function ScanPage() {
         }
         <section className="tile p-3 flex flex-col gap-2 [@media(max-height:820px)]:in-[[inert]]:hidden">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold">점검 요약</span>
-            <span className="mono text-xs text-primary font-bold">{Math.round((stats.done / stats.total) * 100)}%</span>
+            <span className="text-xs font-bold">{viewShelf.no}번 서가 점검 요약</span>
+            <span className="mono text-xs text-primary font-bold">{Math.round((viewStats.done / viewStats.total) * 100)}%</span>
           </div>
-          <Progress value={stats.done / stats.total} label={`${shelf.no}번 서가 점검 진행률`} />
+          <Progress value={viewStats.done / viewStats.total} label={`${viewShelf.no}번 서가 점검 진행률`} />
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Mini label="스캔 도서" value={stats.scanned} />
-            <Mini label="순서 틀림" value={stats.mis} tone="text-mis" />
-            <Mini label="다른 칸" value={stats.other} tone="text-other" />
+            <Mini label="스캔 도서" value={viewStats.scanned} />
+            <Mini label="순서 틀림" value={viewStats.mis} tone="text-mis" />
+            <Mini label="다른 칸" value={viewStats.other} tone="text-other" />
           </div>
         </section>
       </aside>
@@ -439,7 +439,7 @@ function Mini({ label, value, tone }: { label: string; value: number; tone?: str
     <div className="rounded-[10px] bg-surface px-2 py-1.5">
       <div className="text-[11px] text-ink-2">{label}</div>
       <div className={cx('mono text-sm font-bold', tone)}>
-        <CountUp value={value} />권
+        {value.toLocaleString()}권
       </div>
     </div>
   )
