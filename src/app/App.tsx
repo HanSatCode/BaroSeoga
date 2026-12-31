@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, RESUME_PAGE, type Page } from './store'
 import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
@@ -8,6 +8,7 @@ import { beep, unlockAudio } from '../shared/feedback'
 import { StartPage } from './pages/StartPage'
 import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { useSpan } from './components/useSpan'
 import { NavIcon } from './components/NavIcon'
 import { ReturnPage } from './pages/ReturnPage'
 import { ArrivalsPage } from './pages/ArrivalsPage'
@@ -88,6 +89,7 @@ export function App() {
   }, [busy])
 
   const everyRoom = many && (page === 'returns' || page === 'arrivals') // 반납 책과 신착 책은 고른 자료실과 상관없이 모든 자료실에서 자리를 찾는다
+  const span = useSpan()
   const go = (p: Page) => (p === 'scan' ? void startScan() : setPage(p))
 
   return (
@@ -96,9 +98,23 @@ export function App() {
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <div className="min-w-0 flex items-center gap-2.5">
             {room && (
-              <button key={everyRoom ? 'all' : room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="hidden md:block min-w-0 truncate rounded-lg text-lg font-bold tracking-tight animate-fade-up">
-                {everyRoom ? '모든 자료실' : room.name}
-              </button>
+              // 이름 옆에 자리가 모자라면 청구기호 범위는 이름 아래로 내려간다
+              <div className="hidden md:flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+                <button key={everyRoom ? 'all' : room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="max-w-full truncate rounded-lg text-lg leading-6 font-bold tracking-tight animate-fade-up">
+                  {everyRoom ? '모든 자료실' : room.name}
+                </button>
+                {!everyRoom && span && (
+                  // 자료실을 바꾸면 이름을 뒤따라 떠오르고, 스캔하다 범위가 늘면 바뀐 쪽만 떠오른다
+                  <span key={room.id} className="max-w-full truncate mono text-xs leading-4 text-ink-2">
+                    {span.split(' ~ ').map((end, i) => (
+                      <Fragment key={i}>
+                        {i > 0 && ' ~ '}
+                        <span key={end} className="inline-block animate-fade-up" style={{ animationDelay: `${(i + 1) * 70}ms` }}>{end}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                )}
+              </div>
             )}
             {DEMO && <span className="px-2 py-0.5 rounded-full bg-mis-bg text-mis text-xs font-bold whitespace-nowrap">연습용 · 실제 기록 아님</span>}
           </div>

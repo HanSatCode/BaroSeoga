@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, renameRoom, importBooks, settledBooks, lastListFile, createRoom, selectRoom, setPage, startScan, currentRoom, deleteRoom, mergeRooms } from '../store'
+import { useSpan } from '../components/useSpan'
 import { AutoHeight, ConfirmDialog, CountUp, Icon, Spinner, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useImport } from '../components/useImport'
 import { cellId, describeCell, faceName, faceSequence, nextCell } from '../../core/layout/traverse'
@@ -43,7 +44,7 @@ export function StartPage() {
   // 신착DB로 더한 책도 도서 목록에 들어 있지만 권수는 따로 센다
   const listed = useMemo(() => [...books.values()].filter((b) => b.source === 'list').length - settled.length, [books, settled])
   const arrived = useMemo(() => [...books.values()].filter((b) => b.source === 'new').length + settled.length, [books, settled])
-  const scanned = useMemo(() => [...cells.values()].reduce((n, c) => n + c.barcodes.length, 0), [cells])
+  const span = useSpan()
 
   async function add() {
     if (!name.trim()) return
@@ -130,7 +131,9 @@ export function StartPage() {
                     <span className="flex-1 min-w-0">
                       <span key={r.name} className="block text-lg leading-7 font-bold truncate animate-fade-in">{r.name}</span>
                       <SubLine show={at === 0}>이 자료실로 합쳐요</SubLine>
-                      <SubLine show={on && !picks}>서가 {shelves.length}개 · {scanned.toLocaleString()}권 스캔</SubLine>
+                      <SubLine show={on && !picks && !!span}>
+                        <span className="block mono text-xs leading-5 font-medium text-ink truncate">{span}</span>
+                      </SubLine>
                     </span>
                   </button>
                   <span className={cx('absolute top-1/2 -translate-y-1/2 right-2 flex gap-0.5', picks && 'hidden')}>
