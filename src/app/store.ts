@@ -213,14 +213,14 @@ export async function init() {
     // 저장된 정렬 키는 예전 규칙으로 만든 것일 수 있어 청구기호에서 다시 읽는다. 백업 복원도 새로고침하며 여기를 지난다
     books: fillPubYears(new Map(books.map((b) => [b.barcode, { ...b, key: parseCallNumber(b.callNumber) ?? b.key }]))),
     returned: returned ?? [],
-    ready: true,
   })
   if (last && rooms.some((r) => r.id === last.roomId)) await selectRoom(last.roomId, last.cellId)
   else if (rooms[0]) await selectRoom(rooms[0].id)
   // 자동 업데이트로 새로 열렸으면 보던 화면으로 돌아간다
   const resume = sessionStorage.getItem(RESUME_PAGE) as Page | null
   sessionStorage.removeItem(RESUME_PAGE)
-  if (resume === 'results' || resume === 'returns' || resume === 'arrivals' || (resume === 'scan' && get().shelves.length)) set({ page: resume })
+  const back = resume === 'results' || resume === 'returns' || resume === 'arrivals' || (resume === 'scan' && get().shelves.length > 0)
+  set({ ready: true, ...(back && { page: resume }) }) // 자료실까지 고른 뒤에 화면을 연다. 먼저 열면 빈 화면이 잠깐 보인다
   // 저장 공간이 부족해도 지워지지 않게 (FR-803)
   const persisted = navigator.storage?.persist ? await navigator.storage.persist().catch(() => false) : false
   set({ persisted })

@@ -81,6 +81,7 @@
   --animate-sheet-in: sheet-in 0.4s var(--ease-emph) backwards;
   --animate-sheet-out: sheet-out 0.26s var(--ease-in) both;
   --animate-spin: spin 0.9s linear infinite;
+  --animate-bone: bone 1.4s linear infinite;
   --animate-scanline: scanline 1.8s ease-in-out infinite alternate;
   --animate-chain: chain 3.4s var(--ease-out) infinite backwards;
   /* 상단 메뉴 아이콘: 화면을 옮길 때 한 번 움직인다 */
@@ -92,6 +93,7 @@
 
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes bone { from { background-position-x: -120vw; } to { background-position-x: 20vw; } }
   @keyframes fade-in { from { opacity: 0; } }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.85); } }
   /* 책이 위에서 서가로 내려앉는다 */
@@ -150,6 +152,12 @@
 /* 글자가 들어가는 칸 (cell-ok, cell-mis…). 어두운 화면에서 옅게 칠하면 바탕과 섞여 탁해지므로 --cell-mix로 진하게 */
 @utility cell-* { background-color: color-mix(in srgb, --value(--color-cell-*) var(--cell-mix, 45%), var(--color-surface)); color: #1a1b20; }
 @utility tile { background: var(--color-tile); border-radius: 14px; }
+/* 스켈레톤. 빛의 위치를 화면 기준(fixed)으로 잡아 여러 조각을 한 줄기로 지나가게 한다 */
+@utility bone {
+  background: linear-gradient(100deg, var(--color-line-2) 42%, color-mix(in srgb, var(--color-line-2) 45%, var(--color-surface)) 50%, var(--color-line-2) 58%) fixed;
+  background-size: 200vw 100%;
+  animation: var(--animate-bone);
+}
 @utility btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold whitespace-nowrap select-none;
   transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out), border-color 0.2s, box-shadow 0.25s var(--ease-out), transform 0.16s var(--ease-out), opacity 0.2s;

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useApp, setPage, startScan, backupNow, autoBackup, saveSettings, currentRoom, RESUME_PAGE, type Page } from './store'
 import { Icon, Toasts, Spinner, cx, toast } from '../shared/ui'
 import { usePwa, APP_VERSION } from '../shared/pwa'
@@ -10,6 +10,7 @@ import { ScanPage } from './pages/ScanPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { useRoomTheme } from './components/RoomColor'
 import { useSpan } from './components/useSpan'
+import { Bone, Skeleton } from './components/Skeleton'
 import { NavIcon } from './components/NavIcon'
 import { ReturnPage } from './pages/ReturnPage'
 import { ArrivalsPage } from './pages/ArrivalsPage'
@@ -92,6 +93,8 @@ export function App() {
   const everyRoom = many && (page === 'returns' || page === 'arrivals') // 반납 책과 신착 책은 고른 자료실과 상관없이 모든 자료실에서 자리를 찾는다
   const span = useSpan()
   useRoomTheme(everyRoom ? undefined : room?.color)
+  const landed = useRef<Page | null>(page) // 처음 열린 화면. 스켈레톤 자리에 그대로 나타나야 해서, 화면을 옮길 때처럼 떠오르지 않게 한다
+  if (landed.current !== page) landed.current = null
   const go = (p: Page) => (p === 'scan' ? void startScan() : setPage(p))
 
   return (
@@ -99,7 +102,8 @@ export function App() {
       <header inert={!!busy || !ready} className={cx('sticky top-0 z-30 bg-surface border-b border-line no-print transition-opacity duration-300', busy && 'opacity-50')}>
         <div className="px-6 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <div className="min-w-0 flex items-center gap-2.5">
-            {room && (
+            {!ready && !otherTab && <Bone className="hidden md:block w-32 h-5" />}
+            {ready && room && (
               // 이름 옆에 자리가 모자라면 청구기호 범위는 이름 아래로 내려간다
               <div className="hidden md:flex min-w-0 flex-wrap items-baseline gap-x-2.5">
                 <button key={everyRoom ? 'all' : room.id + room.name} title="첫 화면으로" onClick={() => setPage('start')} className="max-w-full truncate rounded-lg text-lg leading-6 font-bold tracking-tight animate-fade-up">
@@ -194,11 +198,9 @@ export function App() {
             <p className="text-sm text-ink-2">두 곳에서 같이 스캔하면 기록이 지워질 수 있어요. 그쪽을 닫으면 여기서 바로 열려요.</p>
           </div>
         ) : !ready ? (
-          <div className="h-[60vh] grid place-items-center text-primary animate-fade-in">
-            <Spinner className="w-8 h-8" />
-          </div>
+          <Skeleton />
         ) : (
-          <div key={page} className="animate-rise lg:h-full">
+          <div key={page} className={cx('lg:h-full', landed.current ? 'animate-fade-in' : 'animate-rise')}>
             {page === 'start' && <StartPage />}
             {page === 'scan' && <ScanPage />}
             {page === 'results' && <ResultsPage />}
