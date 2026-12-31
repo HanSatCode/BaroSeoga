@@ -3,7 +3,7 @@ import {
   useApp, currentRoom, scan, deleteShelf, removeFromCell, completeMove, completeAllMoves, moveBook, moveBooks, nextCellAction, markEmpty, undo, gotoCell, rescanCell, toggleExclude, addShelf, moveCells, moveOrphanHere,
   type ResultKind, type ScanResult,
 } from '../store'
-import { AutoHeight, CountUp, Icon, Segmented, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
+import { AutoHeight, CountUp, Icon, Progress, cx, nth, toast, usePresence } from '../../shared/ui'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cellId, describeCell, faceName, hasRecord, makeSeq, nextCell, parseCellId } from '../../core/layout/traverse'
 import { cellMoves, type Move } from '../../core/judge/cell'
@@ -890,9 +890,9 @@ function ShelfMap(p: MapProps) {
   return (
     <section className="flex flex-col gap-2.5 lg:flex-1 lg:min-h-0">
       <div className="relative">
-      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <header className="flex flex-wrap items-center justify-between gap-x-1 xl:gap-x-2 gap-y-1">
         <div className="flex items-center">
-          <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
+          <button className="btn-text w-6 xl:w-7 h-7 !rounded-full" disabled={p.shelfIdx <= 0} onClick={() => p.onShelf(-1)} aria-label="앞 서가">
             <Icon name="chevron_left" />
           </button>
           <div className="text-center">
@@ -905,19 +905,24 @@ function ShelfMap(p: MapProps) {
               </button>
             </h2>
           </div>
-          <button className="btn-text w-7 h-7 !rounded-full" disabled={p.shelfIdx >= p.shelvesCount - 1} onClick={() => p.onShelf(1)} aria-label="다음 서가">
+          <button className="btn-text w-6 xl:w-7 h-7 !rounded-full" disabled={p.shelfIdx >= p.shelvesCount - 1} onClick={() => p.onShelf(1)} aria-label="다음 서가">
             <Icon name="chevron_right" />
           </button>
         </div>
+        {p.faces === 2 && (
+          <button className="btn h-7 px-2.5 text-xs gap-1 bg-soft text-primary hover:bg-soft-2" onClick={() => p.onFace(p.view.face === 'A' ? 'B' : 'A')} aria-label={`${faceName(p.view.face)}, 누르면 ${faceName(p.view.face === 'A' ? 'B' : 'A')}`} title={`${faceName(p.view.face === 'A' ? 'B' : 'A')} 보기`}>
+            <span key={p.view.face} className="animate-fade-in">{faceName(p.view.face)}</span>
+            <Icon name="swap_horiz" className={cx('!text-[16px] transition-transform duration-500 ease-[var(--ease-out)]', p.view.face === 'B' && 'rotate-180')} />
+          </button>
+        )}
         <div className="flex items-center ml-auto">
-          {p.faces === 2 && <Segmented value={p.view.face} onChange={p.onFace} options={[{ value: 'A', label: '앞면' }, { value: 'B', label: '뒷면' }]} />}
-          <button className="btn-text w-7 h-7 !rounded-full" onClick={p.onEdit} aria-label="서가 설정 (크기, 칸 옮기기, 칸 경계 조정)" title="서가 설정: 크기 · 칸 옮기기 · 칸 경계 조정">
+          <button className="btn-text w-6 xl:w-7 h-7 !rounded-full" onClick={p.onEdit} aria-label="서가 설정 (크기, 칸 옮기기, 칸 경계 조정)" title="서가 설정: 크기 · 칸 옮기기 · 칸 경계 조정">
             <Icon name="edit" className="!text-[16px]" />
           </button>
-          <button className="btn-text w-7 h-7 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
+          <button className="btn-text w-6 xl:w-7 h-7 !rounded-full hover:!text-bad hover:!bg-bad-bg" onClick={p.onDelete} aria-label="서가 삭제" title="서가 삭제">
             <Icon name="delete" className="!text-[17px]" />
           </button>
-          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-7 h-7 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
+          <button data-quest={p.last ? 'add-shelf' : undefined} className={cx(p.last ? 'btn-primary relative' : 'btn-text', 'w-6 xl:w-7 h-7 !rounded-full')} onClick={p.onAdd} aria-label="서가 추가" title="서가 추가">
             {p.last && <span className="absolute inset-0 rounded-full animate-ring [animation-duration:1.4s] [animation-iteration-count:3] pointer-events-none" />}
             <Icon name="add" className="!text-[18px]" />
           </button>
